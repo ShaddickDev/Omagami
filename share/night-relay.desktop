@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Night Relay
+Comment=Switch between open windows and workspaces
+Comment[da]=Skift mellem åbne vinduer og arbejdsområder
+Comment[ar]=التبديل بين النوافذ المفتوحة ومساحات العمل
+Exec=night-relay
+Icon=night-relay
+Terminal=false
+Categories=Utility;
+StartupWMClass=night-relay
