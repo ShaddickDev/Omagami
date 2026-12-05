@@ -9,9 +9,25 @@ ApplicationWindow {
     height: Math.min(460, Screen.height * 0.80)
     visible: true
     flags: Qt.Window | Qt.FramelessWindowHint
-    title: "Night Relay"
+    title: "OmaView"
     color: "transparent"
     property bool receivedFocus: false
+    property int selectedWorkspaceId: 0
+    property string snapAddress: ""
+    property string snapTitle: ""
+    readonly property var workspaceSettings: backend.workspaces.find(ws => ws.id === selectedWorkspaceId)
+    readonly property var selectedWindow: backend.results[results.currentIndex]
+    readonly property var snapWorkspace: selectedWindow
+        ? backend.workspaces.find(ws => ws.id === selectedWindow.workspace && ws.mode === "floating") : null
+    readonly property bool canSnap: !!selectedWindow && selectedWindow.address.length > 0 && !!snapWorkspace
+    readonly property var layouts: [
+        { name: qsTr("Halves"), columns: 2, rows: 1, slots: [[0, 0, 1], [1, 0, 1]] },
+        { name: qsTr("Wide left"), columns: 3, rows: 1, slots: [[0, 0, 2], [2, 0, 1]] },
+        { name: qsTr("Wide right"), columns: 3, rows: 1, slots: [[0, 0, 1], [1, 0, 2]] },
+        { name: qsTr("Thirds"), columns: 3, rows: 1, slots: [[0, 0, 1], [1, 0, 1], [2, 0, 1]] },
+        { name: qsTr("Quarters"), columns: 2, rows: 2, slots: [[0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]] },
+        { name: qsTr("Full work area"), columns: 1, rows: 1, slots: [[0, 0, 1]] }
+    ]
 
     onActiveChanged: {
         if (active)
@@ -33,6 +49,26 @@ ApplicationWindow {
         shortcutField.selectAll()
     }
 
+    function workspaceLabel(workspace) {
+        return workspace.station > 0
+            ? qsTr("Station %1 · %2 (#%3)").arg(workspace.station).arg(workspace.monitor).arg(workspace.id)
+            : qsTr("Workspace %1 · %2").arg(workspace.name).arg(workspace.monitor)
+    }
+
+    function showWorkspaces() {
+        if (!workspaceSettings)
+            selectedWorkspaceId = backend.activeWorkspace || (backend.workspaces[0]?.id ?? 0)
+        pages.currentIndex = 2
+        workspacePicker.forceActiveFocus()
+    }
+
+    function showSnap(index) {
+        snapAddress = backend.results[index].address
+        snapTitle = backend.results[index].title
+        pages.currentIndex = 3
+        snapPage.forceActiveFocus()
+    }
+
     function showSearch() {
         pages.currentIndex = 0
         searchField.forceActiveFocus()
@@ -49,7 +85,14 @@ ApplicationWindow {
     Connections {
         target: backend
         function onSwitched() { window.close() }
-        function onResultsChanged() { results.currentIndex = results.count ? 0 : -1 }
+        function onResultsChanged() {
+            if (results.currentIndex < 0 || results.currentIndex >= results.count)
+                results.currentIndex = results.count ? 0 : -1
+        }
+        function onWorkspacesChanged() {
+            if (pages.currentIndex === 2 && !window.workspaceSettings && backend.workspaces.length && backend.activeWorkspace !== 0)
+                window.selectedWorkspaceId = backend.activeWorkspace > 0 ? backend.activeWorkspace : backend.workspaces[0].id
+        }
         function onShortcutChanged() { shortcutField.text = backend.shortcut }
     }
 
@@ -62,6 +105,15 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: !help.opened
         onActivated: pages.currentIndex === 0 ? window.close() : window.showSearch()
+    }
+    Shortcut {
+        sequence: "F3"
+        onActivated: pages.currentIndex === 2 ? window.showSearch() : window.showWorkspaces()
+    }
+    Shortcut {
+        sequence: "F4"
+        enabled: pages.currentIndex === 0 && window.canSnap
+        onActivated: window.showSnap(results.currentIndex)
     }
     Shortcut { sequence: "Ctrl+Q"; onActivated: window.close() }
     Shortcut { sequence: "Ctrl+W"; onActivated: window.close() }
@@ -110,9 +162,19 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 RelayLabel {
                     Layout.fillWidth: true
-                    text: pages.currentIndex === 0 ? "Night Relay" : qsTr("Settings")
+                    text: ["OmaView", qsTr("Settings"), qsTr("Workspaces"), qsTr("Snap layouts")][pages.currentIndex]
                     font.pixelSize: 22
                     font.weight: Font.DemiBold
+                }
+                Button {
+                    visible: pages.currentIndex === 0 && window.canSnap
+                    text: qsTr("Snap")
+                    onClicked: window.showSnap(results.currentIndex)
+                }
+                Button {
+                    visible: pages.currentIndex === 0
+                    text: qsTr("Workspaces")
+                    onClicked: window.showWorkspaces()
                 }
                 Button {
                     text: pages.currentIndex === 0 ? qsTr("Settings") : qsTr("Back")
@@ -135,7 +197,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         placeholderText: qsTr("Search windows and workspaces")
                         selectByMouse: true
-                        onTextChanged: backend.search(text)
+                        onTextChanged: { backend.search(text); results.currentIndex = results.count ? 0 : -1 }
                         onAccepted: backend.activate(results.currentIndex)
                     }
 
@@ -252,6 +314,149 @@ ApplicationWindow {
                     }
                     Item { Layout.fillHeight: true }
                 }
+
+                ColumnLayout {
+                    spacing: 10
+
+                    ComboBox {
+                        id: workspacePicker
+                        objectName: "workspacePicker"
+                        Layout.fillWidth: true
+                        model: backend.workspaces
+                        textRole: "name"
+                        valueRole: "id"
+                        delegate: ItemDelegate {
+                            required property var modelData
+                            required property int index
+                            width: workspacePicker.width
+                            text: window.workspaceLabel(modelData)
+                            highlighted: workspacePicker.highlightedIndex === index
+                        }
+                        currentIndex: backend.workspaces.findIndex(ws => ws.id === window.selectedWorkspaceId)
+                        displayText: window.workspaceSettings
+                            ? window.workspaceLabel(window.workspaceSettings)
+                            : qsTr("Select workspace")
+                        onActivated: window.selectedWorkspaceId = currentValue
+                    }
+
+                    RelayLabel {
+                        text: qsTr("Window layout")
+                        font.weight: Font.DemiBold
+                        visible: !!window.workspaceSettings
+                    }
+                    RowLayout {
+                        visible: !!window.workspaceSettings
+                        Repeater {
+                            model: [
+                                { id: "dwindle", label: qsTr("Tiling") },
+                                { id: "scrolling", label: qsTr("Scrolling") },
+                                { id: "floating", label: qsTr("Floating") }
+                            ]
+                            Button {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                highlighted: window.workspaceSettings?.mode === modelData.id
+                                enabled: !backend.busy
+                                background: Rectangle {
+                                    radius: Math.min(10, theme.radius)
+                                    color: Qt.alpha(theme.accent, parent.highlighted ? 0.25 : parent.hovered ? 0.14 : 0.06)
+                                    border.color: Qt.alpha(theme.accent, parent.highlighted || parent.activeFocus ? 0.95 : 0.35)
+                                }
+                                onClicked: if (!highlighted) backend.setWorkspaceMode(window.selectedWorkspaceId, modelData.id)
+                            }
+                        }
+                    }
+
+                    Switch {
+                        visible: window.workspaceSettings?.mode === "floating"
+                        text: qsTr("Snap to screen edges and nearby windows")
+                        checked: window.workspaceSettings?.edgeSnap ?? false
+                        onToggled: backend.setEdgeSnap(window.selectedWorkspaceId, checked)
+                    }
+                    RowLayout {
+                        visible: window.workspaceSettings?.mode === "floating"
+                        RelayLabel {
+                            Layout.fillWidth: true
+                            text: qsTr("Snap gap")
+                        }
+                        SpinBox {
+                            from: 0
+                            to: 32
+                            value: window.workspaceSettings?.gap ?? 8
+                            onValueModified: backend.setSnapGap(window.selectedWorkspaceId, value)
+                        }
+                    }
+                    RelayLabel {
+                        Layout.fillWidth: true
+                        visible: window.workspaceSettings?.mode === "floating"
+                        text: qsTr("Select a window in search, then press F4 to choose a snap layout.")
+                        wrapMode: Text.WordWrap
+                        opacity: 0.8
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+
+                ColumnLayout {
+                    id: snapPage
+                    spacing: 8
+
+                    RelayLabel {
+                        Layout.fillWidth: true
+                        text: window.snapTitle
+                        opacity: 0.8
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        columns: 3
+                        columnSpacing: 10
+                        rowSpacing: 8
+
+                        Repeater {
+                            model: window.layouts
+                            delegate: ColumnLayout {
+                                id: preset
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: 1
+                                Layout.preferredHeight: 1
+
+                                Item {
+                                    id: diagram
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Repeater {
+                                        model: preset.modelData.slots
+                                        delegate: Button {
+                                            required property var modelData
+                                            required property int index
+                                            x: diagram.width * modelData[0] / preset.modelData.columns
+                                            y: diagram.height * modelData[1] / preset.modelData.rows
+                                            width: diagram.width * modelData[2] / preset.modelData.columns - 3
+                                            height: diagram.height / preset.modelData.rows - 3
+                                            enabled: !backend.busy
+                                            background: Rectangle {
+                                                radius: Math.min(8, theme.radius)
+                                                color: Qt.alpha(theme.accent, parent.hovered || parent.activeFocus ? 0.35 : 0.13)
+                                                border.color: Qt.alpha(theme.accent, parent.hovered || parent.activeFocus ? 1 : 0.52)
+                                            }
+                                            Accessible.name: qsTr("%1, zone %2").arg(preset.modelData.name).arg(index + 1)
+                                            onClicked: backend.snapWindow(window.snapAddress, modelData[0], modelData[1],
+                                                                          preset.modelData.columns, preset.modelData.rows, modelData[2])
+                                        }
+                                    }
+                                }
+                                RelayLabel {
+                                    Layout.fillWidth: true
+                                    text: preset.modelData.name
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             RelayLabel {
@@ -262,7 +467,8 @@ ApplicationWindow {
             }
             RelayLabel {
                 Layout.fillWidth: true
-                text: pages.currentIndex === 0 ? qsTr("↑ ↓ Select    ↵ Switch    F2 Settings    Esc Close")
+                visible: pages.currentIndex <= 1
+                text: pages.currentIndex === 0 ? qsTr("↑ ↓ Select    ↵ Switch    F3 Workspaces    Esc Close")
                                               : qsTr("Current shortcut: %1").arg(backend.shortcut)
                 opacity: 0.75
             }
@@ -293,7 +499,7 @@ ApplicationWindow {
             LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
             padding: 12
             wrapMode: Text.WordWrap
-            text: qsTr("↑ ↓ Select    ↵ Switch    F2 Settings    Esc Close") + "\n" + qsTr("Current shortcut: %1").arg(backend.shortcut)
+            text: qsTr("F2 Settings    F3 Workspaces    F4 Snap layouts") + "\n" + qsTr("Current shortcut: %1").arg(backend.shortcut)
         }
     }
 }

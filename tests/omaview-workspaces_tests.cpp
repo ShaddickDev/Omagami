@@ -164,7 +164,7 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
 
 } // namespace
 
-class NightRelayTests : public QObject {
+class OmaViewTests : public QObject {
     Q_OBJECT
 
 private slots:
@@ -183,7 +183,7 @@ private slots:
         Backend backend(dir.path());
         backend.loadEntries(QJsonDocument::fromJson(R"([
             {"address":"0x11","class":"Editor","title":"Project","workspace":{"id":2}},
-            {"address":"0x12","class":"night-relay","title":"Night Relay","workspace":{"id":2}}
+            {"address":"0x12","class":"omaview-workspaces","title":"OmaView","workspace":{"id":2}}
         ])").array(), QJsonDocument::fromJson(R"([{"id":2,"name":"2"}])").array());
         QCOMPARE(backend.results().size(), 2);
         backend.search("#2");
@@ -191,6 +191,23 @@ private slots:
         backend.search("EDITOR");
         QCOMPARE(backend.results().size(), 1);
         QCOMPARE(backend.results().first().toMap().value("address").toString(), QString("0x11"));
+    }
+
+    void workspaceSettingsFollowOmarchysModeFile() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("layouts"));
+        QVERIFY(write(dir.path() + "/layouts/7.lua", R"(o.workspace_mode({ workspace = "7", mode = "floating" }))"));
+        QVERIFY(write(dir.path() + "/snap-gap-7", "12"));
+        Backend backend(dir.path());
+        backend.loadEntries({}, QJsonDocument::fromJson(R"([
+            {"id":7,"name":"7","monitor":"DP-1","tiledLayout":"dwindle"},
+            {"id":8,"name":"8","monitor":"DP-2","tiledLayout":"scrolling"}
+        ])").array());
+        QCOMPARE(backend.workspaces().at(0).toMap().value("mode").toString(), QString("floating"));
+        QCOMPARE(backend.workspaces().at(0).toMap().value("gap").toInt(), 12);
+        QCOMPARE(backend.workspaces().at(1).toMap().value("mode").toString(), QString("scrolling"));
+        QVERIFY(write(dir.path() + "/layouts/7.lua", R"(o.workspace_mode({ workspace = "7", mode = "scrolling" }))"));
+        QTRY_COMPARE(backend.workspaces().at(0).toMap().value("mode").toString(), QString("scrolling"));
     }
 
     void themeFallsBack() {
@@ -425,6 +442,13 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QCOMPARE(pages->property("currentIndex").toInt(), 0);
         QVERIFY(search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_F3);
+        QCOMPARE(pages->property("currentIndex").toInt(), 2);
+        auto *workspacePicker = item(window->contentItem(), "workspacePicker");
+        QVERIFY(workspacePicker);
+        QCOMPARE(workspacePicker->property("count").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(pages->property("currentIndex").toInt(), 0);
 
         auto *help = window->findChild<QObject *>("help");
         QVERIFY(help);
@@ -438,5 +462,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(NightRelayTests)
-#include "night-relay_tests.moc"
+QTEST_MAIN(OmaViewTests)
+#include "omaview-workspaces_tests.moc"

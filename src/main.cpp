@@ -1,4 +1,4 @@
-// Night Relay switches between Hyprland windows and workspaces.
+// OmaView switches between Hyprland windows and workspaces.
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -20,14 +20,14 @@
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName("night-relay");
+    app.setApplicationName("omaview-workspaces");
     app.setApplicationVersion("0.1.0");
 
-    // Matches the window to night-relay.desktop, so the compositor (Wayland app_id)
+    // Matches the window to omaview-workspaces.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
     // a run from build/, and needs qt6-svg's icon engine.
-    app.setDesktopFileName("night-relay");
-    app.setWindowIcon(QIcon::fromTheme("night-relay", QIcon(":/night-relay.svg")));
+    app.setDesktopFileName("omaview-workspaces");
+    app.setWindowIcon(QIcon::fromTheme("omaview-workspaces", QIcon(":/omaview-workspaces.svg")));
 
     QQuickStyle::setStyle("Material");
 
@@ -42,7 +42,7 @@ int main(int argc, char *argv[]) {
     const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT");
     const QString socket = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
     QLockFile lock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
-                   + "/night-relay-" + socket + ".lock");
+                   + "/omaview-workspaces-" + socket + ".lock");
     if (shot.isEmpty() && !lock.tryLock())
         return 0;
 
@@ -64,7 +64,7 @@ int main(int argc, char *argv[]) {
             {"address":"0x10","class":"Browser","title":"Documentation","workspace":{"id":1},"focusHistoryID":0},
             {"address":"0x20","class":"Terminal","title":"Project shell","workspace":{"id":2},"focusHistoryID":1},
             {"address":"0x30","class":"Editor","title":"Project notes","workspace":{"id":2},"focusHistoryID":2}
-        ])").array(), QJsonDocument::fromJson(R"([{"id":1,"name":"1"},{"id":2,"name":"2"}])").array());
+        ])").array(), QJsonDocument::fromJson(R"([{"id":1,"name":"1","monitor":"DP-1","tiledLayout":"floating"},{"id":2,"name":"2","monitor":"DP-2","tiledLayout":"scrolling"}])").array());
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
@@ -88,6 +88,8 @@ int main(int argc, char *argv[]) {
             QCoreApplication::quit();
         });
     } else {
+        if (app.arguments().contains("--workspaces"))
+            QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "showWorkspaces");
         backend.refresh();
     }
 

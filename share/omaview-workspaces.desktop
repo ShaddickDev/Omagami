@@ -1,11 +1,17 @@
 [Desktop Entry]
 Type=Application
-Name=Night Relay
+Name=OmaView
 Comment=Switch between open windows and workspaces
 Comment[da]=Skift mellem åbne vinduer og arbejdsområder
 Comment[ar]=التبديل بين النوافذ المفتوحة ومساحات العمل
-Exec=night-relay
-Icon=night-relay
+Exec=omaview-workspaces
+Icon=omaview-workspaces
 Terminal=false
 Categories=Utility;
-StartupWMClass=night-relay
+Keywords=Workspace;Window;Station;Snap;Layout;
+Actions=WorkspaceLayouts;
+StartupWMClass=omaview-workspaces
+
+[Desktop Action WorkspaceLayouts]
+Name=Workspace Layouts
+Exec=omaview-workspaces --workspaces
