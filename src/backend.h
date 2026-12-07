@@ -37,6 +37,10 @@ class Backend : public QObject {
     Q_PROPERTY(bool previewActive READ previewActive NOTIFY previewChanged)
     Q_PROPERTY(bool glass READ glass WRITE setGlass NOTIFY glassChanged)
     Q_PROPERTY(bool systemBlur READ systemBlur WRITE setSystemBlur NOTIFY settingsChanged)
+    Q_PROPERTY(bool glassTerminals READ glassTerminals WRITE setGlassTerminals NOTIFY settingsChanged)
+    Q_PROPERTY(bool glassWindowToggle READ glassWindowToggle WRITE setGlassWindowToggle NOTIFY settingsChanged)
+    Q_PROPERTY(QStringList glassApps READ glassApps NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList glassAppEntries READ glassAppEntries NOTIFY glassAppEntriesChanged)
     Q_PROPERTY(int glassOpacity READ glassOpacity WRITE setGlassOpacity NOTIFY settingsChanged)
     Q_PROPERTY(int blurStrength READ blurStrength WRITE setBlurStrength NOTIFY settingsChanged)
     Q_PROPERTY(int accentTint READ accentTint WRITE setAccentTint NOTIFY settingsChanged)
@@ -89,6 +93,10 @@ public:
     bool previewActive() const { return m_previewSeconds > 0; }
     bool glass() const { return m_glass; }
     bool systemBlur() const { return m_systemBlur; }
+    bool glassTerminals() const { return m_glassTerminals; }
+    bool glassWindowToggle() const { return m_glassWindowToggle; }
+    QStringList glassApps() const { return m_glassApps; }
+    QVariantList glassAppEntries() const { return m_glassAppEntries; }
     int glassOpacity() const { return m_glassOpacity; }
     int blurStrength() const { return m_blurStrength; }
     int accentTint() const { return m_accentTint; }
@@ -157,6 +165,11 @@ public:
                                 const QVariantList &zones, int chosenIndex);
     void setGlass(bool glass);
     void setSystemBlur(bool enabled);
+    void setGlassTerminals(bool enabled);
+    void setGlassWindowToggle(bool enabled);
+    Q_INVOKABLE void setAppGlassEnabled(const QString &appId, bool enabled);
+    Q_INVOKABLE void addGlassApp(const QString &appClass);
+    Q_INVOKABLE void removeGlassApp(const QString &appClass);
     void setGlassOpacity(int opacity);
     void setBlurStrength(int strength);
     void setAccentTint(int tint);
@@ -204,6 +217,7 @@ signals:
     void busyChanged();
     void enabledChanged();
     void glassChanged();
+    void glassAppEntriesChanged();
     void settingsChanged();
     void appearanceApplied();
     void switched();
@@ -238,6 +252,9 @@ private:
     void applyEnabledState(bool enabled, bool synchronous);
     void stripOmagamiFromBar();
     void scheduleGlassApply();
+    void syncAppGlassFiles();
+    void rebuildGlassAppEntries();
+    void clearAppOpaqueInHyprland(const QString &appId);
     void scheduleSettingsFlush(bool syncBlurStrength = false, bool syncLauncher = false);
     void flushPendingSettings();
     void loadSettings();
@@ -262,6 +279,9 @@ private:
     QString m_shellConfig;
     QString m_shellToml;
     QString m_themeColorsFile;
+    QString m_themeDir;
+    QString m_gtk4CssFile;
+    QString m_omarchyGlassCss;
     QString m_userThemesDir;
     QString m_stockThemesDir;
     QString m_packagedThemesDir;
@@ -306,6 +326,10 @@ private:
     bool m_restoreOmagamiBar = false;
     bool m_glass = true;
     bool m_systemBlur = false;
+    bool m_glassTerminals = true;
+    bool m_glassWindowToggle = true;
+    QStringList m_glassApps;
+    QVariantList m_glassAppEntries;
     int m_glassOpacity = 78;
     int m_blurStrength = 50;
     int m_accentTint = 15;

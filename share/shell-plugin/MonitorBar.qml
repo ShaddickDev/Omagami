@@ -1900,7 +1900,9 @@ Item {
       anchor.edges: root.position === "top" ? Edges.Bottom
         : root.position === "bottom" ? Edges.Top
         : root.position === "left" ? Edges.Right : Edges.Left
+      // qmllint disable unresolved-type
       anchor.gravity: anchor.edges
+      // qmllint enable unresolved-type
       anchor.adjustment: PopupAdjustment.Slide
       anchor.margins.top: root.position === "top" ? Style.space(4) : 0
       anchor.margins.bottom: root.position === "bottom" ? Style.space(4) : 0

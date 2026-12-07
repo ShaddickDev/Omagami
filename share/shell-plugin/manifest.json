@@ -17,7 +17,7 @@
   "barWidget": {
     "displayName": "Omagami",
     "description": "Quick workspace/station strip, display mode controls, and per-display bar settings",
-    "category": "Workflow",
+    "category": "Compositor",
     "allowMultiple": false,
     "defaultSection": "left"
   }

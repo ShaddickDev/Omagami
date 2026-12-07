@@ -863,6 +863,10 @@ private slots:
         const QPoint tilePosition = tileAction->mapToScene({tileAction->width()/2, tileAction->height()/2}).toPoint();
         QTest::mouseClick(dropdown, Qt::LeftButton, Qt::NoModifier, tilePosition);
         QTRY_VERIFY(!dropdown->isVisible());
+        QFile recordedTile(hyprLog);
+        QVERIFY(recordedTile.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(recordedTile.readAll()).trimmed(),
+                 QString("assert(o.omagami_tile_frame(\"0x01\", true))"));
 
         // Opening another shell overlay (Wheely, Station panel) dismisses the snap dropdown.
         QVERIFY(QMetaObject::invokeMethod(dropdown, "showSnapForAddress", QVariant(QString("0x01"))));
@@ -1304,6 +1308,91 @@ private slots:
         }
     }
 
+    void perAppGlassOptInDefaultsOffAndSyncsBlurFiles() {
+        QTemporaryDir dir;
+        QDir root(dir.path());
+        QVERIFY(root.mkpath("theme"));
+        QVERIFY(write(dir.path() + "/theme/ghostty.conf", "background = #111111\nforeground = #eeeeee\n"));
+        QVERIFY(write(dir.path() + "/theme/foot.ini", "[colors-dark]\nbackground=111111\n"));
+
+        {
+            Backend backend(dir.path());
+            // Agent & terminals and Super+Backspace window toggle default ON under Frosted glass;
+            // All apps and per-app glass default OFF until stated otherwise.
+            QCOMPARE(backend.systemBlur(), false);
+            QCOMPARE(backend.glassTerminals(), true);
+            QCOMPARE(backend.glassWindowToggle(), true);
+            QVERIFY(backend.glassApps().isEmpty());
+
+            backend.loadEntries(QJsonDocument::fromJson(R"([
+                {"address":"0x1","class":"org.omarchy.agent","title":"Agent","tags":["terminal*"],"workspace":{"id":1,"name":"1"},"focusHistoryID":0},
+                {"address":"0x2","class":"google-chrome","title":"Browser","tags":[],"workspace":{"id":1,"name":"1"},"focusHistoryID":1}
+            ])").array(), QJsonDocument::fromJson(R"([{"id":1,"name":"1"}])").array());
+
+            QCOMPARE(backend.glassAppEntries().size(), 1);
+            QCOMPARE(backend.glassAppEntries().at(0).toMap().value("id").toString(), QString("google-chrome"));
+            QCOMPARE(backend.glassAppEntries().at(0).toMap().value("enabled").toBool(), false);
+
+            // While Frosted glass is active with Agent & terminals / window shortcut on, Ghostty/Foot/GTK4 blur hooks sync.
+            backend.syncLauncherGlass();
+            {
+                QFile gf(dir.path() + "/theme/ghostty.conf");
+                QVERIFY(gf.open(QIODevice::ReadOnly));
+                const QString ghostty = QString::fromUtf8(gf.readAll());
+                QVERIFY(ghostty.contains("# >>> omagami-glass >>>"));
+                QVERIFY(ghostty.contains("gtk-custom-css = "));
+
+                QFile ff(dir.path() + "/theme/foot.ini");
+                QVERIFY(ff.open(QIODevice::ReadOnly));
+                QVERIFY(QString::fromUtf8(ff.readAll()).contains("blur=yes"));
+
+                QFile css(dir.path() + "/gtk-4.0/gtk.css");
+                QVERIFY(css.open(QIODevice::ReadOnly));
+                const QString gtkCss = QString::fromUtf8(css.readAll());
+                QVERIFY(gtkCss.contains("/* >>> omagami-glass >>> */"));
+                QVERIFY(gtkCss.contains("glass.css"));
+            }
+
+            // Opting in an app class persists in settings.json and appears in glassAppEntries.
+            backend.addGlassApp("folio");
+            backend.setGlassWindowToggle(false);
+            QCOMPARE(backend.glassApps(), QStringList({"folio"}));
+            QCOMPARE(backend.glassAppEntries().size(), 2);
+            QCOMPARE(backend.glassAppEntries().at(1).toMap().value("id").toString(), QString("folio"));
+            QCOMPARE(backend.glassAppEntries().at(1).toMap().value("removable").toBool(), true);
+        }
+
+        // Persists across reload and strips blur hooks cleanly when Frosted glass is turned off.
+        {
+            Backend reloaded(dir.path());
+            QCOMPARE(reloaded.glassApps(), QStringList({"folio"}));
+            QCOMPARE(reloaded.glassTerminals(), true);
+            QCOMPARE(reloaded.glassWindowToggle(), false);
+
+            reloaded.setGlass(false);
+            {
+                QFile gf(dir.path() + "/theme/ghostty.conf");
+                QVERIFY(gf.open(QIODevice::ReadOnly));
+                QVERIFY(!QString::fromUtf8(gf.readAll()).contains("omagami-glass"));
+
+                QFile ff(dir.path() + "/theme/foot.ini");
+                QVERIFY(ff.open(QIODevice::ReadOnly));
+                QVERIFY(!QString::fromUtf8(ff.readAll()).contains("omagami-glass"));
+
+                QFile css(dir.path() + "/gtk-4.0/gtk.css");
+                QVERIFY(css.open(QIODevice::ReadOnly));
+                QVERIFY(!QString::fromUtf8(css.readAll()).contains("omagami-glass"));
+            }
+
+            reloaded.resetSettings();
+            QCOMPARE(reloaded.glass(), true);
+            QCOMPARE(reloaded.systemBlur(), false);
+            QCOMPARE(reloaded.glassTerminals(), true);
+            QCOMPARE(reloaded.glassWindowToggle(), true);
+            QVERIFY(reloaded.glassApps().isEmpty());
+        }
+    }
+
     void themeManagerDiscoversThemesAndAnimationModes() {
         QTemporaryDir dir;
         QDir root(dir.path());
@@ -1443,7 +1532,6 @@ private slots:
                 {"repository", "https://github.com/JJDizz1L/aetheria"},
                 {"install_command", "omarchy-theme-install https://github.com/JJDizz1L/aetheria.git"},
                 {"colors", QJsonObject{{"background", "#050508"}, {"foreground", "#14b9b5"}, {"accent", "#be3f50"}, {"color1", "#c8e967"}}},
-                {"preview_url", "https://raw.githubusercontent.com/JJDizz1L/aetheria/main/preview.png"},
                 {"updated_at", "2026-08-17T18:50:04Z"},
             },
             QJsonObject{
@@ -1484,6 +1572,22 @@ private slots:
         auto *discoverGrid = item(window->contentItem(), "discoverThemeGrid");
         QVERIFY(discoverTab && discoverGrid);
         QCOMPARE(discoverGrid->property("count").toInt(), 2);
+
+        // Exercise Bar tab under Themes (including multi-display selector)
+        backend.loadMonitors(QJsonDocument::fromJson(R"([
+            {"id":0,"name":"DP-1","description":"Primary","make":"A","model":"M1","serial":"1","width":2560,"height":1440,"refreshRate":144.0,"x":0,"y":0,"scale":1.0,"transform":0,"disabled":false,"focused":true,"mirrorOf":"none","currentFormat":"XRGB8888","availableModes":["2560x1440@144.00Hz"]},
+            {"id":1,"name":"DP-2","description":"Side","make":"B","model":"M2","serial":"2","width":1920,"height":1080,"refreshRate":60.0,"x":2560,"y":0,"scale":1.0,"transform":0,"disabled":false,"focused":false,"mirrorOf":"none","currentFormat":"XRGB8888","availableModes":["1920x1080@60.00Hz"]}
+        ])").array());
+        QMetaObject::invokeMethod(window, "openThemeBar");
+        QTest::qWait(50);
+
+        auto *themesTabBar = item(window->contentItem(), "themesTabBar");
+        auto *themeBarTab = item(window->contentItem(), "themeBarTab");
+        auto *barModeSelector = item(window->contentItem(), "barModeSelector");
+        auto *barDisplaySelector = item(window->contentItem(), "barDisplaySelector");
+        QVERIFY(themesTabBar && themeBarTab && barModeSelector && barDisplaySelector);
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
+        QCOMPARE(window->property("themesTab").toInt(), 2);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

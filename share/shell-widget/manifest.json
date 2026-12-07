@@ -15,7 +15,7 @@
   "barWidget": {
     "displayName": "Omagami",
     "description": "Omagami quick controls and bar switcher in the tray",
-    "category": "Workflow",
+    "category": "Compositor",
     "allowMultiple": false,
     "defaultSection": "tray"
   }

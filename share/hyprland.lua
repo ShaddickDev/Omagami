@@ -286,12 +286,114 @@ local baseline_rounding = tonumber(hl.get_config("decoration.rounding"))
 local baseline_border_size = tonumber(hl.get_config("general.border_size"))
 local custom_rounding_applied = false
 local custom_border_applied = false
+local last_app_glass_rule_count = 0
+
+local function parse_json_string_array(raw, key)
+  local arr_body = raw:match('"' .. key .. '"%s*:%s*%[(.-)%]')
+  local out = {}
+  if not arr_body then return out end
+  for item in arr_body:gmatch('"([^"]+)"') do
+    local unescaped = item:gsub('\\"', '"'):gsub('\\\\', '\\')
+    if #unescaped > 0 and unescaped ~= "omagami" and unescaped ~= "omagami-snap-popup" then
+      out[#out + 1] = unescaped
+    end
+  end
+  return out
+end
+
+local function escape_regex(s)
+  return (s:gsub("([\\^$.|?*+()%[%]{}])", "\\%1"))
+end
+
+function o.omagami_clear_app_opaque(app_id)
+  if not app_id or app_id == "" then return end
+  for _, w in ipairs(hl.get_windows()) do
+    local matched = false
+    if app_id == "@terminals" then
+      matched = o.has_tag(w, "terminal") or w.class == "org.omarchy.agent"
+    elseif app_id == "*" then
+      matched = w.class ~= "omagami" and w.class ~= "omagami-snap-popup"
+    else
+      matched = (w.class == app_id)
+    end
+    if matched and w.address then
+      hl.dispatch(hl.dsp.window.tag({
+        window = "address:" .. w.address,
+        tag = "-omagami-glass-off",
+      }))
+      hl.dispatch(hl.dsp.window.set_prop({
+        window = "address:" .. w.address,
+        prop = "opaque",
+        value = "false",
+      }))
+    end
+  end
+end
+
+function o.omagami_toggle_window_glass()
+  local raw_settings = read(preferences .. "settings.json")
+  local glass = read(preferences .. "glass"):match("^%s*(.-)%s*$") ~= "off"
+  if raw_settings:match('"glass"%s*:%s*false') then glass = false end
+  local window_toggle = raw_settings:match('"glassWindowToggle"%s*:%s*false') == nil
+  if not glass or not window_toggle then
+    hl.exec_cmd("omarchy-hyprland-window-transparency-toggle")
+    return
+  end
+
+  local win = hl.get_active_window()
+  if not win or not win.address or win.class == "omagami" or win.class == "omagami-snap-popup" then
+    return
+  end
+
+  local target = "address:" .. win.address
+  local system_blur = raw_settings:match('"systemBlur"%s*:%s*true') ~= nil
+  local glass_terminals = raw_settings:match('"glassTerminals"%s*:%s*false') == nil
+  local glass_apps = parse_json_string_array(raw_settings, "glassApps")
+
+  local default_on = system_blur
+  if not default_on and glass_terminals and (o.has_tag(win, "terminal") or win.class == "org.omarchy.agent") then
+    default_on = true
+  end
+  if not default_on then
+    for _, app_id in ipairs(glass_apps) do
+      if app_id == win.class or (app_id == "@terminals" and (o.has_tag(win, "terminal") or win.class == "org.omarchy.agent")) then
+        default_on = true
+        break
+      end
+    end
+  end
+
+  local currently_glassy
+  if o.has_tag(win, "omagami-glass-on") then
+    currently_glassy = true
+  elseif o.has_tag(win, "omagami-glass-off") then
+    currently_glassy = false
+  else
+    currently_glassy = default_on
+  end
+
+  if currently_glassy then
+    hl.dispatch(hl.dsp.window.tag({ window = target, tag = "-omagami-glass-on" }))
+    hl.dispatch(hl.dsp.window.tag({ window = target, tag = "-transparent" }))
+    hl.dispatch(hl.dsp.window.tag({ window = target, tag = "+omagami-glass-off" }))
+    hl.dispatch(hl.dsp.window.set_prop({ window = target, prop = "opaque", value = "false" }))
+  else
+    hl.dispatch(hl.dsp.window.tag({ window = target, tag = "-omagami-glass-off" }))
+    hl.dispatch(hl.dsp.window.tag({ window = target, tag = "+omagami-glass-on" }))
+    hl.dispatch(hl.dsp.window.set_prop({ window = target, prop = "opaque", value = "false" }))
+  end
+end
+
+o.rebind("SUPER + BACKSPACE", "Toggle window frosted glass", o.omagami_toggle_window_glass)
 
 function o.omagami_apply_glass()
   local raw_settings = read(preferences .. "settings.json")
   local glass = read(preferences .. "glass"):match("^%s*(.-)%s*$") ~= "off"
   if raw_settings:match('"glass"%s*:%s*false') then glass = false end
   local system_blur = raw_settings:match('"systemBlur"%s*:%s*true') ~= nil
+  local glass_terminals = raw_settings:match('"glassTerminals"%s*:%s*false') == nil
+  local window_toggle = raw_settings:match('"glassWindowToggle"%s*:%s*false') == nil
+  local glass_apps = parse_json_string_array(raw_settings, "glassApps")
   local opacity_pct = tonumber(raw_settings:match('"glassOpacity"%s*:%s*(%d+)')) or 78
   local strength = tonumber(raw_settings:match('"blurStrength"%s*:%s*(%d+)'))
     or tonumber(read(preferences .. "blur-strength"):match("%d+")) or 50
@@ -331,8 +433,8 @@ function o.omagami_apply_glass()
   local vibrancy = vibrancy_pct / 100.0
   local brightness = brightness_pct / 100.0
   local noise = noise_pct / 100.0
-  local app_alpha = (glass and system_blur) and (opacity_pct / 100.0) or 1.0
-  local app_opacity = string.format("%.2f %.2f", app_alpha, app_alpha)
+  local app_alpha = opacity_pct / 100.0
+  local app_opacity = string.format("%.2f override %.2f override", app_alpha, app_alpha)
 
   -- Only enable & tune global Hyprland blur when Omagami's frosted glass is active;
   -- turning Omagami glass off leaves global blur intact for Wheely, dock, and glassy bars.
@@ -355,6 +457,24 @@ function o.omagami_apply_glass()
       },
     })
   end
+
+  -- Register default-opaque rule first so subsequent per-app glass rules override it cleanly.
+  if glass and not system_blur then
+    hl.window_rule({
+      name = "omagami-default-app-opaque",
+      enabled = true,
+      match = { class = ".*" },
+      opacity = "1.00 override 1.00 override",
+      no_blur = true,
+    })
+  else
+    hl.window_rule({
+      name = "omagami-default-app-opaque",
+      enabled = false,
+      match = { class = ".*" },
+    })
+  end
+
   if glass and system_blur then
     hl.window_rule({
       name = "omagami-system-glass",
@@ -370,6 +490,97 @@ function o.omagami_apply_glass()
       match = { class = ".*" },
     })
   end
+
+  -- Agent & Terminals follow Omagami blur and glass settings when enabled under Frosted glass.
+  if glass and not system_blur and glass_terminals then
+    hl.window_rule({
+      name = "omagami-terminals-glass",
+      enabled = true,
+      match = { tag = "terminal" },
+      opacity = app_opacity,
+      no_blur = not blur_on,
+      opaque = false,
+    })
+    hl.window_rule({
+      name = "omagami-agent-glass",
+      enabled = true,
+      match = { class = "^org\\.omarchy\\.agent$" },
+      opacity = app_opacity,
+      no_blur = not blur_on,
+      opaque = false,
+    })
+  else
+    hl.window_rule({
+      name = "omagami-terminals-glass",
+      enabled = false,
+      match = { tag = "terminal" },
+    })
+    hl.window_rule({
+      name = "omagami-agent-glass",
+      enabled = false,
+      match = { class = "^org\\.omarchy\\.agent$" },
+    })
+  end
+
+  -- Per-app opt-in glass rules (off by default unless stated in glassApps).
+  local active_app_rules = 0
+  if glass and not system_blur then
+    for _, app_id in ipairs(glass_apps) do
+      if app_id ~= "@terminals" then
+        active_app_rules = active_app_rules + 1
+        hl.window_rule({
+          name = "omagami-app-glass-" .. active_app_rules,
+          enabled = true,
+          match = { class = "^" .. escape_regex(app_id) .. "$" },
+          opacity = app_opacity,
+          no_blur = not blur_on,
+          opaque = false,
+        })
+      end
+    end
+  end
+
+  for i = active_app_rules + 1, last_app_glass_rule_count do
+    hl.window_rule({
+      name = "omagami-app-glass-" .. i,
+      enabled = false,
+      match = { class = "^$" },
+    })
+  end
+  if active_app_rules > last_app_glass_rule_count then
+    last_app_glass_rule_count = active_app_rules
+  end
+
+  -- Per-window Frosted glass toggle (Super + Backspace) overrides defaults cleanly.
+  if glass and window_toggle then
+    hl.window_rule({
+      name = "omagami-tagged-glass",
+      enabled = true,
+      match = { tag = "omagami-glass-on" },
+      opacity = app_opacity,
+      no_blur = not blur_on,
+      opaque = false,
+    })
+    hl.window_rule({
+      name = "omagami-tagged-opaque",
+      enabled = true,
+      match = { tag = "omagami-glass-off" },
+      opacity = "1.00 override 1.00 override",
+      no_blur = true,
+    })
+  else
+    hl.window_rule({
+      name = "omagami-tagged-glass",
+      enabled = false,
+      match = { tag = "omagami-glass-on" },
+    })
+    hl.window_rule({
+      name = "omagami-tagged-opaque",
+      enabled = false,
+      match = { tag = "omagami-glass-off" },
+    })
+  end
+
   hl.window_rule({
     name = "omagami-glass",
     match = { class = "^omagami$" },
@@ -452,17 +663,29 @@ local baseline_no_warps
 local active_no_warps
 local warping_focus = false
 
-local function gap_for(id)
+local function saved_gap_for(id)
+  id = tonumber(id)
+  if not id or id < 1 then return nil end
   local saved = tonumber(read(preferences .. "snap-gap-" .. id))
   if saved then
     return math.floor(math.max(0, math.min(32, saved)))
   end
+  return nil
+end
+
+local function gap_for(id)
+  local saved = saved_gap_for(id)
+  if saved ~= nil then return saved end
   local live = css_gap_value(hl.get_config("general.gaps_in"))
   return math.floor(math.max(0, math.min(32, live or 8)))
 end
+
 function o.omagami_edge_snap()
   local ws = hl.get_active_workspace()
   local is_floating = ws and floating_workspace(ws.id) or false
+  if ws and ws.id and o.omagami_sync_workspace_gap then
+    o.omagami_sync_workspace_gap(ws.id, false)
+  end
   if not baseline then
     baseline = {
       enabled = hl.get_config("general.snap.enabled") == true,
@@ -532,6 +755,7 @@ hl.on("config.reloaded", function()
   baseline, active_snap = nil, nil
   baseline_no_warps, active_no_warps = nil, nil
   o.omagami_apply_glass()
+  if o.omagami_sync_all_workspace_gaps then o.omagami_sync_all_workspace_gaps() end
   o.omagami_edge_snap()
   o.omagami_refresh_edge_tile()
   bind_edge_drag_events()
@@ -541,6 +765,7 @@ hl.on("config.reloaded", function()
 end)
 hl.on("hyprland.start", function()
   o.omagami_apply_glass()
+  if o.omagami_sync_all_workspace_gaps then o.omagami_sync_all_workspace_gaps() end
   o.omagami_edge_snap()
   o.omagami_refresh_edge_tile()
   bind_edge_drag_events()
@@ -805,6 +1030,92 @@ function o.omagami_snap(address, column, row, columns, rows, span, remaining_slo
   hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
   hl.dispatch(hl.dsp.focus({ window = window }))
   return true, geometry
+end
+
+function o.omagami_sync_workspace_gap(ws_id, refit_snapped)
+  ws_id = tonumber(ws_id)
+  if not ws_id or ws_id < 1 then return end
+  local saved = saved_gap_for(ws_id)
+  if saved ~= nil then
+    hl.workspace_rule({
+      workspace = tostring(ws_id),
+      gaps_in = math.floor(saved / 2),
+      gaps_out = saved,
+    })
+  end
+  if refit_snapped then
+    local ok_w, windows = pcall(hl.get_windows)
+    if ok_w and type(windows) == "table" then
+      for _, win in ipairs(windows) do
+        if win.floating and win.workspace and win.workspace.id == ws_id and win.monitor then
+          local slot = snapped_slots[win.address]
+          if slot and slot.ws_id == ws_id then
+            local geom = snap_geometry(win, win.monitor, win.workspace,
+              slot.column, slot.row, slot.columns, slot.rows, slot.span)
+            if geom then
+              apply_window_geom(win, geom.x, geom.y, geom.width, geom.height)
+              slot.frame = geom
+              if fitted[win.address] then fitted[win.address].frame = geom end
+              if edge_snapped[win.address] then edge_snapped[win.address].frame = geom end
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+function o.omagami_sync_all_workspace_gaps()
+  local ok_ws, workspaces = pcall(hl.get_workspaces)
+  if not ok_ws or type(workspaces) ~= "table" then return end
+  for _, ws in ipairs(workspaces) do
+    if ws.id and ws.id >= 1 then
+      o.omagami_sync_workspace_gap(ws.id, false)
+    end
+  end
+end
+
+function o.omagami_tile_frame(address, tile_companions)
+  if type(address) ~= "string" then return false end
+  local window = hl.get_window("address:" .. address)
+  local ws = window and window.workspace
+  if not window or not ws or (ws.id or 0) < 1 or (window.fullscreen or 0) > 1 then
+    return false
+  end
+
+  local gap = gap_for(ws.id)
+  if gap > 0 or saved_gap_for(ws.id) ~= nil then
+    hl.workspace_rule({
+      workspace = tostring(ws.id),
+      gaps_in = math.floor(gap / 2),
+      gaps_out = gap,
+    })
+  end
+
+  local function tile_one(win)
+    if not win or not win.address then return end
+    fitted[win.address] = nil
+    edge_snapped[win.address] = nil
+    snapped_slots[win.address] = nil
+    if win.fullscreen == 1 then
+      hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = win }))
+    end
+    if o.has_tag(win, "omarchy-mode-floated") then
+      hl.dispatch(hl.dsp.window.tag({ tag = "-omarchy-mode-floated", window = win }))
+    end
+    if win.floating then
+      hl.dispatch(hl.dsp.window.float({ action = "off", window = win }))
+    end
+  end
+
+  if tile_companions and floating_workspace(ws.id) then
+    for _, companion in ipairs(snap_companions(address, ws.id)) do
+      tile_one(companion)
+    end
+  end
+  tile_one(window)
+  hl.dispatch(hl.dsp.focus({ window = window }))
+  return true
 end
 
 function o.omagami_fullscreen(address, mode)

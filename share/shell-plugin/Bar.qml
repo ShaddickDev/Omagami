@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
-import qs.Commons
 import qs.Commons as Commons
 
 // Omagami's full-bar plugin entry for omarchy-shell.
@@ -87,8 +86,8 @@ Item {
   readonly property string position: validPosition(monitorEntry(focusedScreenName).position || defaultPosition())
   readonly property bool vertical: position === "left" || position === "right"
   readonly property int barSize: preferredInstance()
-    ? preferredInstance().barSize : (vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal)
-  readonly property string fontFamily: Style.font.family
+    ? preferredInstance().barSize : (vertical ? Commons.Style.bar.sizeVertical : Commons.Style.bar.sizeHorizontal)
+  readonly property string fontFamily: Commons.Style.font.family
 
   // Compile BarWidget.qml directly when the host registry leaves unplaced widgets uncompiled.
   property var omagamiWidgetComponent: null
@@ -364,7 +363,7 @@ Item {
     return false
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "omarchy.bar"
     function syncHidden(): void {
       root.syncHidden()

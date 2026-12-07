@@ -513,6 +513,13 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
                                             : configDirectory + "/shell.toml";
     m_themeColorsFile = configDirectory.isEmpty() ? state + "/current/theme/colors.toml"
                                                   : configDirectory + "/colors.toml";
+    m_themeDir = configDirectory.isEmpty() ? state + "/current/theme"
+                                           : configDirectory + "/theme";
+    m_gtk4CssFile = configDirectory.isEmpty()
+                        ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/gtk-4.0/gtk.css"
+                        : configDirectory + "/gtk-4.0/gtk.css";
+    m_omarchyGlassCss = omarchyPath + "/default/gtk/glass.css";
+    rebuildGlassAppEntries();
     m_userThemesDir = configDirectory.isEmpty() ? omarchyConfig + "/themes" : configDirectory + "/themes";
     m_stockThemesDir = configDirectory.isEmpty() ? omarchyPath + "/themes" : configDirectory + "/stock-themes";
     m_packagedThemesDir = configDirectory.isEmpty()
@@ -893,12 +900,33 @@ void Backend::loadEntries(const QJsonArray &clients, const QJsonArray &workspace
             continue;
         ++openFrames;
         const auto wsObj = client.value("workspace").toObject();
+        bool isTerminal = false;
+        for (const auto &tagVal : client.value("tags").toArray()) {
+            const QString t = tagVal.toString();
+            if (t == QLatin1String("terminal") || t == QLatin1String("terminal*")) {
+                isTerminal = true;
+                break;
+            }
+        }
+        if (!isTerminal) {
+            const QString lower = app.toLower();
+            isTerminal = lower == QLatin1String("alacritty")
+                || lower == QLatin1String("kitty")
+                || lower == QLatin1String("com.mitchellh.ghostty")
+                || lower == QLatin1String("ghostty")
+                || lower == QLatin1String("foot")
+                || lower == QLatin1String("org.codeberg.dnkl.foot")
+                || lower == QLatin1String("wezterm")
+                || lower.startsWith(QLatin1String("org.omarchy."))
+                || lower.startsWith(QLatin1String("tui."));
+        }
         m_entries.append(QVariantMap{
             {"address", address},
             {"floating", client.value("floating").toBool()},
             {"hidden", client.value("hidden").toBool()},
             {"pinned", client.value("pinned").toBool()},
             {"fullscreen", client.value("fullscreen").toInt()},
+            {"terminal", isTerminal},
             {"title", client.value("title").toString().left(512)},
             {"app", app.left(128)},
             {"workspace", wsObj.value("id").toInt()},
@@ -928,6 +956,7 @@ void Backend::loadEntries(const QJsonArray &clients, const QJsonArray &workspace
     });
     m_entries += workspaceEntries;
     m_workspaceData = workspaces;
+    rebuildGlassAppEntries();
     updateWorkspaceSettings(false);
 }
 
@@ -1181,6 +1210,21 @@ void Backend::loadSettings() {
         m_glass = obj.value("glass").toBool(true);
     if (obj.contains("systemBlur") && obj.value("systemBlur").isBool())
         m_systemBlur = obj.value("systemBlur").toBool(false);
+    if (obj.contains("glassTerminals") && obj.value("glassTerminals").isBool())
+        m_glassTerminals = obj.value("glassTerminals").toBool(true);
+    if (obj.contains("glassWindowToggle") && obj.value("glassWindowToggle").isBool())
+        m_glassWindowToggle = obj.value("glassWindowToggle").toBool(true);
+    m_glassApps.clear();
+    if (obj.contains("glassApps") && obj.value("glassApps").isArray()) {
+        for (const auto &v : obj.value("glassApps").toArray()) {
+            const QString appId = v.toString().trimmed();
+            if (appId.isEmpty() || appId == QLatin1String("@terminals")
+                || appId == QLatin1String("omagami") || appId == QLatin1String("omagami-snap-popup"))
+                continue;
+            if (!m_glassApps.contains(appId))
+                m_glassApps.append(appId);
+        }
+    }
     if (obj.contains("glassOpacity") && obj.value("glassOpacity").isDouble())
         m_glassOpacity = std::clamp(obj.value("glassOpacity").toInt(78), 15, 100);
     if (obj.contains("blurStrength") && obj.value("blurStrength").isDouble())
@@ -1231,11 +1275,17 @@ void Backend::loadSettings() {
 }
 
 bool Backend::saveSettings() {
+    QJsonArray glassAppsJson;
+    for (const auto &appId : m_glassApps)
+        glassAppsJson.append(appId);
     QJsonObject obj{
         {"enabled", m_enabled},
         {"restoreOmagamiBar", m_restoreOmagamiBar},
         {"glass", m_glass},
         {"systemBlur", m_systemBlur},
+        {"glassTerminals", m_glassTerminals},
+        {"glassWindowToggle", m_glassWindowToggle},
+        {"glassApps", glassAppsJson},
         {"glassOpacity", m_glassOpacity},
         {"blurStrength", m_blurStrength},
         {"accentTint", m_accentTint},
@@ -1752,20 +1802,213 @@ void Backend::syncLauncherGlass() {
         combined = preserved.isEmpty() ? block : (preserved + "\n\n" + block);
     }
 
-    if (combined == existing)
-        return;
-
-    const QString parentDir = QFileInfo(m_shellToml).absolutePath();
-    if (!QDir().mkpath(parentDir))
-        return;
-    // Write in-place so Quickshell's FileView inotify watch stays attached to the same inode.
-    QFile out(m_shellToml);
-    const QByteArray payload = combined.toUtf8();
-    if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        out.write(payload);
-        out.flush();
-        out.close();
+    if (combined != existing) {
+        const QString parentDir = QFileInfo(m_shellToml).absolutePath();
+        if (QDir().mkpath(parentDir)) {
+            // Write in-place so Quickshell's FileView inotify watch stays attached to the same inode.
+            QFile out(m_shellToml);
+            const QByteArray payload = combined.toUtf8();
+            if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                out.write(payload);
+                out.flush();
+                out.close();
+            }
+        }
     }
+    syncAppGlassFiles();
+}
+
+void Backend::syncAppGlassFiles() {
+    const bool wantAppBlur = m_enabled && m_glass && m_blurStrength > 0
+        && (m_systemBlur || m_glassTerminals || m_glassWindowToggle || !m_glassApps.isEmpty());
+    const bool hasGlassCss = m_isolatedTest || QFileInfo::exists(m_omarchyGlassCss);
+
+    // 1. Ghostty: GTK4 only requests compositor blur under CSS backdrop-filter.
+    if (!m_themeDir.isEmpty()) {
+        const QString ghosttyPath = m_themeDir + "/ghostty.conf";
+        if (QFileInfo::exists(ghosttyPath)) {
+            QString existing;
+            QFile in(ghosttyPath);
+            if (in.open(QIODevice::ReadOnly))
+                existing = QString::fromUtf8(in.read(65536));
+            static const QRegularExpression hashBlockRx(
+                QStringLiteral(R"(\n?# >>> omagami-glass >>>[\s\S]*?# <<< omagami-glass <<<\n?)"));
+            QString preserved = existing;
+            preserved.remove(hashBlockRx);
+            preserved = preserved.trimmed();
+            QString combined = preserved.isEmpty() ? QString() : (preserved + '\n');
+            if (wantAppBlur && hasGlassCss) {
+                const QString block = QStringLiteral(
+                    "# >>> omagami-glass >>>\n"
+                    "gtk-custom-css = %1\n"
+                    "# <<< omagami-glass <<<\n").arg(m_omarchyGlassCss);
+                combined = preserved.isEmpty() ? block : (preserved + "\n\n" + block);
+            }
+            if (combined != existing) {
+                QFile out(ghosttyPath);
+                if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    out.write(combined.toUtf8());
+                    out.flush();
+                    out.close();
+                    if (!m_isolatedTest)
+                        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-SIGUSR2"), QStringLiteral("-x"), QStringLiteral("ghostty")});
+                }
+            }
+        }
+
+        // 2. Foot: ensure blur=yes under [colors-dark] if theme didn't already declare blur=.
+        const QString footPath = m_themeDir + "/foot.ini";
+        if (QFileInfo::exists(footPath)) {
+            QString existing;
+            QFile in(footPath);
+            if (in.open(QIODevice::ReadOnly))
+                existing = QString::fromUtf8(in.read(65536));
+            static const QRegularExpression hashBlockRx(
+                QStringLiteral(R"(\n?# >>> omagami-glass >>>[\s\S]*?# <<< omagami-glass <<<\n?)"));
+            QString preserved = existing;
+            preserved.remove(hashBlockRx);
+            static const QRegularExpression blurSettingRx(
+                QStringLiteral(R"(^\s*blur\s*=)"), QRegularExpression::MultilineOption);
+            QString combined = preserved;
+            if (wantAppBlur && !blurSettingRx.match(preserved).hasMatch()) {
+                const QString block = QStringLiteral(
+                    "# >>> omagami-glass >>>\n"
+                    "blur=yes\n"
+                    "# <<< omagami-glass <<<\n");
+                static const QRegularExpression colorsDarkRx(
+                    QStringLiteral(R"(^\[colors-dark\][ \t]*(?:#.*)?$)"), QRegularExpression::MultilineOption);
+                const auto m = colorsDarkRx.match(preserved);
+                if (m.hasMatch()) {
+                    const qsizetype insertAt = m.capturedEnd();
+                    combined = preserved.left(insertAt) + '\n' + block.trimmed() + preserved.mid(insertAt);
+                } else {
+                    const QString trimmed = preserved.trimmed();
+                    combined = trimmed.isEmpty()
+                        ? (QStringLiteral("[colors-dark]\n") + block)
+                        : (trimmed + QStringLiteral("\n\n[colors-dark]\n") + block);
+                }
+            }
+            if (combined != existing) {
+                QFile out(footPath);
+                if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    out.write(combined.toUtf8());
+                    out.flush();
+                    out.close();
+                }
+            }
+        }
+    }
+
+    // 3. GTK4 apps (Nautilus, etc.): import Omarchy's backdrop-filter glass.css while app blur is active.
+    if (!m_gtk4CssFile.isEmpty()) {
+        QString existing;
+        QFile in(m_gtk4CssFile);
+        const bool existed = in.exists();
+        if (existed && in.open(QIODevice::ReadOnly))
+            existing = QString::fromUtf8(in.read(65536));
+        static const QRegularExpression cssBlockRx(
+            QStringLiteral(R"(\n?/\* >>> omagami-glass >>> \*/[\s\S]*?/\* <<< omagami-glass <<< \*/\n?)"));
+        QString preserved = existing;
+        preserved.remove(cssBlockRx);
+        preserved = preserved.trimmed();
+        QString combined = preserved.isEmpty() ? QString() : (preserved + '\n');
+        if (wantAppBlur && hasGlassCss) {
+            const QString block = QStringLiteral(
+                "/* >>> omagami-glass >>> */\n"
+                "@import url(\"file://%1\");\n"
+                "/* <<< omagami-glass <<< */\n").arg(m_omarchyGlassCss);
+            combined = preserved.isEmpty() ? block : (preserved + "\n\n" + block);
+        }
+        if (combined != existing && (existed || !combined.isEmpty())) {
+            const QString parentDir = QFileInfo(m_gtk4CssFile).absolutePath();
+            if (QDir().mkpath(parentDir)) {
+                QFile out(m_gtk4CssFile);
+                if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    out.write(combined.toUtf8());
+                    out.flush();
+                    out.close();
+                }
+            }
+        }
+    }
+}
+
+void Backend::rebuildGlassAppEntries() {
+    auto prettifyClass = [](const QString &cls) -> QString {
+        QString name = cls;
+        const qsizetype lastDot = name.lastIndexOf('.');
+        if (lastDot >= 0 && lastDot + 1 < name.size())
+            name = name.mid(lastDot + 1);
+        name.replace('-', ' ');
+        name.replace('_', ' ');
+        QStringList words = name.split(' ', Qt::SkipEmptyParts);
+        for (QString &w : words) {
+            if (!w.isEmpty() && w.at(0).isLower())
+                w[0] = w.at(0).toUpper();
+        }
+        return words.isEmpty() ? cls : words.join(' ');
+    };
+
+    QStringList openClasses;
+    QSet<QString> seenOpen;
+    for (const auto &v : m_entries) {
+        const auto entry = v.toMap();
+        if (entry.value("address").toString().isEmpty())
+            continue;
+        if (entry.value("terminal").toBool())
+            continue;
+        const QString cls = entry.value("app").toString().trimmed();
+        if (cls.isEmpty() || cls == QLatin1String("omagami") || cls == QLatin1String("omagami-snap-popup"))
+            continue;
+        if (!seenOpen.contains(cls)) {
+            seenOpen.insert(cls);
+            openClasses.append(cls);
+        }
+    }
+    std::sort(openClasses.begin(), openClasses.end(), [](const QString &a, const QString &b) {
+        return a.compare(b, Qt::CaseInsensitive) < 0;
+    });
+
+    QVariantList next;
+    for (const auto &cls : openClasses) {
+        next.append(QVariantMap{
+            {"id", cls},
+            {"label", prettifyClass(cls)},
+            {"subtitle", cls},
+            {"enabled", m_glassApps.contains(cls)},
+            {"running", true},
+            {"removable", false},
+        });
+    }
+
+    for (const auto &saved : m_glassApps) {
+        if (saved == QLatin1String("@terminals") || seenOpen.contains(saved))
+            continue;
+        next.append(QVariantMap{
+            {"id", saved},
+            {"label", prettifyClass(saved)},
+            {"subtitle", saved},
+            {"enabled", true},
+            {"running", false},
+            {"removable", true},
+        });
+    }
+
+    if (m_glassAppEntries != next) {
+        m_glassAppEntries = next;
+        emit glassAppEntriesChanged();
+    }
+}
+
+void Backend::clearAppOpaqueInHyprland(const QString &appId) {
+    if (m_isolatedTest || appId.isEmpty())
+        return;
+    QString escaped = appId;
+    escaped.replace('\\', QStringLiteral("\\\\"));
+    escaped.replace('"', QStringLiteral("\\\""));
+    hyprctl({"eval",
+             QStringLiteral("if o.omagami_clear_app_opaque then o.omagami_clear_app_opaque(\"%1\") end").arg(escaped)},
+            [](bool, const QByteArray &) {});
 }
 
 void Backend::scheduleSettingsFlush(bool syncBlurStrength, bool syncLauncher) {
@@ -1844,8 +2087,71 @@ void Backend::setSystemBlur(bool enabled) {
         return;
     m_systemBlur = enabled;
     saveSettings();
+    syncLauncherGlass();
+    emit settingsChanged();
+    if (enabled)
+        clearAppOpaqueInHyprland(QStringLiteral("*"));
+    scheduleGlassApply();
+}
+
+void Backend::setGlassTerminals(bool enabled) {
+    if (m_glassTerminals == enabled)
+        return;
+    m_glassTerminals = enabled;
+    saveSettings();
+    syncLauncherGlass();
+    emit settingsChanged();
+    if (enabled)
+        clearAppOpaqueInHyprland(QStringLiteral("@terminals"));
+    scheduleGlassApply();
+}
+
+void Backend::setGlassWindowToggle(bool enabled) {
+    if (m_glassWindowToggle == enabled)
+        return;
+    m_glassWindowToggle = enabled;
+    saveSettings();
+    syncLauncherGlass();
     emit settingsChanged();
     scheduleGlassApply();
+}
+
+void Backend::setAppGlassEnabled(const QString &appId, bool enabled) {
+    const QString clean = appId.trimmed();
+    if (clean == QLatin1String("@terminals")) {
+        setGlassTerminals(enabled);
+        return;
+    }
+    if (clean.isEmpty() || clean == QLatin1String("omagami") || clean == QLatin1String("omagami-snap-popup"))
+        return;
+    const bool currentlyEnabled = m_glassApps.contains(clean);
+    if (currentlyEnabled == enabled)
+        return;
+    if (enabled)
+        m_glassApps.append(clean);
+    else
+        m_glassApps.removeAll(clean);
+    saveSettings();
+    syncLauncherGlass();
+    rebuildGlassAppEntries();
+    emit settingsChanged();
+    if (enabled)
+        clearAppOpaqueInHyprland(clean);
+    scheduleGlassApply();
+}
+
+void Backend::addGlassApp(const QString &appClass) {
+    QString clean = appClass.trimmed();
+    clean.remove('\n');
+    clean.remove('\r');
+    clean.remove('"');
+    if (clean.isEmpty() || clean == QLatin1String("omagami") || clean == QLatin1String("omagami-snap-popup"))
+        return;
+    setAppGlassEnabled(clean, true);
+}
+
+void Backend::removeGlassApp(const QString &appClass) {
+    setAppGlassEnabled(appClass, false);
 }
 
 void Backend::setGlassOpacity(int opacity) {
@@ -1862,9 +2168,10 @@ void Backend::setBlurStrength(int strength) {
     const int clamped = std::clamp(strength, 0, 100);
     if (m_blurStrength == clamped)
         return;
+    const bool crossedZero = (m_blurStrength == 0) != (clamped == 0);
     m_blurStrength = clamped;
     emit settingsChanged();
-    scheduleSettingsFlush(true, false);
+    scheduleSettingsFlush(true, crossedZero);
     scheduleGlassApply();
 }
 
@@ -2005,6 +2312,9 @@ void Backend::resetSettings() {
     setError({});
     m_glass = true;
     m_systemBlur = false;
+    m_glassTerminals = true;
+    m_glassWindowToggle = true;
+    m_glassApps.clear();
     writePreference("glass", "on\n");
     m_glassOpacity = 78;
     m_blurStrength = 50;
@@ -2028,6 +2338,7 @@ void Backend::resetSettings() {
     writePreference("theme-animation-mode", "all\n");
     saveSettings();
     syncLauncherGlass();
+    rebuildGlassAppEntries();
     applyThemeAnimationPolicy(false);
     emit glassChanged();
     emit settingsChanged();
@@ -2278,11 +2589,15 @@ bool Backend::saveSnapPreference(int id, const QString &key, int value) {
 }
 
 void Backend::setSnapGap(int id, int gap) {
-    if (saveSnapPreference(id, "snap-gap", std::clamp(gap, 0, 32)))
-        hyprctl({"eval", "if o.omagami_edge_snap then o.omagami_edge_snap() end"}, [this](bool ok, const QByteArray &) {
+    if (saveSnapPreference(id, "snap-gap", std::clamp(gap, 0, 32))) {
+        const QString expr = QStringLiteral(
+            "if o.omagami_sync_workspace_gap then o.omagami_sync_workspace_gap(%1, true) end; "
+            "if o.omagami_edge_snap then o.omagami_edge_snap() end").arg(id);
+        hyprctl({"eval", expr}, [this](bool ok, const QByteArray &) {
             if (!ok)
                 setError(tr("Hyprland could not update edge snapping."));
         });
+    }
 }
 
 void Backend::setEdgeSnap(int id, bool enabled) {
@@ -2301,7 +2616,9 @@ void Backend::tileWindow(const QString &address) {
 
     setBusy(true);
     setError({});
-    runCommand("omarchy-hyprland-window-tile", {address}, [this](bool ok, const QByteArray &) {
+    const QString expr = QStringLiteral("assert(o.omagami_tile_frame(\"%1\", %2))")
+                             .arg(address, m_autoArrangeCompanions ? QStringLiteral("true") : QStringLiteral("false"));
+    hyprctl({"eval", expr}, [this](bool ok, const QByteArray &) {
         setBusy(false);
         if (ok)
             emit switched();

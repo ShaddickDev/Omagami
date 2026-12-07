@@ -58,7 +58,6 @@ ApplicationWindow {
     property bool draftDirty: false
     property string draftDisplayMode: "extend"
     property bool applyBarToAll: true
-    property int displaysTab: 0
     property int settingsTab: 0
     property int themesTab: 0
     property string themeFilter: "all"
@@ -358,12 +357,15 @@ ApplicationWindow {
         pendingCycleSteps = 0
         backend.clearError()
         confirmRemoveThemeSlug = ""
+        syncDraftMonitors(false)
         backend.refreshThemes()
         if (themesTab === 1)
             backend.fetchThemeCatalog(false)
         pages.currentIndex = 4
         if (themesTab === 1)
             discoverSearchField.forceActiveFocus()
+        else if (themesTab === 2)
+            themesPage.forceActiveFocus()
         else
             themeSearchField.forceActiveFocus()
     }
@@ -373,6 +375,13 @@ ApplicationWindow {
         backend.clearError()
         backend.fetchThemeCatalog(false)
         discoverSearchField.forceActiveFocus()
+    }
+
+    function openThemeBar() {
+        themesTab = 2
+        backend.clearError()
+        syncDraftMonitors(false)
+        themesPage.forceActiveFocus()
     }
 
     readonly property var filteredDiscoverThemes: {
@@ -603,14 +612,16 @@ ApplicationWindow {
         if (pages.currentIndex === 1 && index >= 0 && index <= 3) {
             window.settingsTab = index
             if (index === 0) mainShortcutEditor.focusInput()
-        } else if (pages.currentIndex === 3 && index >= 0 && index <= 1) {
-            window.displaysTab = index
-        } else if (pages.currentIndex === 4 && index >= 0 && index <= 1) {
+        } else if (pages.currentIndex === 4 && index >= 0 && index <= 2) {
             window.themesTab = index
-            if (index === 0) themeSearchField.forceActiveFocus()
-            else {
+            if (index === 0) {
+                themeSearchField.forceActiveFocus()
+            } else if (index === 1) {
                 backend.fetchThemeCatalog(false)
                 discoverSearchField.forceActiveFocus()
+            } else {
+                window.syncDraftMonitors(false)
+                themesPage.forceActiveFocus()
             }
         }
     }
@@ -664,9 +675,9 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Ctrl+Q"; enabled: !window.recordingShortcut; onActivated: window.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !window.recordingShortcut; onActivated: window.close() }
-    Shortcut { sequence: "Ctrl+1"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 3 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(0) }
-    Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 3 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(1) }
-    Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && pages.currentIndex === 1 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(2) }
+    Shortcut { sequence: "Ctrl+1"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(0) }
+    Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(1) }
+    Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(2) }
     Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && pages.currentIndex === 1 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(3) }
     Shortcut {
         sequence: "Up"
@@ -3383,17 +3394,6 @@ ApplicationWindow {
 
                                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: window.hairline }
 
-                                            SettingToggleRow {
-                                                objectName: "systemBlurToggle"
-                                                title: qsTr("Full system blur")
-                                                subtitle: qsTr("Apply translucency and live blur to all open app frames")
-                                                checked: backend.systemBlur
-                                                enabled: backend.glass
-                                                onToggled: function(v) { backend.systemBlur = v }
-                                            }
-
-                                            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: window.hairline }
-
                                             SettingSliderRow {
                                                 objectName: "blurOpacitySlider"
                                                 title: qsTr("Opacity")
@@ -3470,6 +3470,207 @@ ApplicationWindow {
                                                 value: backend.blurNoise
                                                 sliderEnabled: backend.glass && backend.blurStrength > 0
                                                 onMoved: function(v) { backend.blurNoise = Math.round(v) }
+                                            }
+
+                                            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: window.hairline }
+
+                                            SettingToggleRow {
+                                                objectName: "glassTerminalsToggle"
+                                                title: qsTr("Agent & terminals")
+                                                subtitle: qsTr("Follow Omagami blur and glass settings on Agent and terminals")
+                                                checked: backend.glassTerminals
+                                                enabled: backend.glass && !backend.systemBlur
+                                                onToggled: function(v) { backend.glassTerminals = v }
+                                            }
+
+                                            RowLayout {
+                                                objectName: "glassWindowToggle"
+                                                Layout.fillWidth: true
+                                                spacing: 12
+                                                enabled: backend.glass
+                                                opacity: enabled ? 1.0 : 0.45
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 2
+                                                    RowLayout {
+                                                        spacing: 8
+                                                        RelayLabel {
+                                                            text: qsTr("Window glass shortcut")
+                                                            font.pixelSize: 13
+                                                            font.weight: Font.Medium
+                                                        }
+                                                        ChordPreview {
+                                                            parts: ["Super", "Backspace"]
+                                                            compact: true
+                                                            accented: backend.glassWindowToggle
+                                                        }
+                                                    }
+                                                    RelayLabel {
+                                                        Layout.fillWidth: true
+                                                        text: qsTr("Toggle frosted glass per window with the default opacity keybind")
+                                                        font.pixelSize: 11
+                                                        color: window.subtleForeground
+                                                        wrapMode: Text.WordWrap
+                                                    }
+                                                }
+
+                                                TogglePill {
+                                                    onToggled: backend.glassWindowToggle = checked
+                                                    Binding on checked {
+                                                        value: backend.glassWindowToggle
+                                                    }
+                                                }
+                                            }
+
+                                            SettingToggleRow {
+                                                objectName: "systemBlurToggle"
+                                                title: qsTr("All apps")
+                                                subtitle: qsTr("Apply translucency and live blur to all open app frames")
+                                                checked: backend.systemBlur
+                                                enabled: backend.glass
+                                                onToggled: function(v) { backend.systemBlur = v }
+                                            }
+
+                                            ColumnLayout {
+                                                id: appGlassList
+                                                objectName: "appGlassList"
+                                                visible: !backend.systemBlur
+                                                Layout.fillWidth: true
+                                                spacing: 6
+
+                                                RelayLabel {
+                                                    Layout.fillWidth: true
+                                                    Layout.topMargin: 2
+                                                    text: qsTr("Per-app glass (off by default)")
+                                                    font.pixelSize: 11
+                                                    font.weight: Font.DemiBold
+                                                    color: window.subtleForeground
+                                                }
+
+                                                Repeater {
+                                                    model: backend.glassAppEntries
+                                                    delegate: Rectangle {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true
+                                                        implicitHeight: appRowLayout.implicitHeight + 14
+                                                        radius: window.controlRadius
+                                                        color: modelData.enabled
+                                                            ? Qt.alpha(theme.accent, theme.light ? 0.10 : 0.12)
+                                                            : Qt.alpha(theme.foreground, theme.light ? 0.03 : 0.035)
+                                                        border.width: 1
+                                                        border.color: modelData.enabled
+                                                            ? Qt.alpha(theme.accent, 0.35)
+                                                            : window.hairline
+
+                                                        RowLayout {
+                                                            id: appRowLayout
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 10
+                                                            anchors.rightMargin: 10
+                                                            anchors.topMargin: 7
+                                                            anchors.bottomMargin: 7
+                                                            spacing: 10
+
+                                                            ColumnLayout {
+                                                                Layout.fillWidth: true
+                                                                spacing: 1
+
+                                                                RowLayout {
+                                                                    spacing: 6
+                                                                    RelayLabel {
+                                                                        text: modelData.label
+                                                                        font.pixelSize: 12
+                                                                        font.weight: Font.Medium
+                                                                    }
+                                                                    Rectangle {
+                                                                        visible: !!modelData.running
+                                                                        radius: window.chipRadius
+                                                                        color: Qt.alpha(window.successColor, 0.15)
+                                                                        border.width: 1
+                                                                        border.color: Qt.alpha(window.successColor, 0.40)
+                                                                        implicitWidth: openBadgeText.implicitWidth + 8
+                                                                        implicitHeight: 16
+                                                                        RelayLabel {
+                                                                            id: openBadgeText
+                                                                            anchors.centerIn: parent
+                                                                            text: qsTr("Open")
+                                                                            font.pixelSize: 9
+                                                                            font.weight: Font.DemiBold
+                                                                            color: window.successColor
+                                                                        }
+                                                                    }
+                                                                }
+                                                                RelayLabel {
+                                                                    Layout.fillWidth: true
+                                                                    text: modelData.subtitle
+                                                                    font.pixelSize: 11
+                                                                    color: window.subtleForeground
+                                                                }
+                                                            }
+
+                                                            ActionButton {
+                                                                visible: !!modelData.removable
+                                                                ghost: true
+                                                                text: qsTr("Clear")
+                                                                buttonHeight: 24
+                                                                leftPadding: 8
+                                                                rightPadding: 8
+                                                                onClicked: backend.removeGlassApp(modelData.id)
+                                                            }
+
+                                                            TogglePill {
+                                                                onToggled: backend.setAppGlassEnabled(modelData.id, checked)
+                                                                Binding on checked {
+                                                                    value: !!modelData.enabled
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.topMargin: 2
+                                                    spacing: 8
+
+                                                    TextField {
+                                                        id: addGlassAppField
+                                                        objectName: "addGlassAppField"
+                                                        Layout.fillWidth: true
+                                                        implicitHeight: 32
+                                                        placeholderText: qsTr("Add app class (e.g. folio, obsidian)…")
+                                                        font.pixelSize: 12
+                                                        color: theme.foreground
+                                                        placeholderTextColor: window.subtleForeground
+                                                        selectByMouse: true
+                                                        leftPadding: 10
+                                                        rightPadding: 10
+                                                        background: Rectangle {
+                                                            radius: window.uiRadius
+                                                            color: Qt.alpha(theme.foreground, theme.light ? 0.05 : 0.07)
+                                                            border.width: 1
+                                                            border.color: addGlassAppField.activeFocus ? theme.accent : window.cardBorder
+                                                        }
+                                                        onAccepted: {
+                                                            const value = text.trim()
+                                                            if (value.length > 0) {
+                                                                backend.addGlassApp(value)
+                                                                text = ""
+                                                            }
+                                                        }
+                                                    }
+
+                                                    ActionButton {
+                                                        text: qsTr("Add")
+                                                        buttonHeight: 32
+                                                        enabled: addGlassAppField.text.trim().length > 0
+                                                        onClicked: {
+                                                            backend.addGlassApp(addGlassAppField.text.trim())
+                                                            addGlassAppField.text = ""
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -3908,7 +4109,7 @@ ApplicationWindow {
                 // Page 2: Snap Layouts
                 SnapLayouts { id: snapPage }
 
-                // Page 3: Displays & Bar Management (clean 2-tab layout + matrix dot-grid canvas)
+                // Page 3: Displays Management (matrix dot-grid canvas + display settings)
                 ColumnLayout {
                     id: displaysPage
                     objectName: "displaysPage"
@@ -3917,7 +4118,6 @@ ApplicationWindow {
 
                     readonly property var selectedDraft: window.selectedDraftMonitor()
                     readonly property var selectedLive: window.selectedLiveMonitor()
-                    readonly property var selectedBar: selectedLive ? selectedLive.bar : null
                     readonly property bool selectedIsPrimary: !!selectedDraft && backend.primaryMonitor === selectedDraft.name
                     property real hoveredScale: 0
                     property int hoveredTransform: -1
@@ -4044,25 +4244,15 @@ ApplicationWindow {
                         }
                     }
 
-                    // Compact top bar: Display Mode + Display/Bar sub-tabs
+                    // Display mode switcher (multi-display only)
                     RowLayout {
+                        visible: window.draftMonitors.length > 1
                         Layout.fillWidth: true
                         spacing: 8
-
-                        SegmentedBar {
-                            variant: "tabs"
-                            currentId: window.displaysTab === 1 ? "bar" : "display"
-                            items: [
-                                { key: "display", label: qsTr("Display") },
-                                { key: "bar", label: qsTr("Bar") }
-                            ]
-                            onPicked: function(value) { window.displaysTab = (value === "bar" ? 1 : 0) }
-                        }
 
                         Item { Layout.fillWidth: true }
 
                         SegmentedBar {
-                            visible: window.draftMonitors.length > 1
                             Layout.preferredWidth: 230
                             compact: true
                             enabled: !backend.busy && !backend.previewActive
@@ -4486,43 +4676,15 @@ ApplicationWindow {
                         }
                     }
 
-                    // Clean 2-tab area: Display settings OR Bar settings (zero stacked card clutter)
-                    StackLayout {
-                        id: displaysStack
+                    // Selected Display settings
+                    Flickable {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        currentIndex: window.displaysTab
-                        property int lastTab: 0
-                        property real foldStart: 4.5
-                        transform: Rotation {
-                            id: displaysFoldRot
-                            origin.x: displaysStack.width * 0.5
-                            origin.y: displaysStack.height * 0.4
-                            axis { x: 0; y: 1; z: 0 }
-                            angle: 0
-                        }
-                        onCurrentIndexChanged: {
-                            if (window.motion(1) > 0 && currentIndex !== lastTab) {
-                                const dir = currentIndex > lastTab ? 1 : -1
-                                foldStart = (window.rightToLeft ? -dir : dir) * 4.5
-                                displaysFoldAnim.restart()
-                                origamiEmblem.flap()
-                            }
-                            lastTab = currentIndex
-                        }
-                        ParallelAnimation {
-                            id: displaysFoldAnim
-                            NumberAnimation { target: displaysFoldRot; property: "angle"; from: displaysStack.foldStart; to: 0; duration: window.motion(145); easing.type: Easing.OutCubic }
-                            NumberAnimation { target: displaysStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(120); easing.type: Easing.OutCubic }
-                        }
-
-                        // Sub-tab 0: Selected Display settings
-                        Flickable {
-                            clip: true
-                            contentWidth: width
-                            contentHeight: displayTabCol.implicitHeight
-                            boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                        clip: true
+                        contentWidth: width
+                        contentHeight: displayTabCol.implicitHeight
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                             ColumnLayout {
                                 id: displayTabCol
@@ -5463,214 +5625,6 @@ ApplicationWindow {
                             }
                         }
 
-                        // Sub-tab 1: Clean Bar controls
-                        Flickable {
-                            clip: true
-                            contentWidth: width
-                            contentHeight: barTabCol.implicitHeight
-                            boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                            ColumnLayout {
-                                id: barTabCol
-                                width: parent.width
-                                spacing: window.cardSpacing
-
-                                SettingsCard {
-                                    visible: !!displaysPage.selectedLive
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 4
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 8
-                                            RelayLabel {
-                                                Layout.fillWidth: true
-                                                text: qsTr("Status bar")
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                            }
-                                            RelayLabel {
-                                                text: backend.activeBarId === "luke.omagami"
-                                                    ? qsTr("Per-display controls active")
-                                                    : qsTr("Omagami in tray")
-                                                font.pixelSize: 11
-                                                color: window.subtleForeground
-                                            }
-                                        }
-                                        SegmentedBar {
-                                            Layout.fillWidth: true
-                                            compact: true
-                                            currentId: backend.activeBarId === "luke.omagami" ? "omagami" : "default"
-                                            items: [
-                                                { key: "omagami", label: qsTr("Omagami bar") },
-                                                { key: "default", label: qsTr("Default bar") }
-                                            ]
-                                            onPicked: function(value) {
-                                                if (value === "default")
-                                                    backend.activateDefaultBar()
-                                                else
-                                                    backend.activateOmagamiBar()
-                                            }
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: window.cardSpacing
-                                        visible: backend.activeBarId === "luke.omagami"
-
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            implicitHeight: 1
-                                            color: window.hairline
-                                        }
-
-                                        SettingToggleRow {
-                                            visible: backend.monitors.length > 1
-                                            title: qsTr("Same bar on all displays")
-                                            subtitle: backend.barsSynced
-                                                ? qsTr("Changes apply to every display together")
-                                                : qsTr("Displays currently have different bar settings")
-                                            checked: window.applyBarToAll && backend.barsSynced
-                                            onToggled: function(v) {
-                                                window.applyBarToAll = v
-                                                if (v && displaysPage.selectedLive)
-                                                    backend.syncBarSettingsToAll(displaysPage.selectedLive.name)
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            visible: backend.monitors.length > 1
-                                            Layout.fillWidth: true
-                                            implicitHeight: 1
-                                            color: window.hairline
-                                        }
-
-                                        SettingToggleRow {
-                                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
-                                            title: displaysPage.selectedLive ? qsTr("Bar on %1").arg(displaysPage.selectedLive.name) : qsTr("Bar")
-                                            subtitle: qsTr("Omagami bar settings apply live per display")
-                                            checked: displaysPage.selectedBar ? displaysPage.selectedBar.enabled !== false : true
-                                            onToggled: function(v) {
-                                                if (displaysPage.selectedLive)
-                                                    backend.setMonitorBarSetting(displaysPage.selectedLive.name, "enabled", v, false)
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
-                                            Layout.fillWidth: true
-                                            implicitHeight: 1
-                                            color: window.hairline
-                                        }
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 4
-                                            enabled: displaysPage.selectedBar ? displaysPage.selectedBar.enabled !== false : true
-
-                                            RelayLabel {
-                                                text: qsTr("Bar position")
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                            }
-                                            SegmentedBar {
-                                                Layout.fillWidth: true
-                                                compact: true
-                                                currentId: displaysPage.selectedBar ? (displaysPage.selectedBar.position || "top") : "top"
-                                                items: [
-                                                    { key: "top", label: qsTr("Top") },
-                                                    { key: "bottom", label: qsTr("Bottom") },
-                                                    { key: "left", label: qsTr("Left") },
-                                                    { key: "right", label: qsTr("Right") }
-                                                ]
-                                                onPicked: function(value) {
-                                                    if (displaysPage.selectedLive)
-                                                        backend.setMonitorBarSetting(displaysPage.selectedLive.name, "position", value,
-                                                                                     window.applyBarToAll && backend.barsSynced)
-                                                }
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 10
-                                            enabled: displaysPage.selectedBar ? displaysPage.selectedBar.enabled !== false : true
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 4
-                                                RelayLabel {
-                                                    text: qsTr("Background")
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.Medium
-                                                }
-                                                SegmentedBar {
-                                                    Layout.fillWidth: true
-                                                    compact: true
-                                                    currentId: displaysPage.selectedBar ? (displaysPage.selectedBar.background || "solid") : "solid"
-                                                    items: [
-                                                        { key: "solid", label: qsTr("Solid") },
-                                                        { key: "blur", label: qsTr("Glassy") },
-                                                        { key: "transparent", label: qsTr("Clear") }
-                                                    ]
-                                                    onPicked: function(value) {
-                                                        if (displaysPage.selectedLive)
-                                                            backend.setMonitorBarSetting(displaysPage.selectedLive.name, "background", value,
-                                                                                         window.applyBarToAll && backend.barsSynced)
-                                                    }
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                Layout.preferredWidth: 165
-                                                spacing: 4
-                                                RelayLabel {
-                                                    text: qsTr("Style")
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.Medium
-                                                }
-                                                SegmentedBar {
-                                                    Layout.fillWidth: true
-                                                    compact: true
-                                                    currentId: displaysPage.selectedBar ? (displaysPage.selectedBar.style || "default") : "default"
-                                                    items: [
-                                                        { key: "default", label: qsTr("Default") },
-                                                        { key: "pill", label: qsTr("Pill") }
-                                                    ]
-                                                    onPicked: function(value) {
-                                                        if (displaysPage.selectedLive)
-                                                            backend.setMonitorBarSetting(displaysPage.selectedLive.name, "style", value,
-                                                                                         window.applyBarToAll && backend.barsSynced)
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        SettingSliderRow {
-                                            sliderEnabled: displaysPage.selectedBar ? displaysPage.selectedBar.enabled !== false : true
-                                            title: (displaysPage.selectedBar && (displaysPage.selectedBar.position === "left" || displaysPage.selectedBar.position === "right"))
-                                                ? qsTr("Bar length") : qsTr("Bar width")
-                                            valueText: qsTr("%1%").arg(displaysPage.selectedBar ? (displaysPage.selectedBar.width || 100) : 100)
-                                            from: 15
-                                            to: 100
-                                            stepSize: 1
-                                            value: displaysPage.selectedBar ? (displaysPage.selectedBar.width || 100) : 100
-                                            onMoved: function(v) {
-                                                if (displaysPage.selectedLive)
-                                                    backend.setMonitorBarSetting(displaysPage.selectedLive.name, "width", Math.round(v),
-                                                                                 window.applyBarToAll && backend.barsSynced)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     // Sticky Apply / Reset bar for pending display geometry/mode changes
                     Rectangle {
                         Layout.fillWidth: true
@@ -5709,115 +5663,32 @@ ApplicationWindow {
                     }
                 }
 
-                // Page 5: Theme Manager & Theme Animations
+                // Page 4: Theme Manager, Theme Animations & Bar
                 ColumnLayout {
                     id: themesPage
                     objectName: "themesPage"
                     spacing: window.cardSpacing
 
-                    // Theme animation policy card (Full / Boot only / Paused)
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: themeAnimCardCol.implicitHeight + window.cardPadding * 2
-                        radius: window.cardRadius
-                        color: window.cardFill
-                        border.width: 1
-                        border.color: window.cardBorder
+                    readonly property var selectedLive: window.selectedLiveMonitor()
+                    readonly property var selectedBar: selectedLive ? selectedLive.bar : null
 
-                        ColumnLayout {
-                            id: themeAnimCardCol
-                            anchors.fill: parent
-                            anchors.margins: window.cardPadding
-                            spacing: 8
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    RowLayout {
-                                        spacing: 6
-                                        RelayLabel {
-                                            text: qsTr("Theme animations")
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                        }
-                                        Rectangle {
-                                            radius: window.chipRadius
-                                            color: backend.themeAnimationMode === "all"
-                                                ? Qt.alpha(window.successColor, 0.16)
-                                                : backend.themeAnimationMode === "boot-only"
-                                                    ? Qt.alpha(theme.accent, 0.18)
-                                                    : Qt.alpha(theme.foreground, 0.10)
-                                            border.width: 1
-                                            border.color: backend.themeAnimationMode === "all"
-                                                ? Qt.alpha(window.successColor, 0.45)
-                                                : backend.themeAnimationMode === "boot-only"
-                                                    ? Qt.alpha(theme.accent, 0.50)
-                                                    : window.cardBorder
-                                            implicitWidth: animStatusText.implicitWidth + 10
-                                            implicitHeight: 18
-
-                                            RelayLabel {
-                                                id: animStatusText
-                                                anchors.centerIn: parent
-                                                text: backend.themeAnimationMode === "all"
-                                                    ? (backend.themeLoopActive ? qsTr("Playing") : qsTr("Enabled"))
-                                                    : backend.themeAnimationMode === "boot-only"
-                                                        ? qsTr("Boot only")
-                                                        : qsTr("Paused")
-                                                font.pixelSize: 10
-                                                font.weight: Font.DemiBold
-                                                color: backend.themeAnimationMode === "all"
-                                                    ? window.successColor
-                                                    : backend.themeAnimationMode === "boot-only"
-                                                        ? theme.accentText
-                                                        : window.subtleForeground
-                                            }
-                                        }
-                                    }
-
-                                    RelayLabel {
-                                        Layout.fillWidth: true
-                                        text: window.themeAnimationDescription(backend.themeAnimationMode)
-                                        font.pixelSize: 11
-                                        color: window.subtleForeground
-                                        wrapMode: Text.WordWrap
-                                    }
-                                }
-
-                                SegmentedBar {
-                                    objectName: "themeAnimModeBar"
-                                    compact: true
-                                    implicitWidth: 252
-                                    currentId: backend.themeAnimationMode
-                                    items: [
-                                        { key: "all", label: qsTr("Full") },
-                                        { key: "boot-only", label: qsTr("Boot only") },
-                                        { key: "off", label: qsTr("Paused") }
-                                    ]
-                                    onPicked: function(value) { backend.themeAnimationMode = value }
-                                }
-                            }
-                        }
-                    }
-
-                    // Installed vs Discover (omarchytheme.com) underline tabs
+                    // Installed vs Discover (omarchytheme.com) vs Bar underline tabs
                     SegmentedBar {
                         objectName: "themesTabBar"
                         Layout.fillWidth: true
                         variant: "tabs"
-                        currentId: window.themesTab === 0 ? "installed" : "discover"
+                        currentId: window.themesTab === 0 ? "installed"
+                                 : window.themesTab === 1 ? "discover" : "bar"
                         items: [
                             { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length) },
-                            { key: "discover", label: qsTr("Discover · omarchytheme.com") }
+                            { key: "discover", label: qsTr("Discover · omarchytheme.com") },
+                            { key: "bar", label: qsTr("Bar") }
                         ]
                         onPicked: function(value) {
                             if (value === "discover") {
                                 window.openDiscoverThemes()
+                            } else if (value === "bar") {
+                                window.openThemeBar()
                             } else {
                                 window.themesTab = 0
                                 themeSearchField.forceActiveFocus()
@@ -5857,6 +5728,96 @@ ApplicationWindow {
                         // Themes Tab 0: Installed themes & wallpapers
                         ColumnLayout {
                             spacing: window.cardSpacing
+
+                            // Theme animation policy card (Full / Boot only / Paused)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: themeAnimCardCol.implicitHeight + window.cardPadding * 2
+                                radius: window.cardRadius
+                                color: window.cardFill
+                                border.width: 1
+                                border.color: window.cardBorder
+
+                                ColumnLayout {
+                                    id: themeAnimCardCol
+                                    anchors.fill: parent
+                                    anchors.margins: window.cardPadding
+                                    spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 10
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+
+                                            RowLayout {
+                                                spacing: 6
+                                                RelayLabel {
+                                                    text: qsTr("Theme animations")
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.DemiBold
+                                                }
+                                                Rectangle {
+                                                    radius: window.chipRadius
+                                                    color: backend.themeAnimationMode === "all"
+                                                        ? Qt.alpha(window.successColor, 0.16)
+                                                        : backend.themeAnimationMode === "boot-only"
+                                                            ? Qt.alpha(theme.accent, 0.18)
+                                                            : Qt.alpha(theme.foreground, 0.10)
+                                                    border.width: 1
+                                                    border.color: backend.themeAnimationMode === "all"
+                                                        ? Qt.alpha(window.successColor, 0.45)
+                                                        : backend.themeAnimationMode === "boot-only"
+                                                            ? Qt.alpha(theme.accent, 0.50)
+                                                            : window.cardBorder
+                                                    implicitWidth: animStatusText.implicitWidth + 10
+                                                    implicitHeight: 18
+
+                                                    RelayLabel {
+                                                        id: animStatusText
+                                                        anchors.centerIn: parent
+                                                        text: backend.themeAnimationMode === "all"
+                                                            ? (backend.themeLoopActive ? qsTr("Playing") : qsTr("Enabled"))
+                                                            : backend.themeAnimationMode === "boot-only"
+                                                                ? qsTr("Boot only")
+                                                                : qsTr("Paused")
+                                                        font.pixelSize: 10
+                                                        font.weight: Font.DemiBold
+                                                        color: backend.themeAnimationMode === "all"
+                                                            ? window.successColor
+                                                            : backend.themeAnimationMode === "boot-only"
+                                                                ? theme.accentText
+                                                                : window.subtleForeground
+                                                    }
+                                                }
+                                            }
+
+                                            RelayLabel {
+                                                Layout.fillWidth: true
+                                                text: window.themeAnimationDescription(backend.themeAnimationMode)
+                                                font.pixelSize: 11
+                                                color: window.subtleForeground
+                                                wrapMode: Text.WordWrap
+                                            }
+                                        }
+
+                                        SegmentedBar {
+                                            objectName: "themeAnimModeBar"
+                                            compact: true
+                                            implicitWidth: 252
+                                            currentId: backend.themeAnimationMode
+                                            items: [
+                                                { key: "all", label: qsTr("Full") },
+                                                { key: "boot-only", label: qsTr("Boot only") },
+                                                { key: "off", label: qsTr("Paused") }
+                                            ]
+                                            onPicked: function(value) { backend.themeAnimationMode = value }
+                                        }
+                                    }
+                                }
+                            }
 
                             // Active theme & wallpaper strip + Install from Git / omarchytheme.com row
                             Rectangle {
@@ -6838,6 +6799,234 @@ ApplicationWindow {
                                         text: qsTr("Retry")
                                         primary: true
                                         onClicked: backend.fetchThemeCatalog(true)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Themes Tab 2: Status Bar customization
+                        Flickable {
+                            id: themeBarTab
+                            objectName: "themeBarTab"
+                            clip: true
+                            contentWidth: width
+                            contentHeight: barTabCol.implicitHeight
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                            ColumnLayout {
+                                id: barTabCol
+                                width: parent.width
+                                spacing: window.cardSpacing
+
+                                SettingsCard {
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 4
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            RelayLabel {
+                                                Layout.fillWidth: true
+                                                text: qsTr("Status bar")
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                            }
+                                            RelayLabel {
+                                                text: backend.activeBarId === "luke.omagami"
+                                                    ? qsTr("Per-display controls active")
+                                                    : qsTr("Omagami in tray")
+                                                font.pixelSize: 11
+                                                color: window.subtleForeground
+                                            }
+                                        }
+                                        SegmentedBar {
+                                            objectName: "barModeSelector"
+                                            Layout.fillWidth: true
+                                            compact: true
+                                            currentId: backend.activeBarId === "luke.omagami" ? "omagami" : "default"
+                                            items: [
+                                                { key: "omagami", label: qsTr("Omagami bar") },
+                                                { key: "default", label: qsTr("Default bar") }
+                                            ]
+                                            onPicked: function(value) {
+                                                if (value === "default")
+                                                    backend.activateDefaultBar()
+                                                else
+                                                    backend.activateOmagamiBar()
+                                            }
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: window.cardSpacing
+                                        visible: backend.activeBarId === "luke.omagami" && !!themesPage.selectedLive
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 1
+                                            color: window.hairline
+                                        }
+
+                                        SettingToggleRow {
+                                            visible: backend.monitors.length > 1
+                                            title: qsTr("Same bar on all displays")
+                                            subtitle: backend.barsSynced
+                                                ? qsTr("Changes apply to every display together")
+                                                : qsTr("Displays currently have different bar settings")
+                                            checked: window.applyBarToAll && backend.barsSynced
+                                            onToggled: function(v) {
+                                                window.applyBarToAll = v
+                                                if (v && themesPage.selectedLive)
+                                                    backend.syncBarSettingsToAll(themesPage.selectedLive.name)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: backend.monitors.length > 1
+                                            Layout.fillWidth: true
+                                            implicitHeight: 1
+                                            color: window.hairline
+                                        }
+
+                                        ColumnLayout {
+                                            visible: backend.monitors.length > 1 && !(window.applyBarToAll && backend.barsSynced)
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            RelayLabel {
+                                                text: qsTr("Display")
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                            }
+                                            SegmentedBar {
+                                                objectName: "barDisplaySelector"
+                                                Layout.fillWidth: true
+                                                compact: true
+                                                currentId: themesPage.selectedLive ? themesPage.selectedLive.name : ""
+                                                items: backend.monitors.map(m => ({ key: m.name, label: m.name }))
+                                                onPicked: function(value) { window.selectedMonitorName = value }
+                                            }
+                                        }
+
+                                        SettingToggleRow {
+                                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
+                                            title: themesPage.selectedLive ? qsTr("Bar on %1").arg(themesPage.selectedLive.name) : qsTr("Bar")
+                                            subtitle: qsTr("Omagami bar settings apply live per display")
+                                            checked: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+                                            onToggled: function(v) {
+                                                if (themesPage.selectedLive)
+                                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "enabled", v, false)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
+                                            Layout.fillWidth: true
+                                            implicitHeight: 1
+                                            color: window.hairline
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 4
+                                            enabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+
+                                            RelayLabel {
+                                                text: qsTr("Bar position")
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                            }
+                                            SegmentedBar {
+                                                Layout.fillWidth: true
+                                                compact: true
+                                                currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
+                                                items: [
+                                                    { key: "top", label: qsTr("Top") },
+                                                    { key: "bottom", label: qsTr("Bottom") },
+                                                    { key: "left", label: qsTr("Left") },
+                                                    { key: "right", label: qsTr("Right") }
+                                                ]
+                                                onPicked: function(value) {
+                                                    if (themesPage.selectedLive)
+                                                        backend.setMonitorBarSetting(themesPage.selectedLive.name, "position", value,
+                                                                                     window.applyBarToAll && backend.barsSynced)
+                                                }
+                                            }
+                                        }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 10
+                                            enabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                RelayLabel {
+                                                    text: qsTr("Background")
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Medium
+                                                }
+                                                SegmentedBar {
+                                                    Layout.fillWidth: true
+                                                    compact: true
+                                                    currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
+                                                    items: [
+                                                        { key: "solid", label: qsTr("Solid") },
+                                                        { key: "blur", label: qsTr("Glassy") },
+                                                        { key: "transparent", label: qsTr("Clear") }
+                                                    ]
+                                                    onPicked: function(value) {
+                                                        if (themesPage.selectedLive)
+                                                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "background", value,
+                                                                                         window.applyBarToAll && backend.barsSynced)
+                                                    }
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.preferredWidth: 165
+                                                spacing: 4
+                                                RelayLabel {
+                                                    text: qsTr("Style")
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Medium
+                                                }
+                                                SegmentedBar {
+                                                    Layout.fillWidth: true
+                                                    compact: true
+                                                    currentId: themesPage.selectedBar ? (themesPage.selectedBar.style || "default") : "default"
+                                                    items: [
+                                                        { key: "default", label: qsTr("Default") },
+                                                        { key: "pill", label: qsTr("Pill") }
+                                                    ]
+                                                    onPicked: function(value) {
+                                                        if (themesPage.selectedLive)
+                                                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "style", value,
+                                                                                         window.applyBarToAll && backend.barsSynced)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        SettingSliderRow {
+                                            sliderEnabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+                                            title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
+                                                ? qsTr("Bar length") : qsTr("Bar width")
+                                            valueText: qsTr("%1%").arg(themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100)
+                                            from: 15
+                                            to: 100
+                                            stepSize: 1
+                                            value: themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100
+                                            onMoved: function(v) {
+                                                if (themesPage.selectedLive)
+                                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "width", Math.round(v),
+                                                                                 window.applyBarToAll && backend.barsSynced)
+                                            }
+                                        }
                                     }
                                 }
                             }

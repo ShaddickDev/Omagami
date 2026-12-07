@@ -13,6 +13,10 @@ BarWidget {
   property bool panelOpen: false
   readonly property bool isOpen: panelOpen
   readonly property bool opened: panelOpen
+  property string fixedEdge: "center"
+  property bool underFullscreen: false
+  readonly property bool acceptsUnderFullscreen: true
+  onUnderFullscreenChanged: { if (underFullscreen && panelOpen) close() }
   readonly property Item openPanelIndicatorItem: origamiButton
   property bool popoutSwitchClosing: false
   property real foldProgress: 0.0
@@ -298,16 +302,19 @@ BarWidget {
     if (item.kind === "station" && stationMap && Array.isArray(stationMap.outputs) && stationMap.outputs.length > 0) {
       var outputs = stationMap.outputs
       var s = Number(item.target)
+      var safeMonitorRe = /^[A-Za-z0-9._-]+$/
       var focused = Hyprland.focusedMonitor ? String(Hyprland.focusedMonitor.name || "") : screenName
       var cmds = []
-      for (var i = 0; i < outputs.length; i++) {
-        var out = String(outputs[i] || "")
-        if (!out) continue
-        var wsId = (s - 1) * outputs.length + i + 1
-        cmds.push("dispatch focusmonitor " + out)
-        cmds.push("dispatch workspace " + wsId)
+      if (Number.isInteger(s) && s >= 1) {
+        for (var i = 0; i < outputs.length; i++) {
+          var out = String(outputs[i] || "")
+          if (!safeMonitorRe.test(out)) continue
+          var wsId = (s - 1) * outputs.length + i + 1
+          cmds.push("dispatch focusmonitor " + out)
+          cmds.push("dispatch workspace " + wsId)
+        }
+        if (safeMonitorRe.test(focused)) cmds.push("dispatch focusmonitor " + focused)
       }
-      if (focused) cmds.push("dispatch focusmonitor " + focused)
       if (cmds.length > 0) {
         Quickshell.execDetached(["hyprctl", "--batch", cmds.join(" ; ")])
         return
