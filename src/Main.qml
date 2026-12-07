@@ -133,6 +133,22 @@ ApplicationWindow {
         function onPaletteChanged() { window.iconRevision++ }
     }
     readonly property int totalOpenFrames: backend.totalFrameCount
+    function isScratchTerminal(entry) {
+        if (!entry)
+            return false
+        const ws = String(entry.workspaceName || "")
+        if (ws === "special:qconsole")
+            return true
+        if (ws === "special:scratchpad") {
+            const app = String(entry.app || "").toLowerCase()
+            return app.indexOf("org.omarchy.agent") === 0
+                || app.indexOf("terminal") !== -1
+                || app === "foot" || app === "alacritty" || app === "kitty"
+                || app === "com.mitchellh.ghostty" || app === "ghostty" || app === "wezterm"
+        }
+        return false
+    }
+
     function appIconUrl(appClass, title) {
         if (!appIconsEnabled)
             return ""
@@ -3004,14 +3020,67 @@ ApplicationWindow {
                                                     anchors.rightMargin: 12
                                                     spacing: 11
 
-                                                    // Real app icon (when available) or distinct Space/Frame emblem
+                                                    // Real app icon (when available) or distinct Space/Dropdown/Frame emblem
                                                     Item {
                                                         implicitWidth: 30
                                                         implicitHeight: 30
+                                                        readonly property bool isScratchTerm: !rowWrap.workspace && window.isScratchTerminal(rowWrap.modelData)
 
                                                         Rectangle {
                                                             anchors.fill: parent
-                                                            visible: rowAppIcon.status !== Image.Ready
+                                                            visible: parent.isScratchTerm
+                                                            radius: window.uiRadius
+                                                            clip: true
+                                                            color: Qt.alpha(theme.background, theme.light ? 0.82 : 0.72)
+                                                            border.width: 1
+                                                            border.color: rowWrap.selected
+                                                                ? Qt.alpha(theme.accentText, 0.72)
+                                                                : Qt.alpha(theme.foreground, 0.24)
+
+                                                            Canvas {
+                                                                anchors.fill: parent
+                                                                readonly property bool sel: rowWrap.selected
+                                                                readonly property color acc: theme.accent
+                                                                readonly property color accText: theme.accentText
+                                                                readonly property color fg: theme.foreground
+                                                                onSelChanged: requestPaint()
+                                                                onAccChanged: requestPaint()
+                                                                onAccTextChanged: requestPaint()
+                                                                onFgChanged: requestPaint()
+                                                                Component.onCompleted: requestPaint()
+                                                                onPaint: {
+                                                                    const ctx = getContext("2d")
+                                                                    ctx.clearRect(0, 0, width, height)
+                                                                    ctx.fillStyle = Qt.alpha(acc, sel ? 0.42 : 0.28)
+                                                                    ctx.fillRect(0, 0, width, 5)
+                                                                    ctx.fillStyle = Qt.alpha(acc, sel ? 0.22 : 0.14)
+                                                                    ctx.fillRect(3, 5, width - 6, 16)
+                                                                    ctx.strokeStyle = sel ? accText : fg
+                                                                    ctx.lineWidth = 1.4
+                                                                    ctx.lineCap = "round"
+                                                                    ctx.lineJoin = "round"
+                                                                    ctx.beginPath()
+                                                                    ctx.moveTo(8, 10)
+                                                                    ctx.lineTo(12, 13)
+                                                                    ctx.lineTo(8, 16)
+                                                                    ctx.stroke()
+                                                                    ctx.beginPath()
+                                                                    ctx.moveTo(14.5, 16)
+                                                                    ctx.lineTo(20.5, 16)
+                                                                    ctx.stroke()
+                                                                    ctx.strokeStyle = accText
+                                                                    ctx.beginPath()
+                                                                    ctx.moveTo(width * 0.5 - 3.5, 23.5)
+                                                                    ctx.lineTo(width * 0.5, 26.5)
+                                                                    ctx.lineTo(width * 0.5 + 3.5, 23.5)
+                                                                    ctx.stroke()
+                                                                }
+                                                            }
+                                                        }
+
+                                                        Rectangle {
+                                                            anchors.fill: parent
+                                                            visible: !parent.isScratchTerm && rowAppIcon.status !== Image.Ready
                                                             radius: rowWrap.workspace ? 15 : window.uiRadius
                                                             color: rowWrap.selected
                                                                 ? Qt.alpha(theme.accent, 0.24)
@@ -3041,11 +3110,11 @@ ApplicationWindow {
                                                             width: 26
                                                             height: 26
                                                             sourceSize: Qt.size(52, 52)
-                                                            source: rowWrap.iconUrl
+                                                            source: parent.isScratchTerm ? "" : rowWrap.iconUrl
                                                             fillMode: Image.PreserveAspectFit
                                                             smooth: true
                                                             mipmap: true
-                                                            visible: status === Image.Ready
+                                                            visible: !parent.isScratchTerm && status === Image.Ready
                                                         }
                                                     }
 
