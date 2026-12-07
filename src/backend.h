@@ -43,6 +43,8 @@ class Backend : public QObject {
     Q_PROPERTY(int blurVibrancy READ blurVibrancy WRITE setBlurVibrancy NOTIFY settingsChanged)
     Q_PROPERTY(int blurBrightness READ blurBrightness WRITE setBlurBrightness NOTIFY settingsChanged)
     Q_PROPERTY(int blurNoise READ blurNoise WRITE setBlurNoise NOTIFY settingsChanged)
+    Q_PROPERTY(int cornerStrength READ cornerStrength WRITE setCornerStrength NOTIFY settingsChanged)
+    Q_PROPERTY(int borderStrength READ borderStrength WRITE setBorderStrength NOTIFY settingsChanged)
     Q_PROPERTY(QString windowSize READ windowSize WRITE setWindowSize NOTIFY settingsChanged)
     Q_PROPERTY(bool animations READ animations WRITE setAnimations NOTIFY settingsChanged)
     Q_PROPERTY(bool showWorkspacesInSearch READ showWorkspacesInSearch WRITE setShowWorkspacesInSearch NOTIFY settingsChanged)
@@ -93,6 +95,8 @@ public:
     int blurVibrancy() const { return m_blurVibrancy; }
     int blurBrightness() const { return m_blurBrightness; }
     int blurNoise() const { return m_blurNoise; }
+    int cornerStrength() const { return m_cornerStrength; }
+    int borderStrength() const { return m_borderStrength; }
     QString windowSize() const { return m_windowSize; }
     bool animations() const { return m_animations; }
     bool showWorkspacesInSearch() const { return m_showWorkspacesInSearch; }
@@ -159,6 +163,8 @@ public:
     void setBlurVibrancy(int vibrancy);
     void setBlurBrightness(int brightness);
     void setBlurNoise(int noise);
+    void setCornerStrength(int strength);
+    void setBorderStrength(int strength);
     Q_INVOKABLE void syncLauncherGlass();
     Q_INVOKABLE void applyGlassNow(bool synchronous = false);
     void setEnabled(bool enabled);
@@ -199,6 +205,7 @@ signals:
     void enabledChanged();
     void glassChanged();
     void settingsChanged();
+    void appearanceApplied();
     void switched();
     void workspacesChanged();
     void monitorsChanged();
@@ -305,6 +312,8 @@ private:
     int m_blurVibrancy = 35;
     int m_blurBrightness = 85;
     int m_blurNoise = 1;
+    int m_cornerStrength = -1;
+    int m_borderStrength = -1;
     QString m_windowSize = QStringLiteral("standard");
     bool m_animations = true;
     bool m_showWorkspacesInSearch = true;

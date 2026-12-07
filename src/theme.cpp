@@ -65,7 +65,11 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
                       : directory.isEmpty()
                           ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
                                 + "/omarchy/station/config.json"
-                          : QString()) {
+                          : QString()),
+      m_omagamiSettings(directory.isEmpty()
+                            ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+                                  + "/omagami/settings.json"
+                            : QString()) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -80,14 +84,29 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
     connect(&m_stationWatcher, &QFileSystemWatcher::fileChanged, this, [this] { m_stationDebounce.start(); });
     connect(&m_stationDebounce, &QTimer::timeout, this, [this] {
         watchStationConfig();
-        const QFileInfo info(m_stationConfig);
-        const qint64 mtime = info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
-        const qint64 size = info.exists() ? info.size() : -1;
-        if (mtime != m_stationMtime || size != m_stationSize) {
-            m_stationMtime = mtime;
-            m_stationSize = size;
-            refreshRounding();
+        bool changedAny = false;
+        if (!m_stationConfig.isEmpty()) {
+            const QFileInfo info(m_stationConfig);
+            const qint64 mtime = info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
+            const qint64 size = info.exists() ? info.size() : -1;
+            if (mtime != m_stationMtime || size != m_stationSize) {
+                m_stationMtime = mtime;
+                m_stationSize = size;
+                changedAny = true;
+            }
         }
+        if (!m_omagamiSettings.isEmpty()) {
+            const QFileInfo info(m_omagamiSettings);
+            const qint64 mtime = info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
+            const qint64 size = info.exists() ? info.size() : -1;
+            if (mtime != m_omagamiMtime || size != m_omagamiSize) {
+                m_omagamiMtime = mtime;
+                m_omagamiSize = size;
+                changedAny = true;
+            }
+        }
+        if (changedAny)
+            refreshRounding();
     });
 
     // Corners follow Hyprland's effective rounding, which themes and personal
@@ -101,11 +120,53 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
     connect(&m_roundingProcess, &QProcess::errorOccurred, this, [this] { m_roundingTimeout.stop(); });
     connect(&m_roundingProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         m_roundingTimeout.stop();
-        const auto value = QJsonDocument::fromJson(m_roundingProcess.readAllStandardOutput()).object().value("int");
-        if (code == 0 && status == QProcess::NormalExit && value.isDouble() && value.toInt(-1) >= 0
-            && value.toInt() != m_radius) {
-            m_radius = value.toInt();
-            emit changed();
+        if (code == 0 && status == QProcess::NormalExit) {
+            const QByteArray raw = m_roundingProcess.readAllStandardOutput().trimmed();
+            int nextRadius = m_radius;
+            int nextBorder = m_borderSize;
+            auto applyObj = [&](const QJsonObject &obj, int index) {
+                const auto val = obj.value(QStringLiteral("int"));
+                if (!val.isDouble() || val.toInt(-1) < 0)
+                    return;
+                const QString opt = obj.value(QStringLiteral("option")).toString();
+                if (opt == QLatin1String("general:border_size")) {
+                    nextBorder = val.toInt();
+                } else if (opt == QLatin1String("decoration:rounding") || (opt.isEmpty() && index == 0)) {
+                    nextRadius = val.toInt();
+                } else if (opt.isEmpty() && index == 1) {
+                    nextBorder = val.toInt();
+                }
+            };
+            const auto single = QJsonDocument::fromJson(raw);
+            if (single.isObject()) {
+                applyObj(single.object(), 0);
+            } else {
+                // Batched `hyprctl -j --batch` emits consecutive JSON objects separated by blank lines.
+                int idx = 0;
+                int depth = 0;
+                int start = -1;
+                for (int i = 0; i < raw.size(); ++i) {
+                    const char ch = raw.at(i);
+                    if (ch == '{') {
+                        if (depth == 0)
+                            start = i;
+                        ++depth;
+                    } else if (ch == '}') {
+                        --depth;
+                        if (depth == 0 && start >= 0) {
+                            const auto doc = QJsonDocument::fromJson(raw.mid(start, i - start + 1));
+                            if (doc.isObject())
+                                applyObj(doc.object(), idx++);
+                            start = -1;
+                        }
+                    }
+                }
+            }
+            if (nextRadius != m_radius || nextBorder != m_borderSize) {
+                m_radius = nextRadius;
+                m_borderSize = nextBorder;
+                emit changed();
+            }
         }
         if (m_roundingAgain) {
             m_roundingAgain = false;
@@ -156,6 +217,11 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
         m_stationMtime = info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
         m_stationSize = info.exists() ? info.size() : -1;
     }
+    if (!m_omagamiSettings.isEmpty()) {
+        const QFileInfo info(m_omagamiSettings);
+        m_omagamiMtime = info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
+        m_omagamiSize = info.exists() ? info.size() : -1;
+    }
     rebuildColorCache();
     watchStationConfig();
     refreshRounding();
@@ -180,7 +246,8 @@ void Theme::refreshRounding() {
         m_roundingAgain = true;
         return;
     }
-    m_roundingProcess.start(m_hyprctl, {"-j", "getoption", "decoration:rounding"});
+    m_roundingProcess.start(
+        m_hyprctl, {"-j", "--batch", "getoption decoration:rounding ; getoption general:border_size"});
     m_roundingTimeout.start();
 }
 
@@ -262,16 +329,19 @@ void Theme::rebuildColorCache() {
 }
 
 void Theme::watchStationConfig() {
-    if (m_stationConfig.isEmpty())
-        return;
     const auto paths = m_stationWatcher.files() + m_stationWatcher.directories();
     if (!paths.isEmpty())
         m_stationWatcher.removePaths(paths);
 
-    QString ancestor = m_stationConfig;
-    while (!QFileInfo::exists(ancestor) && ancestor != "/")
-        ancestor = QFileInfo(ancestor).absolutePath();
-    QStringList candidates{ancestor, QFileInfo(m_stationConfig).absolutePath(), m_stationConfig};
+    QStringList candidates;
+    for (const QString &target : {m_stationConfig, m_omagamiSettings}) {
+        if (target.isEmpty())
+            continue;
+        QString ancestor = target;
+        while (!QFileInfo::exists(ancestor) && ancestor != "/")
+            ancestor = QFileInfo(ancestor).absolutePath();
+        candidates << ancestor << QFileInfo(target).absolutePath() << target;
+    }
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))

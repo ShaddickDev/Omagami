@@ -1079,8 +1079,11 @@ ApplicationWindow {
         property real stepSize: 1
         property real value: 0
         property bool sliderEnabled: true
+        property bool resettable: false
+        property string resetLabel: qsTr("Theme")
         readonly property bool effectiveEnabled: enabled && sliderEnabled
         signal moved(real newValue)
+        signal resetRequested()
 
         Layout.fillWidth: true
         spacing: 4
@@ -1088,11 +1091,31 @@ ApplicationWindow {
 
         RowLayout {
             Layout.fillWidth: true
+            spacing: 6
             RelayLabel {
                 Layout.fillWidth: true
                 text: sliderRow.title
                 font.pixelSize: 13
                 font.weight: Font.Medium
+            }
+            Rectangle {
+                visible: sliderRow.resettable
+                radius: window.chipRadius
+                color: resetHover.hovered ? Qt.alpha(theme.foreground, 0.14) : Qt.alpha(theme.foreground, 0.07)
+                border.width: 1
+                border.color: Qt.alpha(theme.foreground, 0.18)
+                implicitWidth: resetChipLabel.implicitWidth + 10
+                implicitHeight: 20
+                RelayLabel {
+                    id: resetChipLabel
+                    anchors.centerIn: parent
+                    text: sliderRow.resetLabel
+                    font.pixelSize: 10
+                    font.weight: Font.Medium
+                    color: window.subtleForeground
+                }
+                HoverHandler { id: resetHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: sliderRow.resetRequested() }
             }
             Rectangle {
                 radius: window.chipRadius
@@ -1676,8 +1699,10 @@ ApplicationWindow {
         radius: theme.radius
         color: theme.background
         gradient: backend.glass ? frost : null
-        border.color: Qt.alpha(theme.foreground, window.titlebarPopup ? 0.24 : (theme.light ? 0.18 : 0.24))
-        border.width: 1
+        border.color: theme.borderSize > 0
+            ? Qt.alpha(theme.accentText, theme.light ? 0.42 : 0.48)
+            : Qt.alpha(theme.foreground, window.titlebarPopup ? 0.24 : (theme.light ? 0.18 : 0.24))
+        border.width: theme.borderSize > 0 ? theme.borderSize : 1
         clip: true
         transformOrigin: Item.Top
         transform: Rotation {
@@ -3377,6 +3402,76 @@ ApplicationWindow {
                                                 sliderEnabled: backend.glass && backend.blurStrength > 0
                                                 onMoved: function(v) { backend.blurNoise = Math.round(v) }
                                             }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: shapeCardCol.implicitHeight + window.cardPadding * 2
+                                    radius: window.cardRadius
+                                    color: window.cardFill
+                                    border.width: 1
+                                    border.color: window.cardBorder
+
+                                    ColumnLayout {
+                                        id: shapeCardCol
+                                        anchors.fill: parent
+                                        anchors.margins: window.cardPadding
+                                        spacing: window.cardSpacing
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            RelayLabel {
+                                                Layout.fillWidth: true
+                                                text: qsTr("Corners & borders")
+                                                font.pixelSize: 13
+                                                font.weight: Font.Medium
+                                            }
+                                            RelayLabel {
+                                                Layout.fillWidth: true
+                                                text: qsTr("Applied live across desktop windows, Omagami, and Super+Tab")
+                                                font.pixelSize: 11
+                                                color: window.subtleForeground
+                                                wrapMode: Text.WordWrap
+                                            }
+                                        }
+
+                                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: window.hairline }
+
+                                        SettingSliderRow {
+                                            objectName: "cornerStrengthSlider"
+                                            title: qsTr("Corner strength")
+                                            valueText: backend.cornerStrength < 0
+                                                ? qsTr("Theme (%1)").arg(theme.radius <= 0 ? qsTr("Sharp") : qsTr("%1 px").arg(theme.radius))
+                                                : backend.cornerStrength <= 0
+                                                    ? qsTr("Sharp")
+                                                    : qsTr("%1 px").arg(backend.cornerStrength)
+                                            from: 0
+                                            to: 24
+                                            stepSize: 1
+                                            value: backend.cornerStrength >= 0 ? backend.cornerStrength : theme.radius
+                                            resettable: backend.cornerStrength >= 0
+                                            onMoved: function(v) { backend.cornerStrength = Math.round(v) }
+                                            onResetRequested: backend.cornerStrength = -1
+                                        }
+
+                                        SettingSliderRow {
+                                            objectName: "borderStrengthSlider"
+                                            title: qsTr("Border strength")
+                                            valueText: backend.borderStrength < 0
+                                                ? qsTr("Theme (%1)").arg(theme.borderSize <= 0 ? qsTr("Off") : qsTr("%1 px").arg(theme.borderSize))
+                                                : backend.borderStrength <= 0
+                                                    ? qsTr("Off")
+                                                    : qsTr("%1 px").arg(backend.borderStrength)
+                                            from: 0
+                                            to: 8
+                                            stepSize: 1
+                                            value: backend.borderStrength >= 0 ? backend.borderStrength : theme.borderSize
+                                            resettable: backend.borderStrength >= 0
+                                            onMoved: function(v) { backend.borderStrength = Math.round(v) }
+                                            onResetRequested: backend.borderStrength = -1
                                         }
                                     }
                                 }

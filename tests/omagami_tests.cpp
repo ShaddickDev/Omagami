@@ -1704,6 +1704,105 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
+
+    void cornerAndBorderStrengthPersistAndDriveHudCorners() {
+        QTemporaryDir dir, hypr;
+        const QString command = fakeHyprctl(hypr.path());
+        QVERIFY(write(hypr.filePath("response.json"),
+            "{\"option\":\"decoration:rounding\",\"int\":12,\"set\":true}\n\n"
+            "{\"option\":\"general:border_size\",\"int\":3,\"set\":true}\n"));
+        QLocalServer events;
+        QVERIFY(events.listen(hypr.filePath("events.sock")));
+
+        Theme theme(dir.path(), nullptr, command, events.fullServerName());
+        QTRY_VERIFY(events.hasPendingConnections());
+        QLocalSocket *hyprland = events.nextPendingConnection();
+        QTRY_COMPARE(theme.radius(), 12);
+        QTRY_COMPARE(theme.borderSize(), 3);
+
+        Translator translator(dir.path());
+        QCoreApplication::installTranslator(&translator);
+        Backend backend(dir.path());
+        QCOMPARE(backend.cornerStrength(), -1);
+        QCOMPARE(backend.borderStrength(), -1);
+
+        backend.setCornerStrength(16);
+        backend.setBorderStrength(4);
+        QCOMPARE(backend.cornerStrength(), 16);
+        QCOMPARE(backend.borderStrength(), 4);
+        // Bounds clamping + negative resets to -1 (Follow theme)
+        backend.setCornerStrength(99);
+        QCOMPARE(backend.cornerStrength(), 24);
+        backend.setBorderStrength(99);
+        QCOMPARE(backend.borderStrength(), 8);
+        backend.setCornerStrength(14);
+        backend.setBorderStrength(2);
+        QTest::qWait(180);
+
+        {
+            Backend reloaded(dir.path());
+            QCOMPARE(reloaded.cornerStrength(), 14);
+            QCOMPARE(reloaded.borderStrength(), 2);
+            reloaded.resetSettings();
+            QCOMPARE(reloaded.cornerStrength(), -1);
+            QCOMPARE(reloaded.borderStrength(), -1);
+        }
+
+        // Verify Super+Tab HUD follows desktop radius & borderSize live.
+        QQmlApplicationEngine hudEngine;
+        QStringList warnings;
+        QObject::connect(&hudEngine, &QQmlApplicationEngine::warnings, &hudEngine,
+                         [&warnings](const QList<QQmlError> &list) {
+            for (const auto &err : list)
+                warnings << err.toString();
+        });
+        hudEngine.rootContext()->setContextProperty("translator", &translator);
+        hudEngine.rootContext()->setContextProperty("theme", &theme);
+        hudEngine.rootContext()->setContextProperty("backend", &backend);
+        hudEngine.setInitialProperties({{"motionEnabled", false}});
+        hudEngine.load(QUrl("qrc:/Hud.qml"));
+        QVERIFY(!hudEngine.rootObjects().isEmpty());
+        auto *hudWin = qobject_cast<QQuickWindow *>(hudEngine.rootObjects().constFirst());
+        QVERIFY(hudWin);
+        auto *pill = item(hudWin->contentItem(), "hudPill");
+        QVERIFY(pill);
+        QCOMPARE(pill->property("radius").toInt(), 12);
+        QCOMPARE(pill->property("border").value<QObject *>()->property("width").toInt(), 3);
+
+        // Live desktop change to sharp & borderless updates HUD immediately.
+        QVERIFY(write(hypr.filePath("response.json"),
+            "{\"option\":\"decoration:rounding\",\"int\":0,\"set\":true}\n\n"
+            "{\"option\":\"general:border_size\",\"int\":0,\"set\":true}\n"));
+        hyprland->write("configreloaded>>\n");
+        hyprland->flush();
+        QTRY_COMPARE(theme.radius(), 0);
+        QTRY_COMPARE(theme.borderSize(), 0);
+        QCOMPARE(pill->property("radius").toInt(), 0);
+        QCOMPARE(pill->property("border").value<QObject *>()->property("width").toInt(), 0);
+
+        // Verify Appearance tab exposes both sliders cleanly.
+        QQmlApplicationEngine mainEngine;
+        QObject::connect(&mainEngine, &QQmlApplicationEngine::warnings, &mainEngine,
+                         [&warnings](const QList<QQmlError> &list) {
+            for (const auto &err : list)
+                warnings << err.toString();
+        });
+        mainEngine.rootContext()->setContextProperty("translator", &translator);
+        mainEngine.rootContext()->setContextProperty("theme", &theme);
+        mainEngine.rootContext()->setContextProperty("backend", &backend);
+        mainEngine.setInitialProperties({{"titlebarPopup", false}, {"motionEnabled", false}});
+        mainEngine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!mainEngine.rootObjects().isEmpty());
+        auto *mainWin = qobject_cast<QQuickWindow *>(mainEngine.rootObjects().constFirst());
+        QVERIFY(mainWin);
+        QVERIFY(QMetaObject::invokeMethod(mainWin, "showSettingsTab", QVariant(1)));
+        QTest::qWait(50);
+        QVERIFY(item(mainWin->contentItem(), "cornerStrengthSlider"));
+        QVERIFY(item(mainWin->contentItem(), "borderStrengthSlider"));
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
 };
 
 QTEST_MAIN(OmagamiTests)

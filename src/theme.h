@@ -21,6 +21,7 @@ class Theme : public QObject {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
+    Q_PROPERTY(int borderSize READ borderSize NOTIFY changed)
 
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
@@ -36,6 +37,8 @@ public:
     QVariantMap colors() const { return m_colorsMap; }
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
+    int borderSize() const { return m_borderSize; }
+    void refreshRounding();
 
     struct Palette {
         QHash<QString, QColor> colors;
@@ -52,10 +55,10 @@ private:
     void rebuildColorCache();
     void reload();
     void watchStationConfig();
-    void refreshRounding();
 
     QString m_directory;
     QString m_stationConfig;
+    QString m_omagamiSettings;
     QHash<QString, QColor> m_colors;
     QVariantMap m_colorsMap;
     QColor m_accentForeground;
@@ -63,6 +66,8 @@ private:
     bool m_light = false;
     qint64 m_stationMtime = -1;
     qint64 m_stationSize = -1;
+    qint64 m_omagamiMtime = -1;
+    qint64 m_omagamiSize = -1;
     bool m_hadEventDisconnect = false;
     QFileSystemWatcher m_watcher;
     QFileSystemWatcher m_stationWatcher;
@@ -70,6 +75,7 @@ private:
     QTimer m_stationDebounce;
     QString m_hyprctl;
     int m_radius = 0;
+    int m_borderSize = 0;
     bool m_roundingAgain = false;
     QProcess m_roundingProcess;
     QTimer m_roundingTimeout;

@@ -51,6 +51,10 @@ ApplicationWindow {
     readonly property int contentRowWidth: visibleTiles * tileSize + Math.max(0, visibleTiles - 1) * tileSpacing
     readonly property int hudWidth: Math.max(260, contentRowWidth + 36)
     readonly property int hudHeight: displayFrames.length > 0 ? 168 : 92
+    readonly property int hudRadius: Math.max(0, theme.radius)
+    readonly property int tileRadius: hudRadius <= 0 ? 0 : Math.min(18, Math.max(2, Math.round(hudRadius * 0.78)))
+    readonly property int badgeRadius: hudRadius <= 0 ? 0 : Math.min(14, Math.max(2, Math.round(hudRadius * 0.62)))
+    readonly property int hudBorderWidth: Math.max(0, theme.borderSize)
 
     width: hudWidth
     height: hudHeight
@@ -287,7 +291,7 @@ ApplicationWindow {
         id: dockPill
         objectName: "hudPill"
         anchors.fill: parent
-        radius: 24
+        radius: hud.hudRadius
         clip: true
         transformOrigin: Item.Top
         transform: Rotation {
@@ -370,8 +374,8 @@ ApplicationWindow {
             ? Math.max(0.28, Math.min(0.92, backend.glassOpacity / 100.0 + 0.08))
             : 0.96
         color: Qt.alpha(surfaceBase, baseAlpha)
-        border.width: 1
-        border.color: Qt.alpha(theme.foreground, 0.16)
+        border.width: hud.hudBorderWidth
+        border.color: hud.hudBorderWidth > 0 ? Qt.alpha(theme.accentText, theme.light ? 0.42 : 0.48) : "transparent"
 
         // Subtle specular top edge rim
         Rectangle {
@@ -379,9 +383,9 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.leftMargin: 20
-            anchors.rightMargin: 20
-            anchors.topMargin: 1
+            anchors.leftMargin: Math.max(2, Math.min(20, hud.hudRadius))
+            anchors.rightMargin: Math.max(2, Math.min(20, hud.hudRadius))
+            anchors.topMargin: Math.max(1, hud.hudBorderWidth)
             height: 1
             color: Qt.alpha(theme.light ? "#ffffff" : theme.foreground, theme.light ? 0.48 : 0.18)
         }
@@ -433,7 +437,7 @@ ApplicationWindow {
                         visible: hud.selectedIndex >= 0 && hud.selectedIndex < iconList.count
                         width: hud.tileSize
                         height: hud.tileSize
-                        radius: 18
+                        radius: hud.tileRadius
                         clip: true
                         color: Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.13)
                         border.width: 1.5
@@ -501,7 +505,7 @@ ApplicationWindow {
                         // Subtle hover highlight for non-selected icons
                         Rectangle {
                             anchors.fill: parent
-                            radius: 18
+                            radius: hud.tileRadius
                             visible: !iconTile.selected && tileMouse.containsMouse && hud.pointerArmed
                             color: Qt.alpha(theme.foreground, 0.07)
                         }
@@ -520,7 +524,7 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 width: 54
                                 height: 54
-                                radius: 14
+                                radius: hud.badgeRadius
                                 visible: appImg.status !== Image.Ready
                                 color: iconTile.selected
                                     ? Qt.alpha(theme.accent, theme.light ? 0.24 : 0.30)

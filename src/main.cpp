@@ -790,6 +790,7 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend({}, nullptr, titlebarPopup ? Backend::Mode::Popup : Backend::Mode::Full);
+    QObject::connect(&backend, &Backend::appearanceApplied, &theme, &Theme::refreshRounding);
     QObject::connect(&theme, &Theme::paletteChanged, &app, [&app, &backend, shot] {
         app.setWindowIcon(QIcon::fromTheme("omagami", QIcon(":/omagami.svg")));
         if (shot.isEmpty())

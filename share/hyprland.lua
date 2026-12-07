@@ -282,6 +282,11 @@ o.window("^omagami$", {
   no_blur = false,
 })
 
+local baseline_rounding = tonumber(hl.get_config("decoration.rounding"))
+local baseline_border_size = tonumber(hl.get_config("general.border_size"))
+local custom_rounding_applied = false
+local custom_border_applied = false
+
 function o.omagami_apply_glass()
   local raw_settings = read(preferences .. "settings.json")
   local glass = read(preferences .. "glass"):match("^%s*(.-)%s*$") ~= "off"
@@ -293,12 +298,32 @@ function o.omagami_apply_glass()
   local vibrancy_pct = tonumber(raw_settings:match('"blurVibrancy"%s*:%s*(%d+)')) or 35
   local brightness_pct = tonumber(raw_settings:match('"blurBrightness"%s*:%s*(%d+)')) or 85
   local noise_pct = tonumber(raw_settings:match('"blurNoise"%s*:%s*(%d+)')) or 1
+  local corner_strength = tonumber(raw_settings:match('"cornerStrength"%s*:%s*(-?%d+)'))
+  local border_strength = tonumber(raw_settings:match('"borderStrength"%s*:%s*(-?%d+)'))
 
   opacity_pct = math.max(15, math.min(100, opacity_pct))
   strength = math.max(0, math.min(100, strength))
   vibrancy_pct = math.max(0, math.min(100, vibrancy_pct))
   brightness_pct = math.max(40, math.min(140, brightness_pct))
   noise_pct = math.max(0, math.min(10, noise_pct))
+
+  if corner_strength ~= nil and corner_strength >= 0 then
+    local clamped = math.max(0, math.min(24, math.floor(corner_strength + 0.5)))
+    hl.config({ decoration = { rounding = clamped } })
+    custom_rounding_applied = true
+  elseif custom_rounding_applied and baseline_rounding ~= nil then
+    hl.config({ decoration = { rounding = baseline_rounding } })
+    custom_rounding_applied = false
+  end
+
+  if border_strength ~= nil and border_strength >= 0 then
+    local clamped = math.max(0, math.min(8, math.floor(border_strength + 0.5)))
+    hl.config({ general = { border_size = clamped } })
+    custom_border_applied = true
+  elseif custom_border_applied and baseline_border_size ~= nil then
+    hl.config({ general = { border_size = baseline_border_size } })
+    custom_border_applied = false
+  end
 
   local blur_on = glass and strength > 0
   local blur_size = math.max(1, math.floor(1 + strength * 0.19 + 0.5))

@@ -540,7 +540,7 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
     connect(&m_glassApplyTimer, &QTimer::timeout, this, [this] {
         flushPendingSettings();
         hyprctl({"eval", "if o.omagami_apply_glass then o.omagami_apply_glass() end"},
-                [](bool, const QByteArray &) {});
+                [this](bool, const QByteArray &) { emit appearanceApplied(); });
     });
     m_previewTimer.setInterval(1000);
     connect(&m_previewTimer, &QTimer::timeout, this, [this] {
@@ -1200,6 +1200,14 @@ void Backend::loadSettings() {
         m_blurBrightness = std::clamp(obj.value("blurBrightness").toInt(85), 40, 140);
     if (obj.contains("blurNoise") && obj.value("blurNoise").isDouble())
         m_blurNoise = std::clamp(obj.value("blurNoise").toInt(1), 0, 10);
+    if (obj.contains("cornerStrength") && obj.value("cornerStrength").isDouble()) {
+        const int v = obj.value("cornerStrength").toInt(-1);
+        m_cornerStrength = v < 0 ? -1 : std::clamp(v, 0, 24);
+    }
+    if (obj.contains("borderStrength") && obj.value("borderStrength").isDouble()) {
+        const int v = obj.value("borderStrength").toInt(-1);
+        m_borderStrength = v < 0 ? -1 : std::clamp(v, 0, 8);
+    }
     const auto size = obj.value("windowSize").toString();
     if (size == "compact" || size == "standard" || size == "spacious")
         m_windowSize = size;
@@ -1234,6 +1242,8 @@ bool Backend::saveSettings() {
         {"blurVibrancy", m_blurVibrancy},
         {"blurBrightness", m_blurBrightness},
         {"blurNoise", m_blurNoise},
+        {"cornerStrength", m_cornerStrength},
+        {"borderStrength", m_borderStrength},
         {"windowSize", m_windowSize},
         {"animations", m_animations},
         {"showWorkspacesInSearch", m_showWorkspacesInSearch},
@@ -1898,6 +1908,26 @@ void Backend::setBlurNoise(int noise) {
     scheduleGlassApply();
 }
 
+void Backend::setCornerStrength(int strength) {
+    const int normalized = strength < 0 ? -1 : std::clamp(strength, 0, 24);
+    if (m_cornerStrength == normalized)
+        return;
+    m_cornerStrength = normalized;
+    emit settingsChanged();
+    scheduleSettingsFlush(false, false);
+    scheduleGlassApply();
+}
+
+void Backend::setBorderStrength(int strength) {
+    const int normalized = strength < 0 ? -1 : std::clamp(strength, 0, 8);
+    if (m_borderStrength == normalized)
+        return;
+    m_borderStrength = normalized;
+    emit settingsChanged();
+    scheduleSettingsFlush(false, false);
+    scheduleGlassApply();
+}
+
 void Backend::setWindowSize(const QString &size) {
     if ((size != "compact" && size != "standard" && size != "spacious") || m_windowSize == size)
         return;
@@ -1983,6 +2013,8 @@ void Backend::resetSettings() {
     m_blurVibrancy = 35;
     m_blurBrightness = 85;
     m_blurNoise = 1;
+    m_cornerStrength = -1;
+    m_borderStrength = -1;
     m_windowSize = QStringLiteral("standard");
     m_animations = true;
     m_showWorkspacesInSearch = true;
