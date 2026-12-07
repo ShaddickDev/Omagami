@@ -43,11 +43,11 @@ local function parse_shortcut(path)
   return candidate, table.concat(chord_parts, " + ")
 end
 
-local shortcut, chord = parse_shortcut(config .. "/omasee/shortcut")
+local shortcut, chord = parse_shortcut(config .. "/omagami/shortcut")
 if not shortcut then
   shortcut, chord = default, "SUPER + TAB"
 end
-local search_shortcut, search_chord = parse_shortcut(config .. "/omasee/search-shortcut")
+local search_shortcut, search_chord = parse_shortcut(config .. "/omagami/search-shortcut")
 if search_shortcut == shortcut then
   search_shortcut, search_chord = nil, nil
 end
@@ -55,15 +55,15 @@ end
 local state = os.getenv("XDG_STATE_HOME")
 if not state or state == "" then state = home .. "/.local/state" end
 local layouts = state .. "/omarchy/workspace-layouts/"
-local preferences = config .. "/omasee/"
+local preferences = config .. "/omagami/"
 
 -- Global kill switch: when disabled, keep only the basic floating rule for the
--- OmaSee window itself so you can reopen Settings and turn it back on.
+-- Omagami window itself so you can reopen Settings and turn it back on.
 do
   local disabled_file = io.open(preferences .. "disabled", "r")
   if disabled_file then
     disabled_file:close()
-    o.window("^omasee$", {
+    o.window("^omagami$", {
       float = true,
       pin = true,
       center = true,
@@ -74,7 +74,7 @@ do
   end
 end
 
--- Load OmaSee's persisted display layout if present (wins over conflicting rules).
+-- Load Omagami's persisted display layout if present (wins over conflicting rules).
 do
   local mon_file = io.open(preferences .. "monitors.lua", "r")
   if mon_file then
@@ -106,8 +106,8 @@ local function dismiss_wheely()
   hl.exec_cmd("omarchy-shell -q shell call xpo.wheel closeAll ''")
 end
 
-function o.omasee_raise()
-  local picker = hl.get_window("class:^omasee$")
+function o.omagami_raise()
+  local picker = hl.get_window("class:^omagami$")
   if not picker then return end
   local workspace = hl.get_active_workspace()
   if workspace and picker.workspace and picker.workspace.id ~= workspace.id then
@@ -219,7 +219,7 @@ hud_step = function(delta)
     hud_session = hud_session + 1
     hud_set_temp_binds(true)
   end
-  hl.exec_cmd(string.format("omasee --hud-step %d %s %s %d", delta, address, mon_name, hud_session))
+  hl.exec_cmd(string.format("omagami --hud-step %d %s %s %d", delta, address, mon_name, hud_session))
 end
 
 hud_commit = function()
@@ -227,7 +227,7 @@ hud_commit = function()
   hud_active = false
   local sid = hud_session
   hud_set_temp_binds(false)
-  hl.exec_cmd(string.format("omasee --hud-commit %d", sid))
+  hl.exec_cmd(string.format("omagami --hud-commit %d", sid))
 end
 
 hud_cancel = function()
@@ -235,17 +235,17 @@ hud_cancel = function()
   hud_active = false
   local sid = hud_session
   hud_set_temp_binds(false)
-  hl.exec_cmd(string.format("omasee --hud-cancel %d", sid))
+  hl.exec_cmd(string.format("omagami --hud-cancel %d", sid))
 end
 
 hl.on("layer.opened", function(layer)
-  if layer and layer.namespace == "omasee-hud" then
+  if layer and layer.namespace == "omagami-hud" then
     hud_opened_session = hud_session
   end
 end)
 
 hl.on("layer.closed", function(layer)
-  if layer and layer.namespace == "omasee-hud" and hud_active
+  if layer and layer.namespace == "omagami-hud" and hud_active
       and (hud_opened_session == 0 or hud_opened_session == hud_session) then
     hud_active = false
     hud_set_temp_binds(false)
@@ -254,26 +254,26 @@ end)
 
 local function open_search()
   dismiss_wheely()
-  o.omasee_raise()
-  hl.exec_cmd("omasee --search")
+  o.omagami_raise()
+  hl.exec_cmd("omagami --search")
 end
 
 if shortcut == default then
-  o.rebind(chord, "OmaSee", function() hud_step(1) end, { repeating = true })
+  o.rebind(chord, "Omagami", function() hud_step(1) end, { repeating = true })
   if hud_reverse_chord then
-    o.rebind(hud_reverse_chord, "OmaSee (previous)", function() hud_step(-1) end, { repeating = true })
+    o.rebind(hud_reverse_chord, "Omagami (previous)", function() hud_step(-1) end, { repeating = true })
   end
 else
-  o.bind(chord, "OmaSee", function() hud_step(1) end, { repeating = true })
+  o.bind(chord, "Omagami", function() hud_step(1) end, { repeating = true })
 end
 
-o.exec_on_start("omasee --hud-daemon")
+o.exec_on_start("omagami --hud-daemon")
 
 if search_shortcut and search_chord then
-  o.bind(search_chord, "OmaSee Search", open_search)
+  o.bind(search_chord, "Omagami Search", open_search)
 end
 
-o.window("^omasee$", {
+o.window("^omagami$", {
   float = true,
   pin = true,
   center = true,
@@ -282,7 +282,7 @@ o.window("^omasee$", {
   no_blur = false,
 })
 
-function o.omasee_apply_glass()
+function o.omagami_apply_glass()
   local raw_settings = read(preferences .. "settings.json")
   local glass = read(preferences .. "glass"):match("^%s*(.-)%s*$") ~= "off"
   if raw_settings:match('"glass"%s*:%s*false') then glass = false end
@@ -309,8 +309,8 @@ function o.omasee_apply_glass()
   local app_alpha = (glass and system_blur) and (opacity_pct / 100.0) or 1.0
   local app_opacity = string.format("%.2f %.2f", app_alpha, app_alpha)
 
-  -- Only enable & tune global Hyprland blur when OmaSee's frosted glass is active;
-  -- turning OmaSee glass off leaves global blur intact for Wheely, dock, and glassy bars.
+  -- Only enable & tune global Hyprland blur when Omagami's frosted glass is active;
+  -- turning Omagami glass off leaves global blur intact for Wheely, dock, and glassy bars.
   if blur_on then
     hl.config({
       decoration = {
@@ -332,7 +332,7 @@ function o.omasee_apply_glass()
   end
   if glass and system_blur then
     hl.window_rule({
-      name = "omasee-system-glass",
+      name = "omagami-system-glass",
       enabled = true,
       match = { class = ".*" },
       opacity = app_opacity,
@@ -340,42 +340,42 @@ function o.omasee_apply_glass()
     })
   else
     hl.window_rule({
-      name = "omasee-system-glass",
+      name = "omagami-system-glass",
       enabled = false,
       match = { class = ".*" },
     })
   end
   hl.window_rule({
-    name = "omasee-glass",
-    match = { class = "^omasee$" },
+    name = "omagami-glass",
+    match = { class = "^omagami$" },
     opacity = "1.00 override 1.00 override",
     no_blur = not blur_on,
   })
   hl.layer_rule({
-    name = "omasee-bar-plain",
-    match = { namespace = "^omasee-bar$" },
+    name = "omagami-bar-plain",
+    match = { namespace = "^omagami-bar$" },
     blur = false,
     no_anim = true,
     animation = "none",
   })
   hl.layer_rule({
-    name = "omasee-bar-glass",
-    match = { namespace = "^omasee-bar-blur$" },
+    name = "omagami-bar-glass",
+    match = { namespace = "^omagami-bar-blur$" },
     blur = blur_on,
     ignore_alpha = 0.05,
     no_anim = true,
     animation = "none",
   })
   hl.layer_rule({
-    name = "omasee-bar-drag-ghost",
-    match = { namespace = "^omasee-bar-drag-ghost$" },
+    name = "omagami-bar-drag-ghost",
+    match = { namespace = "^omagami-bar-drag-ghost$" },
     blur = false,
     no_anim = true,
     animation = "none",
   })
   -- Launcher & App Grid: scrim-alpha = 0.0 + ignore_alpha = 0.12 blurs ONLY the card, never around it.
   hl.layer_rule({
-    name = "omasee-launcher-glass",
+    name = "omagami-launcher-glass",
     match = { namespace = "^(omarchy-menu|omarchy-dock-apps)$" },
     blur = blur_on,
     ignore_alpha = 0.12,
@@ -383,7 +383,7 @@ function o.omasee_apply_glass()
     animation = "none",
   })
   hl.layer_rule({
-    name = "omasee-shell-glass",
+    name = "omagami-shell-glass",
     match = { namespace = "^(omarchy-dock|omarchy-notifications|omarchy-osd|omarchy-polkit|omarchy-reminders|omarchy-clipboard|omarchy-emojis|omarchy-image-selector|omarchy-keyboard-panel|omarchy-network-qr)$" },
     blur = blur_on,
     ignore_alpha = 0.12,
@@ -391,15 +391,15 @@ function o.omasee_apply_glass()
     animation = "none",
   })
   hl.layer_rule({
-    name = "omasee-snap-glass",
-    match = { namespace = "^omasee-snap-dropdown$" },
+    name = "omagami-snap-glass",
+    match = { namespace = "^omagami-snap-dropdown$" },
     blur = blur_on,
     ignore_alpha = 0.12,
     no_anim = true,
   })
   hl.layer_rule({
-    name = "omasee-hud-glass",
-    match = { namespace = "^omasee-hud$" },
+    name = "omagami-hud-glass",
+    match = { namespace = "^omagami-hud$" },
     blur = blur_on,
     ignore_alpha = 0.08,
     no_anim = true,
@@ -435,7 +435,7 @@ local function gap_for(id)
   local live = css_gap_value(hl.get_config("general.gaps_in"))
   return math.floor(math.max(0, math.min(32, live or 8)))
 end
-function o.omasee_edge_snap()
+function o.omagami_edge_snap()
   local ws = hl.get_active_workspace()
   local is_floating = ws and floating_workspace(ws.id) or false
   if not baseline then
@@ -473,20 +473,20 @@ function o.omasee_edge_snap()
   end
 end
 
-hl.on("workspace.active", o.omasee_edge_snap)
-hl.on("monitor.focused", o.omasee_edge_snap)
+hl.on("workspace.active", o.omagami_edge_snap)
+hl.on("monitor.focused", o.omagami_edge_snap)
 local drag_events_bound = false
 local function bind_edge_drag_events()
-  if hl.plugin.omasee and hl.plugin.omasee.set_monitor_zones and o.omasee_sync_monitor_zones then
-    o.omasee_sync_monitor_zones()
+  if hl.plugin.omagami and hl.plugin.omagami.set_monitor_zones and o.omagami_sync_monitor_zones then
+    o.omagami_sync_monitor_zones()
   end
   if drag_events_bound then return end
-  if not (hl.plugin.omasee and hl.plugin.omasee.set_snap_preview) then return end
-  if hl.plugin.omasee.sync_drag_events then
-    hl.plugin.omasee.sync_drag_events()
+  if not (hl.plugin.omagami and hl.plugin.omagami.set_snap_preview) then return end
+  if hl.plugin.omagami.sync_drag_events then
+    hl.plugin.omagami.sync_drag_events()
   end
-  hl.on("omasee.drag_motion", o.omasee_edge_drag_motion)
-  hl.on("omasee.drag_end", o.omasee_edge_drag_end)
+  hl.on("omagami.drag_motion", o.omagami_edge_drag_motion)
+  hl.on("omagami.drag_end", o.omagami_edge_drag_end)
   drag_events_bound = true
 end
 
@@ -506,24 +506,24 @@ end
 hl.on("config.reloaded", function()
   baseline, active_snap = nil, nil
   baseline_no_warps, active_no_warps = nil, nil
-  o.omasee_apply_glass()
-  o.omasee_edge_snap()
-  o.omasee_refresh_edge_tile()
+  o.omagami_apply_glass()
+  o.omagami_edge_snap()
+  o.omagami_refresh_edge_tile()
   bind_edge_drag_events()
   apply_primary_monitor(false)
-  hl.exec_cmd("omasee --hud-cancel 0")
-  hl.exec_cmd("omasee --hud-daemon")
+  hl.exec_cmd("omagami --hud-cancel 0")
+  hl.exec_cmd("omagami --hud-daemon")
 end)
 hl.on("hyprland.start", function()
-  o.omasee_apply_glass()
-  o.omasee_edge_snap()
-  o.omasee_refresh_edge_tile()
+  o.omagami_apply_glass()
+  o.omagami_edge_snap()
+  o.omagami_refresh_edge_tile()
   bind_edge_drag_events()
   apply_primary_monitor(true)
 end)
-hl.on("monitor.added", function() if o.omasee_sync_monitor_zones then o.omasee_sync_monitor_zones() end end)
-hl.on("monitor.removed", function() if o.omasee_sync_monitor_zones then o.omasee_sync_monitor_zones() end end)
-hl.on("monitor.layout_changed", function() if o.omasee_sync_monitor_zones then o.omasee_sync_monitor_zones() end end)
+hl.on("monitor.added", function() if o.omagami_sync_monitor_zones then o.omagami_sync_monitor_zones() end end)
+hl.on("monitor.removed", function() if o.omagami_sync_monitor_zones then o.omagami_sync_monitor_zones() end end)
+hl.on("monitor.layout_changed", function() if o.omagami_sync_monitor_zones then o.omagami_sync_monitor_zones() end end)
 
 local fitted = {}
 local edge_snapped = {}
@@ -547,11 +547,11 @@ local function read_theme_accent()
   }
 end
 
-function o.omasee_refresh_edge_tile()
+function o.omagami_refresh_edge_tile()
   edge_tile_enabled = read(preferences .. "edge-tile"):match("^%s*(.-)%s*$") ~= "off"
   read_theme_accent()
-  if not edge_tile_enabled and hl.plugin.omasee and hl.plugin.omasee.clear_snap_preview then
-    hl.plugin.omasee.clear_snap_preview()
+  if not edge_tile_enabled and hl.plugin.omagami and hl.plugin.omagami.clear_snap_preview then
+    hl.plugin.omagami.clear_snap_preview()
   end
 end
 
@@ -561,8 +561,8 @@ local function titlebar_height_for(window)
 end
 
 local function window_decoration_extents(window)
-  if window and window.address and hl.plugin.omasee and hl.plugin.omasee.window_extents then
-    local l, t, r, b = hl.plugin.omasee.window_extents(window.address)
+  if window and window.address and hl.plugin.omagami and hl.plugin.omagami.window_extents then
+    local l, t, r, b = hl.plugin.omagami.window_extents(window.address)
     if l and t and r and b then
       return l, t, r, b
     end
@@ -615,8 +615,8 @@ local function snap_geometry(window, monitor, ws, column, row, columns, rows, sp
 end
 
 local function apply_window_geom(window, x, y, width, height)
-  if window.floating and hl.plugin.omasee and hl.plugin.omasee.set_window_geom then
-    if hl.plugin.omasee.set_window_geom(window.address, x, y, width, height) then
+  if window.floating and hl.plugin.omagami and hl.plugin.omagami.set_window_geom then
+    if hl.plugin.omagami.set_window_geom(window.address, x, y, width, height) then
       return
     end
   end
@@ -645,7 +645,7 @@ local function snap_companions(address, ws_id)
         and candidate.workspace and candidate.workspace.id == ws_id
         and candidate.mapped ~= false and not candidate.hidden and not candidate.pinned
         and candidate.floating
-        and candidate.class ~= "omasee" and candidate.class ~= "omasee-snap-popup"
+        and candidate.class ~= "omagami" and candidate.class ~= "omagami-snap-popup"
         and (candidate.fullscreen or 0) <= 1 then
       companions[#companions + 1] = candidate
     end
@@ -733,7 +733,7 @@ local function assign_companions(companions, slots, monitor, ws, columns, rows)
   return placements
 end
 
-function o.omasee_snap(address, column, row, columns, rows, span, remaining_slots)
+function o.omagami_snap(address, column, row, columns, rows, span, remaining_slots)
   if type(address) ~= "string" then return false end
   local window = hl.get_window("address:" .. address)
   local ws = window and window.workspace
@@ -782,7 +782,7 @@ function o.omasee_snap(address, column, row, columns, rows, span, remaining_slot
   return true, geometry
 end
 
-function o.omasee_fullscreen(address, mode)
+function o.omagami_fullscreen(address, mode)
   if type(address) ~= "string" then return false end
   local window = hl.get_window("address:" .. address)
   if not window then return false end
@@ -810,7 +810,7 @@ function o.omasee_fullscreen(address, mode)
   end
 
   local original = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y }
-  local ok, frame = o.omasee_snap(address, 0, 0, 1, 1, 1)
+  local ok, frame = o.omagami_snap(address, 0, 0, 1, 1, 1)
   if ok then
     original.frame = frame
     fitted[address] = original
@@ -861,7 +861,7 @@ local function snapshot_usable_areas()
 end
 
 -- Dynamically shift/refit floating and snapped frames when the bar moves edges or resizes.
-function o.omasee_compensate_bar(monitor_name)
+function o.omagami_compensate_bar(monitor_name)
   local ok_m, monitors = pcall(hl.get_monitors)
   local ok_w, windows = pcall(hl.get_windows)
   if not ok_m or type(monitors) ~= "table" or not ok_w or type(windows) ~= "table" then return end
@@ -883,8 +883,8 @@ function o.omasee_compensate_bar(monitor_name)
               and win.mapped ~= false
               and not win.hidden
               and (win.fullscreen or 0) == 0
-              and win.class ~= "omasee"
-              and win.class ~= "omasee-snap-popup"
+              and win.class ~= "omagami"
+              and win.class ~= "omagami-snap-popup"
               and win.monitor and win.monitor.name == mon.name
               and win.workspace and (win.workspace.id or 0) > 0
               and win.at and win.size then
@@ -934,8 +934,8 @@ function o.omasee_compensate_bar(monitor_name)
       end
     end
   end
-  if o.omasee_sync_monitor_zones then
-    o.omasee_sync_monitor_zones()
+  if o.omagami_sync_monitor_zones then
+    o.omagami_sync_monitor_zones()
   end
 end
 
@@ -983,7 +983,7 @@ end
 
 local function edge_drag_eligible(window)
   if not edge_tile_enabled or not window or not window.floating or window.pinned then return false end
-  if window.class == "omasee" or window.class == "omasee-snap-popup" then return false end
+  if window.class == "omagami" or window.class == "omagami-snap-popup" then return false end
   if (window.fullscreen or 0) > 1 then return false end
   return true
 end
@@ -1005,25 +1005,25 @@ local function detect_edge_half(window, cx, cy)
 end
 
 local function clear_edge_preview()
-  if hl.plugin.omasee and hl.plugin.omasee.clear_snap_preview then
-    hl.plugin.omasee.clear_snap_preview()
+  if hl.plugin.omagami and hl.plugin.omagami.clear_snap_preview then
+    hl.plugin.omagami.clear_snap_preview()
   end
 end
 
-function o.omasee_edge_drag_motion(window, cx, cy)
+function o.omagami_edge_drag_motion(window, cx, cy)
   local column, mon, ws = detect_edge_half(window, cx, cy)
   if not column then
     clear_edge_preview()
     return
   end
   local geometry = snap_geometry(window, mon, ws, column, 0, 2, 1, 1)
-  if not geometry or not (hl.plugin.omasee and hl.plugin.omasee.set_snap_preview) then
+  if not geometry or not (hl.plugin.omagami and hl.plugin.omagami.set_snap_preview) then
     clear_edge_preview()
     return
   end
   local rounding = tonumber(hl.get_config("decoration.rounding")) or 0
   local animate = hl.get_config("animations.enabled") ~= false
-  hl.plugin.omasee.set_snap_preview(
+  hl.plugin.omagami.set_snap_preview(
     mon.name,
     geometry.frame_x or geometry.x,
     geometry.frame_y or geometry.y,
@@ -1039,8 +1039,8 @@ function o.omasee_edge_drag_motion(window, cx, cy)
   )
 end
 
-function o.omasee_sync_monitor_zones()
-  if not (hl.plugin.omasee and hl.plugin.omasee.set_monitor_zones) then return end
+function o.omagami_sync_monitor_zones()
+  if not (hl.plugin.omagami and hl.plugin.omagami.set_monitor_zones) then return end
   local monitors = hl.get_monitors() or {}
   local active = {}
   for _, mon in ipairs(monitors) do
@@ -1061,10 +1061,10 @@ function o.omasee_sync_monitor_zones()
     b.shared_left = shared_left
     b.shared_right = shared_right
   end
-  hl.plugin.omasee.set_monitor_zones(active)
+  hl.plugin.omagami.set_monitor_zones(active)
 end
 
-function o.omasee_edge_drag_end(window, cx, cy, preview_active)
+function o.omagami_edge_drag_end(window, cx, cy, preview_active)
   clear_edge_preview()
   if not edge_drag_eligible(window) then return end
   local column, mon, ws, b = detect_edge_half(window, cx, cy)
@@ -1136,7 +1136,7 @@ end
 local function fullscreen_binding(mode)
   return function()
     local window = hl.get_active_window()
-    if window then o.omasee_fullscreen(window.address, mode) end
+    if window then o.omagami_fullscreen(window.address, mode) end
   end
 end
 
@@ -1152,7 +1152,7 @@ local function focus_arrow_binding(direction)
       hl.config({ cursor = { no_warps = false } })
       local ok, err = pcall(hl.dispatch, hl.dsp.focus({ direction = direction }))
       warping_focus = false
-      o.omasee_edge_snap()
+      o.omagami_edge_snap()
       if not ok then error(err) end
       return
     end
@@ -1168,7 +1168,7 @@ o.rebind("SUPER + DOWN", "Focus on below window", focus_arrow_binding("d"))
 -- This optional module is built against the running compositor's headers.
 local module_root = debug.getinfo(1, "S").source:match("^@(.*/)")
 if module_root then
-  local plugin_library = module_root .. "omasee-hyprland.so"
+  local plugin_library = module_root .. "omagami-hyprland.so"
   local plugin_file = io.open(plugin_library, "rb")
   if plugin_file then
     plugin_file:close()
@@ -1182,10 +1182,10 @@ bind_edge_drag_events()
 local snap_button
 
 -- Smooth Fluent-style deceleration curve for window move/snap transitions.
-hl.curve("omaseeSnap", { type = "bezier", points = { { 0.20, 0.90 }, { 0.28, 1.0 } } })
-hl.animation({ leaf = "windowsMove", enabled = true, speed = 3.8, bezier = "omaseeSnap" })
+hl.curve("omagamiSnap", { type = "bezier", points = { { 0.20, 0.90 }, { 0.28, 1.0 } } })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 3.8, bezier = "omagamiSnap" })
 
-function o.omasee_titlebar_snap(address)
+function o.omagami_titlebar_snap(address)
   if not snap_button or type(address) ~= "string" or not address:match("^0x[0-9a-fA-F]+$") then return end
   dismiss_wheely()
   local target = hl.get_window("address:" .. address)
@@ -1219,11 +1219,11 @@ function o.omasee_titlebar_snap(address)
   end
   y = math.floor(math.max(top, math.min(bottom - menu_height, y)) + 0.5)
 
-  if hl.plugin.omasee and hl.plugin.omasee.attach_snap_anchor then
-    hl.plugin.omasee.attach_snap_anchor(address, button_offset, titlebar_height)
+  if hl.plugin.omagami and hl.plugin.omagami.attach_snap_anchor then
+    hl.plugin.omagami.attach_snap_anchor(address, button_offset, titlebar_height)
   end
   local animate = hl.get_config("animations.enabled") == false and 0 or 1
-  hl.exec_cmd(string.format("omasee --snap-window %s %s %d %d %d %d %d %d",
+  hl.exec_cmd(string.format("omagami --snap-window %s %s %d %d %d %d %d %d",
     address, monitor.name, left_margin, y, button_offset, titlebar_height, animate, menu_width))
 end
 
@@ -1239,10 +1239,10 @@ workspace_modes.apply = function(...)
     local width_before, count_before = 0, 0
     plugin.add_button = function(button)
       if button.shape == "maximize" then
-        button.action = [[hyprctl eval 'o.omasee_fullscreen("%WINDOW%")']]
+        button.action = [[hyprctl eval 'o.omagami_fullscreen("%WINDOW%")']]
       elseif type(button.action) == "string" and button.action:match("^omarchy%-hyprland%-window%-tile ") then
         snap_button = { width_before = width_before, count_before = count_before, size = button.size }
-        button.action = [[hyprctl eval 'o.omasee_titlebar_snap("%WINDOW%")']]
+        button.action = [[hyprctl eval 'o.omagami_titlebar_snap("%WINDOW%")']]
       end
       local result = add_button(button)
       width_before = width_before + (button.size or 0)
@@ -1262,9 +1262,9 @@ workspace_modes.apply = function(...)
   if titlebars then
     titlebars.add_button = add_button
     hl.config({
-      plugin = { hyprbars = { on_double_click = [[hyprctl eval 'o.omasee_fullscreen("%WINDOW%")']] } },
+      plugin = { hyprbars = { on_double_click = [[hyprctl eval 'o.omagami_fullscreen("%WINDOW%")']] } },
     })
-    hl.window_rule({ match = { class = "^omasee$" }, ["hyprbars:no_bar"] = true })
+    hl.window_rule({ match = { class = "^omagami$" }, ["hyprbars:no_bar"] = true })
   end
   if not ok then error(error_message) end
 end

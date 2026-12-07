@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "luke.omasee-widget",
-  "name": "OmaSee Tray",
+  "id": "luke.omagami-widget",
+  "name": "Omagami Tray",
   "version": "1.0.0",
   "author": "Luke",
   "license": "MIT",
-  "description": "OmaSee quick controls and bar switcher widget for the Omarchy tray",
+  "description": "Omagami quick controls and bar switcher widget for the Omarchy tray",
   "kinds": [
     "bar-widget"
   ],
@@ -13,8 +13,8 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "OmaSee",
-    "description": "OmaSee quick controls and bar switcher in the tray",
+    "displayName": "Omagami",
+    "description": "Omagami quick controls and bar switcher in the tray",
     "category": "Workflow",
     "allowMultiple": false,
     "defaultSection": "tray"

@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Omagami
+GenericName=Desktop & Workspace Studio
+GenericName[da]=Skrivebords- og arbejdsområdestudie
+GenericName[ar]=استوديو سطح المكتب ومساحات العمل
+Comment=Switch windows and manage spaces, displays, bars, and themes
+Comment[da]=Skift vinduer og administrer arbejdsområder, skærme, bjælker og temaer
+Comment[ar]=بدّل النوافذ وأدر مساحات العمل والشاشات والأشرطة والسمات
+Exec=omagami
+Icon=omagami
+Terminal=false
+Categories=Utility;
+Keywords=Workspace;Window;Station;Snap;Layout;Display;Bar;Theme;Origami;
+Actions=WorkspaceLayouts;
+StartupWMClass=omagami
+
+[Desktop Action WorkspaceLayouts]
+Name=Workspace Layouts
+Exec=omagami --workspaces

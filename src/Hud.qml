@@ -16,7 +16,19 @@ ApplicationWindow {
     property string anchorAddress: ""
     property var sessionFrames: []
     property int selectedIndex: 0
+    property int lastStepDir: 1
     property int iconRevision: 0
+
+    onHudActiveChanged: {
+        if (hudActive && hud.motion(1) > 0) {
+            hudUnfoldAnim.restart()
+            hudCreaseAnim.restart()
+        }
+    }
+    onSelectedIndexChanged: {
+        if (hudActive && hud.motion(1) > 0)
+            hudTitleSlipAnim.restart()
+    }
     property real lastPointerX: -1
     property real lastPointerY: -1
 
@@ -44,7 +56,7 @@ ApplicationWindow {
     height: hudHeight
     visible: false
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-    title: "OmaSee Switcher"
+    title: "Omagami Switcher"
     color: "transparent"
 
     function iconUrlFor(entry) {
@@ -128,6 +140,7 @@ ApplicationWindow {
 
     function step(delta, focusedAddress, session) {
         const d = (delta === 0) ? 1 : delta
+        lastStepDir = d >= 0 ? 1 : -1
         const sid = session || 0
         if (sid > 0 && sid <= completedSession)
             return
@@ -269,13 +282,84 @@ ApplicationWindow {
         }
     }
 
-    // Frosted macOS Cmd+Tab glass pill
+    // Frosted macOS Cmd+Tab glass pill with crisp origami unfold
     Rectangle {
         id: dockPill
         objectName: "hudPill"
         anchors.fill: parent
         radius: 24
         clip: true
+        transformOrigin: Item.Top
+        transform: Rotation {
+            id: hudFoldRot
+            origin.x: dockPill.width * 0.5
+            origin.y: 0
+            axis { x: 1; y: 0; z: 0 }
+            angle: 0
+        }
+
+        ParallelAnimation {
+            id: hudUnfoldAnim
+            NumberAnimation {
+                target: hudFoldRot
+                property: "angle"
+                from: hud.motion(1) > 0 ? -14 : 0
+                to: 0
+                duration: hud.motion(145)
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: dockPill
+                property: "scale"
+                from: hud.motion(1) > 0 ? 0.955 : 1.0
+                to: 1.0
+                duration: hud.motion(140)
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: dockPill
+                property: "opacity"
+                from: hud.motion(1) > 0 ? 0.45 : 1.0
+                to: 1.0
+                duration: hud.motion(115)
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        // Diagonal origami crease shimmer on HUD reveal
+        Rectangle {
+            id: hudCrease
+            visible: opacity > 0.002
+            width: 80
+            height: dockPill.height * 1.8
+            x: -width
+            y: -dockPill.height * 0.4
+            rotation: 20
+            opacity: 0
+            z: 5
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.alpha(theme.light ? "#ffffff" : theme.accent, theme.light ? 0.34 : 0.18) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+
+        ParallelAnimation {
+            id: hudCreaseAnim
+            NumberAnimation {
+                target: hudCrease
+                property: "x"
+                from: -hudCrease.width
+                to: dockPill.width + hudCrease.width * 0.4
+                duration: hud.motion(220)
+                easing.type: Easing.OutCubic
+            }
+            SequentialAnimation {
+                NumberAnimation { target: hudCrease; property: "opacity"; from: 0; to: hud.motion(1) > 0 ? 1.0 : 0; duration: hud.motion(65); easing.type: Easing.OutQuad }
+                NumberAnimation { target: hudCrease; property: "opacity"; to: 0; duration: hud.motion(155); easing.type: Easing.OutCubic }
+            }
+        }
         readonly property real tintWeight: Math.max(0.0, Math.min(0.5, backend.accentTint / 100.0))
         readonly property color surfaceBase: Qt.rgba(
             theme.background.r * (1.0 - tintWeight) + theme.accent.r * tintWeight,
@@ -342,16 +426,65 @@ ApplicationWindow {
                         }
                     }
 
-                    // Smoothly sliding macOS selection squircle behind the active icon (RTL-safe, zero scroll lag)
+                    // Smoothly sliding origami selection squircle with directional 3D card-flip impulse
                     highlight: Rectangle {
+                        id: hudSelectionCard
                         z: 0
                         visible: hud.selectedIndex >= 0 && hud.selectedIndex < iconList.count
                         width: hud.tileSize
                         height: hud.tileSize
                         radius: 18
+                        clip: true
                         color: Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.13)
                         border.width: 1.5
                         border.color: Qt.alpha(theme.accentText, 0.58)
+                        transform: Rotation {
+                            id: hudCardTilt
+                            origin.x: hud.tileSize * 0.5
+                            origin.y: hud.tileSize * 0.5
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: 0
+                        }
+                        NumberAnimation {
+                            id: hudCardTiltAnim
+                            target: hudCardTilt
+                            property: "angle"
+                            from: hud.motion(1) > 0 ? (hud.lastStepDir * 10) : 0
+                            to: 0
+                            duration: hud.motion(145)
+                            easing.type: Easing.OutCubic
+                        }
+                        Connections {
+                            target: hud
+                            function onSelectedIndexChanged() {
+                                if (hud.hudActive && hud.motion(1) > 0)
+                                    hudCardTiltAnim.restart()
+                            }
+                        }
+
+                        // Subtle origami folded corner accent on the active card
+                        Canvas {
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: 5
+                            anchors.rightMargin: 5
+                            width: 10
+                            height: 10
+                            readonly property color cornerColor: theme.accentText
+                            onCornerColorChanged: requestPaint()
+                            Component.onCompleted: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.clearRect(0, 0, width, height)
+                                ctx.beginPath()
+                                ctx.moveTo(0, 0)
+                                ctx.lineTo(width, 0)
+                                ctx.lineTo(width, height)
+                                ctx.closePath()
+                                ctx.fillStyle = Qt.alpha(cornerColor, 0.65)
+                                ctx.fill()
+                            }
+                        }
                     }
 
                     delegate: Item {
@@ -467,9 +600,31 @@ ApplicationWindow {
 
             // Single active title + subtle app/space subtitle centered below the icon row
             ColumnLayout {
+                id: hudTitleBlock
                 Layout.fillWidth: true
                 visible: hud.displayFrames.length > 0
                 spacing: 2
+                transformOrigin: Item.Center
+
+                ParallelAnimation {
+                    id: hudTitleSlipAnim
+                    NumberAnimation {
+                        target: hudTitleBlock
+                        property: "scale"
+                        from: hud.motion(1) > 0 ? 0.965 : 1.0
+                        to: 1.0
+                        duration: hud.motion(115)
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: hudTitleBlock
+                        property: "opacity"
+                        from: hud.motion(1) > 0 ? 0.62 : 1.0
+                        to: 1.0
+                        duration: hud.motion(105)
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 Text {
                     id: hudActiveTitle

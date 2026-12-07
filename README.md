@@ -1,16 +1,16 @@
-# OmaSee
+# Omagami
 
-![OmaSee](share/preview.png)
+![Omagami](share/preview.png)
 
-OmaSee is a native C++ / Qt Quick desktop switcher, workspace & display manager, theme browser, and Omarchy shell bar plugin for Hyprland on Omarchy. It follows your active Omarchy theme, blur, rounding, and language live.
+Omagami is a native C++ / Qt Quick desktop switcher, workspace & display manager, theme browser, and Omarchy shell bar plugin for Hyprland on Omarchy. It follows your active Omarchy theme, blur, rounding, and language live.
 
 ## Features
 
-- **`Super+Tab` Frosted-Glass HUD** — Ultra-minimal macOS `Cmd+Tab`-style Layer-Shell overlay (`omasee --hud-daemon`) showing all open windows across spaces and monitors in MRU order. Hold `Super`, tap `Tab` / `Shift+Tab` (or `Left` / `Right`), and release `Super` to switch immediately (`Escape` cancels).
-- **Unified Spaces & Frames** — Search all open frames and workspaces, switch per-space layout modes (`Tiling`, `Scrolling`, `Floating`), adjust per-space edge snapping & snap gaps, and arrange floating windows with interactive **Snap layouts** (halves, thirds, quarters, wide/narrow splits, auto-arranged companions, and live edge-tiling on drag via `omasee-hyprland.so`).
-- **Displays & Omarchy Bar Plugins** — Drag-and-drop multi-monitor arrangement, resolution/refresh/scale/rotation controls with 12-second safe preview & rollback, plus native Omarchy shell plugins (`luke.omasee` customizable per-display bar and `luke.omasee-widget` tray control for the default bar).
+- **`Super+Tab` Frosted-Glass HUD** — Ultra-minimal macOS `Cmd+Tab`-style Layer-Shell overlay (`omagami --hud-daemon`) showing all open windows across spaces and monitors in MRU order. Hold `Super`, tap `Tab` / `Shift+Tab` (or `Left` / `Right`), and release `Super` to switch immediately (`Escape` cancels).
+- **Unified Spaces & Frames** — Search all open frames and workspaces, switch per-space layout modes (`Tiling`, `Scrolling`, `Floating`), adjust per-space edge snapping & snap gaps, and arrange floating windows with interactive **Snap layouts** (halves, thirds, quarters, wide/narrow splits, auto-arranged companions, and live edge-tiling on drag via `omagami-hyprland.so`).
+- **Displays & Omarchy Bar Plugins** — Drag-and-drop multi-monitor arrangement, resolution/refresh/scale/rotation controls with 12-second safe preview & rollback, plus native Omarchy shell plugins (`luke.omagami` customizable per-display bar and `luke.omagami-widget` tray control for the default bar).
 - **Themes & Discover** — Browse installed Omarchy themes and wallpapers, control theme intro/loop animations (`Full`, `Boot only`, `Paused`), and browse/install community themes from `omarchytheme.com`.
-- **Settings & Kill Switch** — Record or type global shortcuts, tune frosted glass & blur parameters, configure behavior, and cleanly suspend or uninstall OmaSee across all workspaces via **Settings → Advanced** (**Kill OmaSee** / **Remove OmaSee**).
+- **Settings & Kill Switch** — Record or type global shortcuts, tune frosted glass & blur parameters, configure behavior, and cleanly suspend or uninstall Omagami across all workspaces via **Settings → Advanced** (**Kill Omagami** / **Remove Omagami**).
 
 ## Shortcuts
 
@@ -39,6 +39,6 @@ cmake --install build --prefix ~/.local
 ```
 
 Then:
-1. Load `~/.local/share/omasee/hyprland.lua` from `~/.config/hypr/bindings.lua` after Omarchy’s defaults and run `hyprctl reload`.
-2. Copy `~/.local/share/omasee/shell-plugin` to `~/.config/omarchy/plugins/luke.omasee` and `~/.local/share/omasee/shell-widget` to `~/.config/omarchy/plugins/luke.omasee-widget`.
-3. Optionally install `~/.local/share/omasee/omasee-sync-hook` into `~/.config/omarchy/hooks/theme-set.d/20-omasee-sync` and `~/.config/omarchy/hooks/post-boot.d/20-omasee-sync`.
+1. Load `~/.local/share/omagami/hyprland.lua` from `~/.config/hypr/bindings.lua` after Omarchy’s defaults and run `hyprctl reload`.
+2. Copy `~/.local/share/omagami/shell-plugin` to `~/.config/omarchy/plugins/luke.omagami` and `~/.local/share/omagami/shell-widget` to `~/.config/omarchy/plugins/luke.omagami-widget`.
+3. Optionally install `~/.local/share/omagami/omagami-sync-hook` into `~/.config/omarchy/hooks/theme-set.d/20-omagami-sync` and `~/.config/omarchy/hooks/post-boot.d/20-omagami-sync`.

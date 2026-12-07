@@ -1,4 +1,4 @@
-// OmaSee switches between Hyprland windows and workspaces.
+// Omagami switches between Hyprland windows and workspaces.
 
 #include <QCache>
 #include <QCoreApplication>
@@ -47,7 +47,7 @@ QString hudSocketPathFor(const QString &signature) {
     QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
     if (runtime.isEmpty())
         runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-    return runtime + QStringLiteral("/omasee-hud-") + QString::number(qHash(signature, 0), 16);
+    return runtime + QStringLiteral("/omagami-hud-") + QString::number(qHash(signature, 0), 16);
 }
 
 // Sub-millisecond POSIX UNIX socket write before QGuiApplication initializes,
@@ -523,7 +523,7 @@ int main(int argc, char *argv[]) {
             }
             if (arg == "--hud-daemon") {
                 if (QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-                                      + QStringLiteral("/omasee/disabled")))
+                                      + QStringLiteral("/omagami/disabled")))
                     return 0;
                 if (sendHudCommandFast(hudSock, "ping\n"))
                     return 0;
@@ -541,7 +541,7 @@ int main(int argc, char *argv[]) {
             }
             if (arg == "--hud-step") {
                 if (QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-                                      + QStringLiteral("/omasee/disabled")))
+                                      + QStringLiteral("/omagami/disabled")))
                     return 0;
                 const QByteArray delta = (i + 1 < argc) ? QByteArray(argv[i + 1]) : QByteArray("1");
                 const QByteArray addr = (i + 2 < argc) ? QByteArray(argv[i + 2]) : QByteArray("-");
@@ -560,7 +560,7 @@ int main(int argc, char *argv[]) {
         const QByteArray arg(argv[i]);
         if (arg == "--sync-glass" || arg == "--disable" || arg == "--enable" || arg == "--bar-mode") {
             QCoreApplication cliApp(argc, argv);
-            cliApp.setApplicationName("omasee");
+            cliApp.setApplicationName("omagami");
             Backend backend({}, nullptr, Backend::Mode::Cli);
             if (arg == "--sync-glass") {
                 backend.applyGlassNow(true);
@@ -577,8 +577,8 @@ int main(int argc, char *argv[]) {
             const QString mode = (i + 1 < argc) ? QString::fromLocal8Bit(argv[i + 1]) : QString();
             if (mode == "default")
                 backend.activateDefaultBar();
-            else if (mode == "omasee")
-                backend.activateOmaseeBar();
+            else if (mode == "omagami")
+                backend.activateOmagamiBar();
             else
                 return 2;
             return 0;
@@ -586,14 +586,14 @@ int main(int argc, char *argv[]) {
     }
 
     QGuiApplication app(argc, argv);
-    app.setApplicationName("omasee");
+    app.setApplicationName("omagami");
     app.setApplicationVersion("0.1.0");
 
-    // Matches the window to omasee.desktop, so the compositor (Wayland app_id)
+    // Matches the window to omagami.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
     // a run from build/, and needs qt6-svg's icon engine.
-    app.setDesktopFileName("omasee");
-    app.setWindowIcon(QIcon::fromTheme("omasee", QIcon(":/omasee.svg")));
+    app.setDesktopFileName("omagami");
+    app.setWindowIcon(QIcon::fromTheme("omagami", QIcon(":/omagami.svg")));
 
     const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT");
     const QString signature = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
@@ -619,7 +619,7 @@ int main(int argc, char *argv[]) {
 
     // Dedicated warm layer-shell Cmd+Tab HUD daemon (never appears as a window or in the dock).
     if (hudMode) {
-        app.setDesktopFileName("omasee-hud");
+        app.setDesktopFileName("omagami-hud");
         const QString hudSocket = hudSocketPathFor(signature);
         QLockFile hudLock(hudSocket + ".lock");
         if (!hudLock.tryLock()) {
@@ -636,7 +636,7 @@ int main(int argc, char *argv[]) {
         QLocalServer hudServer;
         hudServer.setSocketOptions(QLocalServer::UserAccessOption);
         if (!hudServer.listen(hudSocket)) {
-            qWarning("Could not listen for OmaSee HUD actions");
+            qWarning("Could not listen for Omagami HUD actions");
             return 1;
         }
 
@@ -662,7 +662,7 @@ int main(int argc, char *argv[]) {
 
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
         auto *layer = LayerShellQt::Window::get(window);
-        layer->setScope("omasee-hud");
+        layer->setScope("omagami-hud");
         layer->setLayer(LayerShellQt::Window::LayerOverlay);
         layer->setAnchors(LayerShellQt::Window::AnchorNone);
         layer->setExclusiveZone(-1);
@@ -749,7 +749,7 @@ int main(int argc, char *argv[]) {
         return app.exec();
     }
     if (titlebarPopup)
-        app.setDesktopFileName("omasee-snap-popup");
+        app.setDesktopFileName("omagami-snap-popup");
     const QString instance = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
                              + '/' + app.desktopFileName() + '-'
                              + QString::number(qHash(signature, 0), 16);
@@ -777,7 +777,7 @@ int main(int argc, char *argv[]) {
         QLocalServer::removeServer(instance);
         server.setSocketOptions(QLocalServer::UserAccessOption);
         if (!server.listen(instance))
-            qWarning("Could not listen for OmaSee shortcut actions");
+            qWarning("Could not listen for Omagami shortcut actions");
     }
 
     QQuickStyle::setStyle("Material");
@@ -791,7 +791,7 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend({}, nullptr, titlebarPopup ? Backend::Mode::Popup : Backend::Mode::Full);
     QObject::connect(&theme, &Theme::paletteChanged, &app, [&app, &backend, shot] {
-        app.setWindowIcon(QIcon::fromTheme("omasee", QIcon(":/omasee.svg")));
+        app.setWindowIcon(QIcon::fromTheme("omagami", QIcon(":/omagami.svg")));
         if (shot.isEmpty())
             backend.syncLauncherGlass();
     });
@@ -866,7 +866,7 @@ int main(int argc, char *argv[]) {
         std::function<void(const QStringList &)> handleRequest;
         if (titlebarPopup) {
             auto *layer = LayerShellQt::Window::get(window);
-            layer->setScope("omasee-snap-dropdown");
+            layer->setScope("omagami-snap-dropdown");
             layer->setLayer(LayerShellQt::Window::LayerOverlay);
             layer->setAnchors(LayerShellQt::Window::Anchors{LayerShellQt::Window::AnchorTop, LayerShellQt::Window::AnchorLeft});
             layer->setExclusiveZone(-1);
@@ -925,7 +925,7 @@ int main(int argc, char *argv[]) {
                 if (!signature.isEmpty()) {
                     QProcess::startDetached(
                         QStringLiteral("hyprctl"),
-                        {QStringLiteral("eval"), QStringLiteral("if o.omasee_raise then o.omasee_raise() end")});
+                        {QStringLiteral("eval"), QStringLiteral("if o.omagami_raise then o.omagami_raise() end")});
                 }
             };
             handleRequest = [window, bringToFront](const QStringList &fields) {

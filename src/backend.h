@@ -139,7 +139,7 @@ public:
     Q_INVOKABLE void setMonitorBarSetting(const QString &monitorName, const QString &key, const QVariant &value,
                                           bool applyToAll = false);
     Q_INVOKABLE void syncBarSettingsToAll(const QString &sourceMonitorName);
-    Q_INVOKABLE void activateOmaseeBar();
+    Q_INVOKABLE void activateOmagamiBar();
     Q_INVOKABLE void activateDefaultBar();
     Q_INVOKABLE void saveShortcut(const QString &text);
     Q_INVOKABLE void saveSearchShortcut(const QString &text);
@@ -163,7 +163,7 @@ public:
     Q_INVOKABLE void applyGlassNow(bool synchronous = false);
     void setEnabled(bool enabled);
     void setEnabledNow(bool enabled);
-    Q_INVOKABLE bool removeOmasee();
+    Q_INVOKABLE bool removeOmagami();
     void setWindowSize(const QString &size);
     void setAnimations(bool animations);
     void setShowWorkspacesInSearch(bool show);
@@ -229,7 +229,7 @@ private:
     void setBusy(bool busy);
     bool writePreference(const QString &name, const QByteArray &data);
     void applyEnabledState(bool enabled, bool synchronous);
-    void stripOmaseeFromBar();
+    void stripOmagamiFromBar();
     void scheduleGlassApply();
     void scheduleSettingsFlush(bool syncBlurStrength = false, bool syncLauncher = false);
     void flushPendingSettings();
@@ -296,7 +296,7 @@ private:
     int m_totalFrameCount = 0;
     bool m_busy = false;
     bool m_enabled = true;
-    bool m_restoreOmaseeBar = false;
+    bool m_restoreOmagamiBar = false;
     bool m_glass = true;
     bool m_systemBlur = false;
     int m_glassOpacity = 78;

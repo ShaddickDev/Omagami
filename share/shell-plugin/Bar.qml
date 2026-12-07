@@ -5,7 +5,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 
-// OmaSee's full-bar plugin entry for omarchy-shell.
+// Omagami's full-bar plugin entry for omarchy-shell.
 // Hosts one isolated MonitorBar per connected display with independent
 // per-monitor settings from ~/.config/omarchy/shell.json (bar.monitors),
 // while remaining cleanly interoperable with Station's non-clashing features.
@@ -91,11 +91,11 @@ Item {
   readonly property string fontFamily: Style.font.family
 
   // Compile BarWidget.qml directly when the host registry leaves unplaced widgets uncompiled.
-  property var omaseeWidgetComponent: null
-  property bool omaseeWidgetReady: false
+  property var omagamiWidgetComponent: null
+  property bool omagamiWidgetReady: false
   property bool registryRefreshTriggered: false
   readonly property bool hostReady: root.barConfigInjected
-    && !!root.barWidgetRegistry && !!root.shell && root.omaseeWidgetReady
+    && !!root.barWidgetRegistry && !!root.shell && root.omagamiWidgetReady
 
   // Workaround for omarchy-shell's PluginBarWidgetRegistryApi createObject()
   // snapshot (which drops QQmlComponent* pointers when re-created after switching
@@ -116,37 +116,37 @@ Item {
   onBarWidgetRegistryChanged: ensureWidgetComponentsFresh()
   onHostReadyChanged: if (hostReady) ensureWidgetComponentsFresh()
 
-  function compileOmaseeWidget() {
-    if (omaseeWidgetComponent || omaseeWidgetReady) return
+  function compileOmagamiWidget() {
+    if (omagamiWidgetComponent || omagamiWidgetReady) return
     var comp = Qt.createComponent(Qt.resolvedUrl("BarWidget.qml"))
     if (comp.status === Component.Ready) {
-      omaseeWidgetComponent = comp
-      omaseeWidgetReady = true
+      omagamiWidgetComponent = comp
+      omagamiWidgetReady = true
     } else if (comp.status === Component.Loading) {
       comp.statusChanged.connect(function() {
         if (comp.status === Component.Ready) {
-          root.omaseeWidgetComponent = comp
-          root.omaseeWidgetReady = true
+          root.omagamiWidgetComponent = comp
+          root.omagamiWidgetReady = true
         } else if (comp.status === Component.Error) {
-          console.warn("OmaSee BarWidget error: " + comp.errorString())
-          root.omaseeWidgetReady = true
+          console.warn("Omagami BarWidget error: " + comp.errorString())
+          root.omagamiWidgetReady = true
         }
       })
     } else {
-      console.warn("OmaSee BarWidget error: " + comp.errorString())
-      omaseeWidgetReady = true
+      console.warn("Omagami BarWidget error: " + comp.errorString())
+      omagamiWidgetReady = true
     }
   }
 
   Component.onCompleted: {
-    compileOmaseeWidget()
+    compileOmagamiWidget()
     syncHidden()
   }
 
   Component.onDestruction: {
-    if (omaseeWidgetComponent) {
-      omaseeWidgetComponent.destroy()
-      omaseeWidgetComponent = null
+    if (omagamiWidgetComponent) {
+      omagamiWidgetComponent.destroy()
+      omagamiWidgetComponent = null
     }
   }
 
@@ -227,7 +227,7 @@ Item {
     var syncAll = allMonitorsShareBarSettings()
     root.shell.mutateShellConfig(function(config) {
       if (!config.bar || typeof config.bar !== "object") config.bar = {}
-      config.bar.id = "luke.omasee"
+      config.bar.id = "luke.omagami"
       if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}
       var targets = []
       if (syncAll) {
@@ -392,7 +392,7 @@ Item {
         omarchyPath: root.omarchyPath
         barWidgetRegistry: root.barWidgetRegistry
         pluginRegistry: root.pluginRegistry
-        omaseeWidgetComponent: root.omaseeWidgetComponent
+        omagamiWidgetComponent: root.omagamiWidgetComponent
         shell: root.shell
         manifest: root.manifest
         barConfig: root.configFor(modelData)

@@ -31,9 +31,9 @@ namespace {
 using Desktop::View::IGeometric;
 using CustomEvent = Event::CEventBus::CCustomEvent;
 
-constexpr std::string_view dropdownNamespace = "omasee-snap-dropdown";
-constexpr std::string_view dragMotionEventName = "omasee.drag_motion";
-constexpr std::string_view dragEndEventName = "omasee.drag_end";
+constexpr std::string_view dropdownNamespace = "omagami-snap-dropdown";
+constexpr std::string_view dragMotionEventName = "omagami.drag_motion";
+constexpr std::string_view dragEndEventName = "omagami.drag_end";
 
 struct MonitorZone {
     std::string name;
@@ -712,23 +712,23 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
 
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     if (std::string_view(__hyprland_api_get_hash()) != __hyprland_api_get_client_hash())
-        throw std::runtime_error("OmaSee anchor was compiled for a different Hyprland build");
+        throw std::runtime_error("Omagami anchor was compiled for a different Hyprland build");
     pluginHandle = handle;
 
-    if (!HyprlandAPI::addLuaFunction(handle, "omasee", "attach_snap_anchor", attach))
-        throw std::runtime_error("Could not register the OmaSee snap anchor");
-    if (!HyprlandAPI::addLuaFunction(handle, "omasee", "set_snap_preview", setSnapPreview))
-        throw std::runtime_error("Could not register the OmaSee snap preview");
-    if (!HyprlandAPI::addLuaFunction(handle, "omasee", "clear_snap_preview", clearSnapPreview))
-        throw std::runtime_error("Could not register the OmaSee snap preview clear");
-    if (!HyprlandAPI::addLuaFunction(handle, "omasee", "set_window_geom", setWindowGeom))
-        throw std::runtime_error("Could not register the OmaSee window geometry animator");
-    if (!HyprlandAPI::addLuaFunction(handle, "omasee", "window_extents", windowExtents))
-        throw std::runtime_error("Could not register the OmaSee window extents");
-    if (!HyprlandAPI::addLuaFunction(handle, "omasee", "set_monitor_zones", setMonitorZones))
-        throw std::runtime_error("Could not register the OmaSee monitor zones");
-    if (!HyprlandAPI::addLuaFunction(handle, "omasee", "sync_drag_events", syncDragEvents))
-        throw std::runtime_error("Could not register the OmaSee drag event sync");
+    if (!HyprlandAPI::addLuaFunction(handle, "omagami", "attach_snap_anchor", attach))
+        throw std::runtime_error("Could not register the Omagami snap anchor");
+    if (!HyprlandAPI::addLuaFunction(handle, "omagami", "set_snap_preview", setSnapPreview))
+        throw std::runtime_error("Could not register the Omagami snap preview");
+    if (!HyprlandAPI::addLuaFunction(handle, "omagami", "clear_snap_preview", clearSnapPreview))
+        throw std::runtime_error("Could not register the Omagami snap preview clear");
+    if (!HyprlandAPI::addLuaFunction(handle, "omagami", "set_window_geom", setWindowGeom))
+        throw std::runtime_error("Could not register the Omagami window geometry animator");
+    if (!HyprlandAPI::addLuaFunction(handle, "omagami", "window_extents", windowExtents))
+        throw std::runtime_error("Could not register the Omagami window extents");
+    if (!HyprlandAPI::addLuaFunction(handle, "omagami", "set_monitor_zones", setMonitorZones))
+        throw std::runtime_error("Could not register the Omagami monitor zones");
+    if (!HyprlandAPI::addLuaFunction(handle, "omagami", "sync_drag_events", syncDragEvents))
+        throw std::runtime_error("Could not register the Omagami drag event sync");
 
     const std::vector<CustomEvent::eType> dragMotionArgs{
         CustomEvent::TYPE_WINDOW, CustomEvent::TYPE_DOUBLE, CustomEvent::TYPE_DOUBLE};
@@ -740,14 +740,14 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         dragMotionEvent.reset();
         dragEndEvent.reset();
         pluginHandle = nullptr;
-        throw std::runtime_error("Could not register the OmaSee drag motion event");
+        throw std::runtime_error("Could not register the Omagami drag motion event");
     }
     if (!HyprlandAPI::addEvent(handle, dragEndEvent)) {
         HyprlandAPI::removeEvent(handle, std::string(dragMotionEventName));
         dragMotionEvent.reset();
         dragEndEvent.reset();
         pluginHandle = nullptr;
-        throw std::runtime_error("Could not register the OmaSee drag end event");
+        throw std::runtime_error("Could not register the Omagami drag end event");
     }
 
     beforeRender = Event::bus()->m_events.render.pre.listen(alignDropdown);
@@ -758,7 +758,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         dragEnded = g_layoutManager->dragController()->m_events.ended.listen(onDragEnded);
     }
 
-    return {"omasee-hyprland", "Align the OmaSee dropdown and handle drag edge-tiling", "OmaSee", "1.1"};
+    return {"omagami-hyprland", "Align the Omagami dropdown and handle drag edge-tiling", "Omagami", "1.1"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {

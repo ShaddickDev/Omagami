@@ -26,7 +26,7 @@
 
 namespace {
 constexpr auto defaultShortcut = "Super+Tab";
-constexpr auto omaseeBarId = "luke.omasee";
+constexpr auto omagamiBarId = "luke.omagami";
 const QStringList modifiers{"Super", "Ctrl", "Alt", "Shift"};
 const QList<int> modifierMasks{64, 4, 8, 1};
 
@@ -483,7 +483,7 @@ QByteArray readRawFile(const QString &path, qint64 maxBytes = 65536) {
 Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
     : QObject(parent),
       m_directory(configDirectory.isEmpty()
-                      ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/omasee"
+                      ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/omagami"
                       : configDirectory),
       m_isolatedTest(!configDirectory.isEmpty()),
       m_mode(mode),
@@ -526,7 +526,7 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
                                                 : configDirectory + "/toggles/background-intros-off";
     const auto cacheRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     m_catalogCacheFile = configDirectory.isEmpty()
-                             ? (cacheRoot.isEmpty() ? (QDir::homePath() + "/.cache/omasee") : cacheRoot)
+                             ? (cacheRoot.isEmpty() ? (QDir::homePath() + "/.cache/omagami") : cacheRoot)
                                    + QStringLiteral("/omarchytheme-catalog.json")
                              : configDirectory + QStringLiteral("/omarchytheme-catalog.json");
     if (savedAnimMode.isEmpty() && m_themeAnimationMode == QLatin1String("all") && QFileInfo::exists(m_introsOffFile))
@@ -539,7 +539,7 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
     m_glassApplyTimer.setInterval(45);
     connect(&m_glassApplyTimer, &QTimer::timeout, this, [this] {
         flushPendingSettings();
-        hyprctl({"eval", "if o.omasee_apply_glass then o.omasee_apply_glass() end"},
+        hyprctl({"eval", "if o.omagami_apply_glass then o.omagami_apply_glass() end"},
                 [](bool, const QByteArray &) {});
     });
     m_previewTimer.setInterval(1000);
@@ -889,7 +889,7 @@ void Backend::loadEntries(const QJsonArray &clients, const QJsonArray &workspace
         const auto client = value.toObject();
         const auto address = client.value("address").toString();
         const auto app = client.value("class").toString();
-        if (app == "omasee" || app == "omasee-snap-popup" || !client.value("mapped").toBool(true) || !addressPattern.match(address).hasMatch())
+        if (app == "omagami" || app == "omagami-snap-popup" || !client.value("mapped").toBool(true) || !addressPattern.match(address).hasMatch())
             continue;
         ++openFrames;
         const auto wsObj = client.value("workspace").toObject();
@@ -1027,7 +1027,7 @@ void Backend::switchStation(int station, std::function<void(bool)> callback) {
                        callback(true);
                        return;
                    }
-                   // Fallback when Station's service isn't active (e.g. OmaSee bar active):
+                   // Fallback when Station's service isn't active (e.g. Omagami bar active):
                    // switch every output in the station atomically via Hyprland batch dispatch.
                    QStringList outputs;
                    QFile journal(m_stationJournal);
@@ -1175,8 +1175,8 @@ void Backend::loadSettings() {
         return;
     if (obj.contains("enabled") && obj.value("enabled").isBool())
         m_enabled = obj.value("enabled").toBool(true) && !QFileInfo::exists(m_directory + "/disabled");
-    if (obj.contains("restoreOmaseeBar") && obj.value("restoreOmaseeBar").isBool())
-        m_restoreOmaseeBar = obj.value("restoreOmaseeBar").toBool(false);
+    if (obj.contains("restoreOmagamiBar") && obj.value("restoreOmagamiBar").isBool())
+        m_restoreOmagamiBar = obj.value("restoreOmagamiBar").toBool(false);
     if (obj.contains("glass") && obj.value("glass").isBool())
         m_glass = obj.value("glass").toBool(true);
     if (obj.contains("systemBlur") && obj.value("systemBlur").isBool())
@@ -1225,7 +1225,7 @@ void Backend::loadSettings() {
 bool Backend::saveSettings() {
     QJsonObject obj{
         {"enabled", m_enabled},
-        {"restoreOmaseeBar", m_restoreOmaseeBar},
+        {"restoreOmagamiBar", m_restoreOmagamiBar},
         {"glass", m_glass},
         {"systemBlur", m_systemBlur},
         {"glassOpacity", m_glassOpacity},
@@ -1246,13 +1246,13 @@ bool Backend::saveSettings() {
     };
     const QByteArray payload = QJsonDocument(obj).toJson(QJsonDocument::Indented);
     if (!QDir().mkpath(m_directory)) {
-        setError(tr("Could not save your OmaSee settings."));
+        setError(tr("Could not save your Omagami settings."));
         return false;
     }
     // Write in-place so Quickshell's WatchedFile / FileView keeps watching the same inode.
     QFile file(m_directory + "/settings.json");
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(payload) != payload.size()) {
-        setError(tr("Could not save your OmaSee settings."));
+        setError(tr("Could not save your Omagami settings."));
         return false;
     }
     file.flush();
@@ -1301,7 +1301,7 @@ void Backend::saveShortcut(const QString &text) {
             if (bind.value("modmask").toInt() != mask || !bind.value("submap").toString().isEmpty()
                 || bindKey != parts.last())
                 continue;
-            if (description == "OmaSee" || (shortcut == defaultShortcut && description == "Next workspace"))
+            if (description == "Omagami" || (shortcut == defaultShortcut && description == "Next workspace"))
                 continue;
             setBusy(false);
             setError(tr("This shortcut is already in use."));
@@ -1310,7 +1310,7 @@ void Backend::saveShortcut(const QString &text) {
 
         if (!writePreference("shortcut", shortcut.toLatin1() + '\n')) {
             setBusy(false);
-            setError(tr("Could not save your OmaSee settings."));
+            setError(tr("Could not save your Omagami settings."));
             return;
         }
 
@@ -1340,7 +1340,7 @@ void Backend::saveSearchShortcut(const QString &text) {
             return;
         const auto previous = m_searchShortcut;
         if (!writePreference("search-shortcut", QByteArray{})) {
-            setError(tr("Could not save your OmaSee settings."));
+            setError(tr("Could not save your Omagami settings."));
             return;
         }
         setBusy(true);
@@ -1393,7 +1393,7 @@ void Backend::saveSearchShortcut(const QString &text) {
             if (bind.value("modmask").toInt() != mask || !bind.value("submap").toString().isEmpty()
                 || bindKey != parts.last())
                 continue;
-            if (description == "OmaSee Search")
+            if (description == "Omagami Search")
                 continue;
             setBusy(false);
             setError(tr("This shortcut is already in use."));
@@ -1403,7 +1403,7 @@ void Backend::saveSearchShortcut(const QString &text) {
         const auto previous = m_searchShortcut;
         if (!writePreference("search-shortcut", shortcut.toLatin1() + '\n')) {
             setBusy(false);
-            setError(tr("Could not save your OmaSee settings."));
+            setError(tr("Could not save your Omagami settings."));
             return;
         }
 
@@ -1429,7 +1429,7 @@ void Backend::scheduleGlassApply() {
     m_glassApplyTimer.start();
 }
 
-void Backend::stripOmaseeFromBar() {
+void Backend::stripOmagamiFromBar() {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
     if (parseError || config.isEmpty())
@@ -1437,9 +1437,9 @@ void Backend::stripOmaseeFromBar() {
     QJsonObject bar = config.value(QStringLiteral("bar")).toObject();
     if (bar.isEmpty())
         return;
-    const QString omaseeId = QString::fromLatin1(omaseeBarId);
-    const QString omaseeTrayId = QStringLiteral("luke.omasee-widget");
-    if (bar.value(QStringLiteral("id")).toString() == omaseeId)
+    const QString omagamiId = QString::fromLatin1(omagamiBarId);
+    const QString omagamiTrayId = QStringLiteral("luke.omagami-widget");
+    if (bar.value(QStringLiteral("id")).toString() == omagamiId)
         bar.insert(QStringLiteral("id"), QStringLiteral("omarchy.bar"));
     QJsonObject layout = bar.value(QStringLiteral("layout")).toObject();
     if (!layout.isEmpty()) {
@@ -1460,7 +1460,7 @@ void Backend::stripOmaseeFromBar() {
                 const QString id = item.isString()
                     ? item.toString()
                     : item.toObject().value(QStringLiteral("id")).toString();
-                if (id == omaseeId || id == omaseeTrayId)
+                if (id == omagamiId || id == omagamiTrayId)
                     continue;
                 dst.append(item);
             }
@@ -1489,15 +1489,15 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
     const QString marker = m_directory + "/disabled";
     if (!enabled) {
         if (!writePreference(QStringLiteral("disabled"), "1\n")) {
-            setError(tr("Could not save your OmaSee settings."));
+            setError(tr("Could not save your Omagami settings."));
             emit enabledChanged();
             return;
         }
-        m_restoreOmaseeBar = (m_activeBarId == QLatin1String(omaseeBarId));
+        m_restoreOmagamiBar = (m_activeBarId == QLatin1String(omagamiBarId));
         m_enabled = false;
         saveSettings();
         syncLauncherGlass();
-        stripOmaseeFromBar();
+        stripOmagamiFromBar();
         if (m_themeAnimationMode != QLatin1String("all"))
             applyIntroToggleFile(false);
         emit enabledChanged();
@@ -1505,18 +1505,18 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
         if (m_isolatedTest || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
             return;
         const QString selfBin = QCoreApplication::applicationFilePath();
-        const QString omaseeCmd = QFileInfo::exists(selfBin) ? selfBin : QStringLiteral("omasee");
-        const QString pluginPath = QDir::homePath() + QStringLiteral("/.local/share/omasee/omasee-hyprland.so");
+        const QString omagamiCmd = QFileInfo::exists(selfBin) ? selfBin : QStringLiteral("omagami");
+        const QString pluginPath = QDir::homePath() + QStringLiteral("/.local/share/omagami/omagami-hyprland.so");
         if (m_themeAnimationMode != QLatin1String("all"))
             QProcess::startDetached(QStringLiteral("owe"), {QStringLiteral("resume")});
-        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-f"), QStringLiteral("omasee --snap-window")});
+        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-f"), QStringLiteral("omagami --snap-window")});
         if (synchronous) {
-            QProcess::execute(omaseeCmd, {QStringLiteral("--hud-quit")});
+            QProcess::execute(omagamiCmd, {QStringLiteral("--hud-quit")});
             if (QFileInfo::exists(pluginPath))
                 QProcess::execute(QStringLiteral("hyprctl"), {QStringLiteral("plugin"), QStringLiteral("unload"), pluginPath});
             QProcess::execute(QStringLiteral("hyprctl"), {QStringLiteral("reload")});
         } else {
-            QProcess::startDetached(omaseeCmd, {QStringLiteral("--hud-quit")});
+            QProcess::startDetached(omagamiCmd, {QStringLiteral("--hud-quit")});
             auto reloadAfter = [this] {
                 hyprctl({QStringLiteral("reload")}, [](bool, const QByteArray &) {});
             };
@@ -1532,14 +1532,14 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
 
     QFile::remove(marker);
     m_enabled = true;
-    const bool restoreBar = m_restoreOmaseeBar;
-    m_restoreOmaseeBar = false;
+    const bool restoreBar = m_restoreOmagamiBar;
+    m_restoreOmagamiBar = false;
     saveSettings();
     syncLauncherGlass();
     if (m_themeAnimationMode != QLatin1String("all"))
         applyThemeAnimationPolicy(false);
     if (restoreBar)
-        activateOmaseeBar();
+        activateOmagamiBar();
     else if (QFileInfo::exists(m_shellConfig))
         activateDefaultBar();
     emit enabledChanged();
@@ -1553,9 +1553,9 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
     }
 }
 
-bool Backend::removeOmasee() {
+bool Backend::removeOmagami() {
     if (m_enabled) {
-        setError(tr("Turn on Kill OmaSee first to enable removal."));
+        setError(tr("Turn on Kill Omagami first to enable removal."));
         return false;
     }
     setError({});
@@ -1566,28 +1566,28 @@ bool Backend::removeOmasee() {
         : QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     const QString localShare = home + QStringLiteral("/.local/share");
     const QString localBin = home + QStringLiteral("/.local/bin");
-    const QString cacheDir = home + QStringLiteral("/.cache/omasee");
-    const QString omaseeConfigDir = m_isolatedTest
-        ? (configRoot + QStringLiteral("/omasee"))
+    const QString cacheDir = home + QStringLiteral("/.cache/omagami");
+    const QString omagamiConfigDir = m_isolatedTest
+        ? (configRoot + QStringLiteral("/omagami"))
         : m_directory;
 
     const bool liveDesktop = !m_isolatedTest && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
     if (liveDesktop) {
         const QString selfBin = QCoreApplication::applicationFilePath();
-        const QString omaseeCmd = QFileInfo::exists(selfBin) ? selfBin : QStringLiteral("omasee");
-        const QString pluginPath = localShare + QStringLiteral("/omasee/omasee-hyprland.so");
-        QProcess::execute(omaseeCmd, {QStringLiteral("--hud-quit")});
-        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-f"), QStringLiteral("omasee --snap-window")});
+        const QString omagamiCmd = QFileInfo::exists(selfBin) ? selfBin : QStringLiteral("omagami");
+        const QString pluginPath = localShare + QStringLiteral("/omagami/omagami-hyprland.so");
+        QProcess::execute(omagamiCmd, {QStringLiteral("--hud-quit")});
+        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-f"), QStringLiteral("omagami --snap-window")});
         if (QFileInfo::exists(pluginPath))
             QProcess::execute(QStringLiteral("hyprctl"), {QStringLiteral("plugin"), QStringLiteral("unload"), pluginPath});
     }
 
     // Ensure shell glass, bar, and theme animation overrides are cleanly stripped.
     syncLauncherGlass();
-    stripOmaseeFromBar();
+    stripOmagamiFromBar();
     applyIntroToggleFile(false);
 
-    // Remove the OmaSee dofile line from ~/.config/hypr/bindings.lua without disturbing user bindings.
+    // Remove the Omagami dofile line from ~/.config/hypr/bindings.lua without disturbing user bindings.
     const QString bindingsPath = configRoot + QStringLiteral("/hypr/bindings.lua");
     QFile bindingsFile(bindingsPath);
     if (bindingsFile.open(QIODevice::ReadOnly)) {
@@ -1598,7 +1598,7 @@ bool Backend::removeOmasee() {
         kept.reserve(lines.size());
         bool changed = false;
         for (const QString &line : lines) {
-            if (line.contains(QStringLiteral("omasee/hyprland.lua"))) {
+            if (line.contains(QStringLiteral("omagami/hyprland.lua"))) {
                 changed = true;
                 continue;
             }
@@ -1612,24 +1612,24 @@ bool Backend::removeOmasee() {
     }
 
     const QStringList filesToRemove = {
-        configRoot + QStringLiteral("/omarchy/hooks/theme-set.d/20-omasee-sync"),
-        configRoot + QStringLiteral("/omarchy/hooks/post-boot.d/20-omasee-sync"),
-        configRoot + QStringLiteral("/omarchy/icons/arcade/omasee.svg.tpl"),
-        configRoot + QStringLiteral("/omarchy/icons/papercraft/omasee.svg.tpl"),
-        localShare + QStringLiteral("/icons/hicolor/scalable/apps/omasee.svg"),
-        localShare + QStringLiteral("/applications/omasee.desktop"),
-        localBin + QStringLiteral("/omasee"),
+        configRoot + QStringLiteral("/omarchy/hooks/theme-set.d/20-omagami-sync"),
+        configRoot + QStringLiteral("/omarchy/hooks/post-boot.d/20-omagami-sync"),
+        configRoot + QStringLiteral("/omarchy/icons/arcade/omagami.svg.tpl"),
+        configRoot + QStringLiteral("/omarchy/icons/papercraft/omagami.svg.tpl"),
+        localShare + QStringLiteral("/icons/hicolor/scalable/apps/omagami.svg"),
+        localShare + QStringLiteral("/applications/omagami.desktop"),
+        localBin + QStringLiteral("/omagami"),
     };
     for (const QString &path : filesToRemove)
         QFile::remove(path);
 
     const QStringList dirsToRemove = {
-        configRoot + QStringLiteral("/omarchy/plugins/luke.omasee"),
-        configRoot + QStringLiteral("/omarchy/plugins/luke.omasee-widget"),
-        localShare + QStringLiteral("/omasee"),
-        localShare + QStringLiteral("/licenses/omasee"),
+        configRoot + QStringLiteral("/omarchy/plugins/luke.omagami"),
+        configRoot + QStringLiteral("/omarchy/plugins/luke.omagami-widget"),
+        localShare + QStringLiteral("/omagami"),
+        localShare + QStringLiteral("/licenses/omagami"),
         cacheDir,
-        omaseeConfigDir,
+        omagamiConfigDir,
     };
     for (const QString &dirPath : dirsToRemove) {
         QDir dir(dirPath);
@@ -1655,14 +1655,14 @@ void Backend::syncLauncherGlass() {
         existing = QString::fromUtf8(current.read(65536));
 
     static const QRegularExpression blockRx(
-        QStringLiteral(R"(\n?# >>> omasee-blur >>>[\s\S]*?# <<< omasee-blur <<<\n?)"));
+        QStringLiteral(R"(\n?# >>> omagami-blur >>>[\s\S]*?# <<< omagami-blur <<<\n?)"));
     QString preserved = existing;
     preserved.remove(blockRx);
     preserved = preserved.trimmed();
 
     QString combined;
     if (!m_enabled || !m_glass) {
-        // Turning frosted glass (or OmaSee globally) off restores Omarchy's native scrim, opacity, and theme surfaces.
+        // Turning frosted glass (or Omagami globally) off restores Omarchy's native scrim, opacity, and theme surfaces.
         combined = preserved.isEmpty() ? QString() : (preserved + '\n');
     } else {
         QColor bg(QStringLiteral("#1e1e2e"));
@@ -1705,7 +1705,7 @@ void Backend::syncLauncherGlass() {
         const QString bgHex = blended.name(QColor::HexRgb);
         const QString alphaStr = QString::number(alpha, 'f', 2);
         const QString block = QStringLiteral(
-            "# >>> omasee-blur >>>\n"
+            "# >>> omagami-blur >>>\n"
             "[launcher]\n"
             "background = \"%1\"\n"
             "background-alpha = %2\n"
@@ -1736,7 +1736,7 @@ void Backend::syncLauncherGlass() {
             "[lock]\n"
             "background = \"%1\"\n"
             "background-alpha = %2\n"
-            "# <<< omasee-blur <<<\n")
+            "# <<< omagami-blur <<<\n")
             .arg(bgHex, alphaStr);
 
         combined = preserved.isEmpty() ? block : (preserved + "\n\n" + block);
@@ -1804,7 +1804,7 @@ void Backend::applyGlassNow(bool synchronous) {
         QProcess proc;
         proc.start(QStringLiteral("hyprctl"),
                    {QStringLiteral("eval"),
-                    QStringLiteral("if o.omasee_apply_glass then o.omasee_apply_glass() end")});
+                    QStringLiteral("if o.omagami_apply_glass then o.omagami_apply_glass() end")});
         if (!proc.waitForFinished(2500) && proc.state() != QProcess::NotRunning) {
             proc.kill();
             proc.waitForFinished(1000);
@@ -1818,7 +1818,7 @@ void Backend::setGlass(bool glass) {
     if (m_glass == glass)
         return;
     if (!writePreference("glass", glass ? "on\n" : "off\n")) {
-        setError(tr("Could not save your OmaSee settings."));
+        setError(tr("Could not save your Omagami settings."));
         emit glassChanged();
         return;
     }
@@ -1960,14 +1960,14 @@ void Backend::setEdgeTileOnDrag(bool enabled) {
     if (m_edgeTileOnDrag == enabled)
         return;
     if (!writePreference("edge-tile", enabled ? "on\n" : "off\n")) {
-        setError(tr("Could not save your OmaSee settings."));
+        setError(tr("Could not save your Omagami settings."));
         emit settingsChanged();
         return;
     }
     m_edgeTileOnDrag = enabled;
     saveSettings();
     emit settingsChanged();
-    hyprctl({"eval", "if o.omasee_refresh_edge_tile then o.omasee_refresh_edge_tile() end"},
+    hyprctl({"eval", "if o.omagami_refresh_edge_tile then o.omagami_refresh_edge_tile() end"},
             [](bool, const QByteArray &) {});
 }
 
@@ -2001,7 +2001,7 @@ void Backend::resetSettings() {
     emit settingsChanged();
     emit themeAnimationChanged();
     scheduleGlassApply();
-    hyprctl({"eval", "if o.omasee_refresh_edge_tile then o.omasee_refresh_edge_tile() end"},
+    hyprctl({"eval", "if o.omagami_refresh_edge_tile then o.omagami_refresh_edge_tile() end"},
             [](bool, const QByteArray &) {});
     search(m_query);
 }
@@ -2202,7 +2202,7 @@ void Backend::setWorkspaceMode(int id, const QString &mode) {
     const auto idText = QString::number(id);
     const QString path = m_modesDirectory + '/' + idText + ".lua";
     const QString expression = "o.workspace_mode({ workspace = \"" + idText + "\", mode = \"" + mode
-                               + "\" }); if o.omasee_edge_snap then o.omasee_edge_snap() end";
+                               + "\" }); if o.omagami_edge_snap then o.omagami_edge_snap() end";
     const QString record = "o.workspace_mode({ workspace = \"" + idText + "\", mode = \"" + mode + "\" })\n";
     const bool existed = QFile::exists(path);
     const auto previous = readRawFile(path);
@@ -2247,7 +2247,7 @@ bool Backend::saveSnapPreference(int id, const QString &key, int value) {
 
 void Backend::setSnapGap(int id, int gap) {
     if (saveSnapPreference(id, "snap-gap", std::clamp(gap, 0, 32)))
-        hyprctl({"eval", "if o.omasee_edge_snap then o.omasee_edge_snap() end"}, [this](bool ok, const QByteArray &) {
+        hyprctl({"eval", "if o.omagami_edge_snap then o.omagami_edge_snap() end"}, [this](bool ok, const QByteArray &) {
             if (!ok)
                 setError(tr("Hyprland could not update edge snapping."));
         });
@@ -2256,7 +2256,7 @@ void Backend::setSnapGap(int id, int gap) {
 void Backend::setEdgeSnap(int id, bool enabled) {
     if (!saveSnapPreference(id, "edge-snap", enabled ? 1 : 0))
         return;
-    hyprctl({"eval", "if o.omasee_edge_snap then o.omasee_edge_snap() end"}, [this](bool ok, const QByteArray &) {
+    hyprctl({"eval", "if o.omagami_edge_snap then o.omagami_edge_snap() end"}, [this](bool ok, const QByteArray &) {
         if (!ok)
             setError(tr("Hyprland could not update edge snapping."));
     });
@@ -2320,7 +2320,7 @@ QString Backend::snapExpression(const QString &address, int columns, int rows,
         const Zone &other = parsed[i];
         remaining << QStringLiteral("{%1, %2, %3}").arg(other.column).arg(other.row).arg(other.span);
     }
-    return "assert(o.omasee_snap(\"" + address + "\", " + args.join(", ")
+    return "assert(o.omagami_snap(\"" + address + "\", " + args.join(", ")
            + ", {" + remaining.join(", ") + "}))";
 }
 
@@ -2836,7 +2836,7 @@ QString Backend::generateMonitorsLua(const QVariantList &monitors) {
         return {};
 
     QStringList lines;
-    lines << QStringLiteral("-- Managed by OmaSee Displays. Overrides conflicting monitor rules.");
+    lines << QStringLiteral("-- Managed by Omagami Displays. Overrides conflicting monitor rules.");
     lines << QStringLiteral("local up = {}");
     lines << QStringLiteral("if type(io) == \"table\" and type(io.open) == \"function\" then");
     lines << QStringLiteral("  for _, name in ipairs({%1}) do").arg(allNames.join(QStringLiteral(", ")));
@@ -2928,7 +2928,7 @@ void Backend::applyMonitorsLive(const QVariantList &monitors, std::function<void
         callback(false);
         return;
     }
-    commands << QStringLiteral("if o.omasee_sync_monitor_zones then o.omasee_sync_monitor_zones() end");
+    commands << QStringLiteral("if o.omagami_sync_monitor_zones then o.omagami_sync_monitor_zones() end");
     hyprctl({"eval", commands.join(QStringLiteral("; "))}, [callback](bool ok, const QByteArray &) {
         callback(ok);
     });
@@ -3049,7 +3049,7 @@ void Backend::keepMonitorLayout() {
     m_previousMonitors.clear();
     m_pendingMonitors.clear();
     setError({});
-    hyprctl({"eval", "if o.omasee_sync_monitor_zones then o.omasee_sync_monitor_zones() end"},
+    hyprctl({"eval", "if o.omagami_sync_monitor_zones then o.omagami_sync_monitor_zones() end"},
             [](bool, const QByteArray &) {});
     refresh();
 }
@@ -3204,8 +3204,8 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
             bar.insert("background", hostBackgroundFor(value.toString()));
     }
 
-    bar.insert("id", QString::fromLatin1(omaseeBarId));
-    removeFromTray(bar, QString::fromLatin1(omaseeBarId));
+    bar.insert("id", QString::fromLatin1(omagamiBarId));
+    removeFromTray(bar, QString::fromLatin1(omagamiBarId));
     bar.insert("monitors", monitors);
     config.insert("bar", bar);
 
@@ -3243,8 +3243,8 @@ void Backend::syncBarSettingsToAll(const QString &sourceMonitorName) {
     }
     monitors.insert(sourceMonitorName, QJsonObject::fromVariantMap(sourceRow));
 
-    bar.insert("id", QString::fromLatin1(omaseeBarId));
-    removeFromTray(bar, QString::fromLatin1(omaseeBarId));
+    bar.insert("id", QString::fromLatin1(omagamiBarId));
+    removeFromTray(bar, QString::fromLatin1(omagamiBarId));
     bar.insert("position", sourceRow.value("position", QStringLiteral("top")).toString());
     bar.insert("background", hostBackgroundFor(sourceRow.value("background", QStringLiteral("solid")).toString()));
     bar.insert("monitors", monitors);
@@ -3259,7 +3259,7 @@ void Backend::syncBarSettingsToAll(const QString &sourceMonitorName) {
     updateWorkspaceSettings();
 }
 
-void Backend::activateOmaseeBar() {
+void Backend::activateOmagamiBar() {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
     if (parseError) {
@@ -3269,12 +3269,12 @@ void Backend::activateOmaseeBar() {
     if (config.isEmpty())
         config.insert("version", 1);
     QJsonObject bar = config.value("bar").toObject();
-    bar.insert("id", QString::fromLatin1(omaseeBarId));
-    removeFromTray(bar, QString::fromLatin1(omaseeBarId));
-    removeFromTray(bar, QStringLiteral("luke.omasee-widget"));
+    bar.insert("id", QString::fromLatin1(omagamiBarId));
+    removeFromTray(bar, QString::fromLatin1(omagamiBarId));
+    removeFromTray(bar, QStringLiteral("luke.omagami-widget"));
     config.insert("bar", bar);
     if (!writeShellConfig(config)) {
-        setError(tr("Could not activate the OmaSee bar."));
+        setError(tr("Could not activate the Omagami bar."));
         return;
     }
     setError({});
@@ -3296,8 +3296,8 @@ void Backend::activateDefaultBar() {
 
     QJsonObject layout = bar.value(QStringLiteral("layout")).toObject();
     const bool hadLayout = !layout.isEmpty();
-    const QString omaseeId = QString::fromLatin1(omaseeBarId);
-    const QString omaseeTrayId = QStringLiteral("luke.omasee-widget");
+    const QString omagamiId = QString::fromLatin1(omagamiBarId);
+    const QString omagamiTrayId = QStringLiteral("luke.omagami-widget");
     const QStringList mainSections = {
         QStringLiteral("left"),
         QStringLiteral("centerBegin"),
@@ -3318,7 +3318,7 @@ void Backend::activateDefaultBar() {
             if (id == QStringLiteral("omarchy.tray") || id == QStringLiteral("tray")
                 || id.endsWith(QStringLiteral(".tray")))
                 hasTrayWidget = true;
-            if (id == omaseeId || id == omaseeTrayId)
+            if (id == omagamiId || id == omagamiTrayId)
                 continue;
             dst.append(item);
         }
@@ -3328,25 +3328,25 @@ void Backend::activateDefaultBar() {
     if (!hadLayout || hasTrayWidget) {
         const QJsonArray srcTray = layout.value(QStringLiteral("tray")).toArray();
         QJsonArray tray;
-        bool hasOmaseeInTray = false;
+        bool hasOmagamiInTray = false;
         for (const auto &item : srcTray) {
             const QString id = layoutEntryId(item);
-            if (id == omaseeId)
+            if (id == omagamiId)
                 continue;
-            if (id == omaseeTrayId)
-                hasOmaseeInTray = true;
+            if (id == omagamiTrayId)
+                hasOmagamiInTray = true;
             tray.append(item);
         }
-        if (!hasOmaseeInTray) {
+        if (!hasOmagamiInTray) {
             QJsonObject entry;
-            entry.insert(QStringLiteral("id"), omaseeTrayId);
+            entry.insert(QStringLiteral("id"), omagamiTrayId);
             tray.append(entry);
         }
         layout.insert(QStringLiteral("tray"), tray);
     } else {
         QJsonArray right = layout.value(QStringLiteral("right")).toArray();
         QJsonObject entry;
-        entry.insert(QStringLiteral("id"), omaseeTrayId);
+        entry.insert(QStringLiteral("id"), omagamiTrayId);
         right.prepend(entry);
         layout.insert(QStringLiteral("right"), right);
     }
@@ -3839,7 +3839,7 @@ void Backend::installTheme(const QString &gitUrl) {
         emit themesChanged();
 
         QNetworkRequest req(QUrl(QStringLiteral("https://omarchytheme.com/api/v1/themes/%1.json").arg(pageSlug)));
-        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("OmaSee/0.1"));
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Omagami/0.1"));
         req.setTransferTimeout(15000);
         auto *reply = m_network.get(req);
         connect(reply, &QNetworkReply::finished, this, [this, reply, pageSlug] {
@@ -4056,7 +4056,7 @@ void Backend::fetchThemeCatalog(bool forceRefresh) {
     emit catalogChanged();
 
     QNetworkRequest req(QUrl(QStringLiteral("https://omarchytheme.com/api/v1/themes.json")));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("OmaSee/0.1"));
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Omagami/0.1"));
     req.setTransferTimeout(15000);
     m_catalogReply = m_network.get(req);
     connect(m_catalogReply, &QNetworkReply::finished, this, [this] {
@@ -4147,7 +4147,7 @@ void Backend::setThemeAnimationMode(const QString &mode) {
         return;
     }
     if (!writePreference(QStringLiteral("theme-animation-mode"), normalized.toLatin1() + '\n')) {
-        setError(tr("Could not save your OmaSee settings."));
+        setError(tr("Could not save your Omagami settings."));
         return;
     }
     m_themeAnimationMode = normalized;

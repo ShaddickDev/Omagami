@@ -2,7 +2,7 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="Hud.qml">Hud.qml</file>
-        <file alias="omasee.svg">../share/omasee.svg</file>
+        <file alias="omagami.svg">../share/omagami.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file alias="i18n/ar.json">i18n/ar.json</file>

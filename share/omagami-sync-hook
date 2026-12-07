@@ -1,29 +1,29 @@
 #!/bin/bash
-# Keeps OmaSee's shell glass colors synced with the active theme and enforces
-# OmaSee's theme animation pause policy ("all", "boot-only", or "off").
+# Keeps Omagami's shell glass colors synced with the active theme and enforces
+# Omagami's theme animation pause policy ("all", "boot-only", or "off").
 # Installed into:
-#   ~/.config/omarchy/hooks/theme-set.d/20-omasee-sync
-#   ~/.config/omarchy/hooks/post-boot.d/20-omasee-sync
+#   ~/.config/omarchy/hooks/theme-set.d/20-omagami-sync
+#   ~/.config/omarchy/hooks/post-boot.d/20-omagami-sync
 
 set -u
 
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
-DISABLED_FILE="$CONFIG_HOME/omasee/disabled"
+DISABLED_FILE="$CONFIG_HOME/omagami/disabled"
 if [[ -f "$DISABLED_FILE" ]]; then
   exit 0
 fi
-MODE_FILE="$CONFIG_HOME/omasee/theme-animation-mode"
+MODE_FILE="$CONFIG_HOME/omagami/theme-animation-mode"
 INTROS_OFF="$STATE_HOME/omarchy/toggles/background-intros-off"
-TOKEN_FILE="$RUNTIME_DIR/omasee-sync-token"
+TOKEN_FILE="$RUNTIME_DIR/omagami-sync-token"
 
-OMASEE_BIN="$(command -v omasee 2>/dev/null || true)"
-if [[ -z $OMASEE_BIN && -x "$HOME/.local/bin/omasee" ]]; then
-  OMASEE_BIN="$HOME/.local/bin/omasee"
+OMAGAMI_BIN="$(command -v omagami 2>/dev/null || true)"
+if [[ -z $OMAGAMI_BIN && -x "$HOME/.local/bin/omagami" ]]; then
+  OMAGAMI_BIN="$HOME/.local/bin/omagami"
 fi
-if [[ -n $OMASEE_BIN ]]; then
-  "$OMASEE_BIN" --sync-glass >/dev/null 2>&1 || true
+if [[ -n $OMAGAMI_BIN ]]; then
+  "$OMAGAMI_BIN" --sync-glass >/dev/null 2>&1 || true
 fi
 
 read_mode() {

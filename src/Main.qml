@@ -35,7 +35,7 @@ ApplicationWindow {
     height: titlebarPopup ? 224 : hudMode ? hudHeight : Math.min(preferredHeight, screenH * 0.88)
     visible: !titlebarPopup
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-    title: "OmaSee"
+    title: "Omagami"
     color: "transparent"
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
@@ -69,7 +69,7 @@ ApplicationWindow {
     property bool showInstallThemeRow: false
     property string confirmRemoveThemeSlug: ""
     property bool confirmResetSettings: false
-    property bool confirmRemoveOmasee: false
+    property bool confirmRemoveOmagami: false
     property string activeRecorder: ""
     readonly property bool recordingShortcut: activeRecorder.length > 0
     property string snapAddress: ""
@@ -524,7 +524,34 @@ ApplicationWindow {
             hudStrip.positionViewAtIndex(results.currentIndex, ListView.Contain)
     }
 
-    Component.onCompleted: if (!titlebarPopup) showSearch()
+    function triggerPageUnfold(fromSlot, toSlot) {
+        if (origamiEmblem)
+            origamiEmblem.flap()
+        if (window.motion(1) <= 0)
+            return
+        const dir = toSlot >= fromSlot ? 1 : -1
+        pages.foldStartAngle = (window.rightToLeft ? -dir : dir) * 6.5
+        pageUnfoldAnim.restart()
+        creaseSheenAnim.restart()
+    }
+
+    function navSlotForPage(pageIndex) {
+        if (pageIndex === 0) return 0
+        if (pageIndex === 3) return 1
+        if (pageIndex === 4) return 2
+        if (pageIndex === 1) return 3
+        return 4
+    }
+
+    Component.onCompleted: {
+        if (!titlebarPopup) {
+            showSearch()
+            if (window.motion(1) > 0) {
+                shellUnfoldAnim.restart()
+                creaseSheenAnim.restart()
+            }
+        }
+    }
     Connections {
         target: backend
         function onSwitched() { window.close() }
@@ -556,7 +583,7 @@ ApplicationWindow {
         stopRecording()
         backend.clearError()
         window.confirmResetSettings = false
-        window.confirmRemoveOmasee = false
+        window.confirmRemoveOmagami = false
         if (pages.currentIndex === 1 && index >= 0 && index <= 3) {
             window.settingsTab = index
             if (index === 0) mainShortcutEditor.focusInput()
@@ -1563,7 +1590,42 @@ ApplicationWindow {
                                         : zone.companionPreview ? 0.22 : 0.115)
                                     border.color: Qt.alpha(theme.accent, zone.hovered || zone.activeFocus ? 0.94
                                         : zone.companionPreview ? 0.60 : 0.34)
-                                    scale: zone.down ? 0.97 : 1
+                                    scale: zone.down ? 0.96 : (zone.hovered || zone.activeFocus ? 1.02 : 1.0)
+                                    clip: true
+                                    transform: Rotation {
+                                        origin.x: width / 2
+                                        origin.y: height
+                                        axis { x: 1; y: 0; z: 0 }
+                                        angle: zone.down ? 6 : (zone.hovered || zone.activeFocus ? -5 : 0)
+                                        Behavior on angle {
+                                            NumberAnimation { duration: window.motion(120); easing.type: Easing.OutCubic }
+                                        }
+                                    }
+                                    // Crisp origami corner-fold crease on the hovered/active snap zone
+                                    Canvas {
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        width: 11
+                                        height: 11
+                                        opacity: zone.hovered || zone.activeFocus ? 0.95 : 0.0
+                                        Behavior on opacity {
+                                            NumberAnimation { duration: window.motion(100); easing.type: Easing.OutCubic }
+                                        }
+                                        readonly property color foldColor: theme.accent
+                                        onFoldColorChanged: requestPaint()
+                                        onOpacityChanged: if (opacity > 0) requestPaint()
+                                        onPaint: {
+                                            const ctx = getContext("2d")
+                                            ctx.clearRect(0, 0, width, height)
+                                            ctx.beginPath()
+                                            ctx.moveTo(0, 0)
+                                            ctx.lineTo(width, 0)
+                                            ctx.lineTo(width, height)
+                                            ctx.closePath()
+                                            ctx.fillStyle = Qt.alpha(foldColor, 0.72)
+                                            ctx.fill()
+                                        }
+                                    }
                                     Behavior on color {
                                         ColorAnimation { duration: window.motion(85); easing.type: Easing.OutCubic }
                                     }
@@ -1571,7 +1633,7 @@ ApplicationWindow {
                                         ColorAnimation { duration: window.motion(85); easing.type: Easing.OutCubic }
                                     }
                                     Behavior on scale {
-                                        NumberAnimation { duration: window.motion(95); easing.type: Easing.OutCubic }
+                                        NumberAnimation { duration: window.motion(105); easing.type: Easing.OutCubic }
                                     }
                                 }
                                 objectName: preset.modelData.tile ? "tileAction"
@@ -1617,6 +1679,42 @@ ApplicationWindow {
         border.color: Qt.alpha(theme.foreground, window.titlebarPopup ? 0.24 : (theme.light ? 0.18 : 0.24))
         border.width: 1
         clip: true
+        transformOrigin: Item.Top
+        transform: Rotation {
+            id: shellFoldRot
+            origin.x: shell.width / 2
+            origin.y: 0
+            axis { x: 1; y: 0; z: 0 }
+            angle: 0
+        }
+
+        ParallelAnimation {
+            id: shellUnfoldAnim
+            NumberAnimation {
+                target: shellFoldRot
+                property: "angle"
+                from: window.motion(1) > 0 ? -5.5 : 0
+                to: 0
+                duration: window.motion(190)
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: shell
+                property: "scale"
+                from: window.motion(1) > 0 ? 0.976 : 1.0
+                to: 1.0
+                duration: window.motion(180)
+                easing.type: Easing.OutCubic
+            }
+            NumberAnimation {
+                target: shell
+                property: "opacity"
+                from: window.motion(1) > 0 ? 0.0 : 1.0
+                to: 1.0
+                duration: window.motion(145)
+                easing.type: Easing.OutCubic
+            }
+        }
 
         readonly property real baseAlpha: Math.max(0.15, Math.min(1.0, backend.glassOpacity / 100.0))
         readonly property real tintStrength: Math.max(0.0, Math.min(0.50, backend.accentTint / 100.0))
@@ -1651,6 +1749,54 @@ ApplicationWindow {
             color: Qt.alpha(theme.light ? "#ffffff" : theme.foreground, theme.light ? 0.45 : 0.16)
         }
 
+        // Diagonal origami paper-crease light sheen swept smoothly on open & page folds.
+        Rectangle {
+            id: creaseSheen
+            visible: !window.titlebarPopup && opacity > 0.002
+            width: Math.max(96, shell.width * 0.22)
+            height: shell.height * 1.5
+            x: -width
+            y: -shell.height * 0.25
+            rotation: 20
+            opacity: 0
+            z: 20
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.alpha(theme.light ? "#ffffff" : theme.accent, theme.light ? 0.30 : 0.14) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+
+        ParallelAnimation {
+            id: creaseSheenAnim
+            NumberAnimation {
+                target: creaseSheen
+                property: "x"
+                from: -creaseSheen.width
+                to: shell.width + creaseSheen.width * 0.3
+                duration: window.motion(260)
+                easing.type: Easing.OutCubic
+            }
+            SequentialAnimation {
+                NumberAnimation {
+                    target: creaseSheen
+                    property: "opacity"
+                    from: 0.0
+                    to: window.motion(1) > 0 ? 1.0 : 0.0
+                    duration: window.motion(80)
+                    easing.type: Easing.OutQuad
+                }
+                NumberAnimation {
+                    target: creaseSheen
+                    property: "opacity"
+                    to: 0.0
+                    duration: window.motion(180)
+                    easing.type: Easing.OutCubic
+                }
+            }
+        }
+
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: window.hudMode ? 14 : window.outerMargin
@@ -1665,39 +1811,152 @@ ApplicationWindow {
                 visible: !window.hudMode
                 spacing: 10
 
-                // OmaSee eye-iris emblem matching the themed app icon.
-                Rectangle {
-                    implicitWidth: 28
-                    implicitHeight: 28
-                    radius: 14
-                    color: Qt.alpha(theme.accent, 0.22)
-                    border.width: 1.5
-                    border.color: Qt.alpha(theme.accent, 0.78)
+                // Omagami folded-paper crane emblem with crisp wing-fold micro-animation.
+                Item {
+                    id: origamiEmblem
+                    objectName: "origamiEmblem"
+                    implicitWidth: 30
+                    implicitHeight: 30
+                    property real wingFold: 0.0
 
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 14
-                        height: 14
-                        radius: 7
-                        color: theme.background
-                        border.width: 1
-                        border.color: Qt.alpha(theme.foreground, 0.28)
+                    function flap() {
+                        if (window.motion(1) <= 0)
+                            return
+                        origamiWingAnim.restart()
+                    }
 
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 1.5
-                            Rectangle { width: 3.5; height: 7; radius: 1; color: theme.accent }
-                            Column {
-                                spacing: 1.5
-                                Rectangle { width: 3.5; height: 2.75; radius: 1; color: theme.foreground }
-                                Rectangle { width: 3.5; height: 2.75; radius: 1; color: theme.accent }
-                            }
+                    SequentialAnimation {
+                        id: origamiWingAnim
+                        NumberAnimation {
+                            target: origamiEmblem
+                            property: "wingFold"
+                            to: 1.0
+                            duration: window.motion(85)
+                            easing.type: Easing.OutQuad
                         }
+                        NumberAnimation {
+                            target: origamiEmblem
+                            property: "wingFold"
+                            to: 0.0
+                            duration: window.motion(165)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    readonly property color accentCol: theme.accent
+                    readonly property color fgCol: theme.foreground
+                    readonly property color bgCol: theme.background
+                    onWingFoldChanged: emblemCanvas.requestPaint()
+                    onAccentColChanged: emblemCanvas.requestPaint()
+                    onFgColChanged: emblemCanvas.requestPaint()
+                    onBgColChanged: emblemCanvas.requestPaint()
+
+                    Canvas {
+                        id: emblemCanvas
+                        anchors.fill: parent
+                        Component.onCompleted: requestPaint()
+                        onVisibleChanged: if (visible) requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            const s = Math.min(width, height) / 32.0
+                            const f = origamiEmblem.wingFold
+                            ctx.save()
+                            ctx.scale(s, s)
+                            ctx.lineJoin = "round"
+                            ctx.lineCap = "round"
+                            ctx.lineWidth = 1.35
+
+                            const backTipX = 8.4 + f * 3.8
+                            const backTipY = 4.6 + f * 7.2
+                            const frontTipX = 24.4 - f * 3.4
+                            const frontTipY = 4.5 + f * 6.8
+
+                            // Tail fold
+                            ctx.beginPath()
+                            ctx.moveTo(3.2, 12.6)
+                            ctx.lineTo(11.0, 16.6)
+                            ctx.lineTo(15.0, 18.6)
+                            ctx.lineTo(9.4, 21.2)
+                            ctx.closePath()
+                            ctx.fillStyle = Qt.alpha(theme.accent, 0.82)
+                            ctx.fill()
+                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
+                            ctx.stroke()
+
+                            // Back wing
+                            ctx.beginPath()
+                            ctx.moveTo(11.0, 16.6)
+                            ctx.lineTo(backTipX, backTipY)
+                            ctx.lineTo(17.2, 13.0)
+                            ctx.lineTo(15.0, 18.6)
+                            ctx.closePath()
+                            ctx.fillStyle = Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.90)
+                            ctx.fill()
+                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
+                            ctx.stroke()
+
+                            // Front soaring wing
+                            ctx.beginPath()
+                            ctx.moveTo(15.0, 18.6)
+                            ctx.lineTo(17.2, 13.0)
+                            ctx.lineTo(frontTipX, frontTipY)
+                            ctx.lineTo(21.4, 16.4)
+                            ctx.closePath()
+                            ctx.fillStyle = theme.accent
+                            ctx.fill()
+                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.78)
+                            ctx.stroke()
+
+                            // Neck + beak
+                            ctx.beginPath()
+                            ctx.moveTo(21.4, 16.4)
+                            ctx.lineTo(25.6, 10.0)
+                            ctx.lineTo(29.2, 12.2)
+                            ctx.lineTo(26.6, 13.0)
+                            ctx.lineTo(20.4, 20.0)
+                            ctx.closePath()
+                            ctx.fillStyle = Qt.alpha(theme.foreground, theme.light ? 0.18 : 0.94)
+                            ctx.fill()
+                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
+                            ctx.stroke()
+
+                            // Folded diamond keel
+                            ctx.beginPath()
+                            ctx.moveTo(9.4, 21.2)
+                            ctx.lineTo(15.0, 18.6)
+                            ctx.lineTo(17.0, 26.8)
+                            ctx.closePath()
+                            ctx.fillStyle = Qt.alpha(theme.background, 0.92)
+                            ctx.fill()
+                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
+                            ctx.stroke()
+
+                            ctx.beginPath()
+                            ctx.moveTo(15.0, 18.6)
+                            ctx.lineTo(21.4, 16.4)
+                            ctx.lineTo(17.0, 26.8)
+                            ctx.closePath()
+                            ctx.fillStyle = Qt.alpha(theme.accent, 0.42)
+                            ctx.fill()
+                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
+                            ctx.stroke()
+
+                            ctx.restore()
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: origamiEmblem.flap()
+                        onClicked: origamiEmblem.flap()
                     }
                 }
 
                 RelayLabel {
-                    text: pages.currentIndex === 2 ? qsTr("Snap layouts") : "OmaSee"
+                    text: pages.currentIndex === 2 ? qsTr("Snap layouts") : "Omagami"
                     font.pixelSize: 17
                     font.weight: Font.DemiBold
                 }
@@ -1795,6 +2054,51 @@ ApplicationWindow {
                 objectName: "pages"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                property int previousNavSlot: 0
+                property real foldStartAngle: 6.5
+                transformOrigin: Item.Center
+                transform: Rotation {
+                    id: pageFoldRot
+                    origin.x: pages.width * 0.5
+                    origin.y: pages.height * 0.5
+                    axis { x: 0; y: 1; z: 0 }
+                    angle: 0
+                }
+                onCurrentIndexChanged: {
+                    const nextSlot = window.navSlotForPage(currentIndex)
+                    if (nextSlot !== previousNavSlot) {
+                        window.triggerPageUnfold(previousNavSlot, nextSlot)
+                        previousNavSlot = nextSlot
+                    }
+                }
+
+                ParallelAnimation {
+                    id: pageUnfoldAnim
+                    NumberAnimation {
+                        target: pageFoldRot
+                        property: "angle"
+                        from: pages.foldStartAngle
+                        to: 0
+                        duration: window.motion(175)
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: pages
+                        property: "scale"
+                        from: window.motion(1) > 0 ? 0.986 : 1.0
+                        to: 1.0
+                        duration: window.motion(165)
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: pages
+                        property: "opacity"
+                        from: window.motion(1) > 0 ? 0.72 : 1.0
+                        to: 1.0
+                        duration: window.motion(140)
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 // Page 0: Compact Super+Tab Desktop Switcher HUD  OR  Unified Spaces & Frames overview
                 Item {
@@ -2862,7 +3166,7 @@ ApplicationWindow {
                             window.stopRecording()
                             backend.clearError()
                             window.confirmResetSettings = false
-                            window.confirmRemoveOmasee = false
+                            window.confirmRemoveOmagami = false
                             window.settingsTab = value === "shortcuts" ? 0
                                 : value === "appearance" ? 1
                                 : value === "behavior" ? 2 : 3
@@ -2894,6 +3198,29 @@ ApplicationWindow {
                             }
                             height: activeTabHeight
                             currentIndex: window.settingsTab
+                            property int lastTab: 0
+                            property real foldStart: 4.5
+                            transform: Rotation {
+                                id: settingsFoldRot
+                                origin.x: settingsStack.width * 0.5
+                                origin.y: Math.min(220, settingsStack.height * 0.35)
+                                axis { x: 0; y: 1; z: 0 }
+                                angle: 0
+                            }
+                            onCurrentIndexChanged: {
+                                if (window.motion(1) > 0 && currentIndex !== lastTab) {
+                                    const dir = currentIndex > lastTab ? 1 : -1
+                                    foldStart = (window.rightToLeft ? -dir : dir) * 4.5
+                                    settingsFoldAnim.restart()
+                                    origamiEmblem.flap()
+                                }
+                                lastTab = currentIndex
+                            }
+                            ParallelAnimation {
+                                id: settingsFoldAnim
+                                NumberAnimation { target: settingsFoldRot; property: "angle"; from: settingsStack.foldStart; to: 0; duration: window.motion(145); easing.type: Easing.OutCubic }
+                                NumberAnimation { target: settingsStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(120); easing.type: Easing.OutCubic }
+                            }
 
                             // Tab 0: Shortcuts (Record OR Type)
                             ColumnLayout {
@@ -2950,7 +3277,7 @@ ApplicationWindow {
 
                                         SettingToggleRow {
                                             title: qsTr("Frosted glass")
-                                            subtitle: qsTr("Applies live blur to OmaSee, bar, launcher, and shell popups")
+                                            subtitle: qsTr("Applies live blur to Omagami, bar, launcher, and shell popups")
                                             checked: backend.glass
                                             onToggled: function(v) { backend.glass = v }
                                         }
@@ -3193,7 +3520,7 @@ ApplicationWindow {
                                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: window.hairline }
                                         SettingToggleRow {
                                             title: qsTr("Show keyboard hints")
-                                            subtitle: qsTr("Display the shortcut bar at the bottom of OmaSee")
+                                            subtitle: qsTr("Display the shortcut bar at the bottom of Omagami")
                                             checked: backend.showFooterHints
                                             onToggled: function(v) { backend.showFooterHints = v }
                                         }
@@ -3247,14 +3574,14 @@ ApplicationWindow {
 
                                                 RelayLabel {
                                                     Layout.fillWidth: true
-                                                    text: qsTr("Kill OmaSee")
+                                                    text: qsTr("Kill Omagami")
                                                     font.pixelSize: 13
                                                     font.weight: Font.DemiBold
                                                 }
 
                                                 RelayLabel {
                                                     Layout.fillWidth: true
-                                                    text: qsTr("Disables OmaSee across all workspaces and monitors — Super+Tab HUD, frosted glass, bar integration, snapping, and Hyprland hooks — restoring stock Omarchy until switched off.")
+                                                    text: qsTr("Disables Omagami across all workspaces and monitors — Super+Tab HUD, frosted glass, bar integration, snapping, and Hyprland hooks — restoring stock Omarchy until switched off.")
                                                     font.pixelSize: 11
                                                     color: window.subtleForeground
                                                     wrapMode: Text.WordWrap
@@ -3267,7 +3594,7 @@ ApplicationWindow {
                                                 danger: true
                                                 onToggled: {
                                                     if (!checked)
-                                                        window.confirmRemoveOmasee = false
+                                                        window.confirmRemoveOmagami = false
                                                     backend.enabled = !checked
                                                 }
                                                 Binding on checked {
@@ -3286,7 +3613,7 @@ ApplicationWindow {
                                         RelayLabel {
                                             visible: !backend.enabled
                                             Layout.fillWidth: true
-                                            text: qsTr("OmaSee is killed on all workspaces. Switch off to restore your setup.")
+                                            text: qsTr("Omagami is killed on all workspaces. Switch off to restore your setup.")
                                             font.pixelSize: 11
                                             font.weight: Font.Medium
                                             color: window.dangerColor
@@ -3309,15 +3636,15 @@ ApplicationWindow {
                                                 opacity: backend.enabled ? 0.55 : 1.0
                                                 RelayLabel {
                                                     Layout.fillWidth: true
-                                                    text: qsTr("Remove OmaSee")
+                                                    text: qsTr("Remove Omagami")
                                                     font.pixelSize: 13
                                                     font.weight: Font.Medium
                                                 }
                                                 RelayLabel {
                                                     Layout.fillWidth: true
                                                     text: backend.enabled
-                                                        ? qsTr("Turn on Kill OmaSee first to enable removal.")
-                                                        : qsTr("Uninstalls OmaSee, its Hyprland hooks, bar plugins, and settings.")
+                                                        ? qsTr("Turn on Kill Omagami first to enable removal.")
+                                                        : qsTr("Uninstalls Omagami, its Hyprland hooks, bar plugins, and settings.")
                                                     font.pixelSize: 11
                                                     color: window.subtleForeground
                                                     wrapMode: Text.WordWrap
@@ -3325,24 +3652,24 @@ ApplicationWindow {
                                             }
 
                                             ActionButton {
-                                                visible: !backend.enabled && window.confirmRemoveOmasee
+                                                visible: !backend.enabled && window.confirmRemoveOmagami
                                                 text: qsTr("Cancel")
-                                                onClicked: window.confirmRemoveOmasee = false
+                                                onClicked: window.confirmRemoveOmagami = false
                                             }
                                             ActionButton {
-                                                objectName: "removeOmaseeButton"
+                                                objectName: "removeOmagamiButton"
                                                 enabled: !backend.enabled
-                                                text: (!backend.enabled && window.confirmRemoveOmasee)
+                                                text: (!backend.enabled && window.confirmRemoveOmagami)
                                                     ? qsTr("Confirm remove")
-                                                    : qsTr("Remove OmaSee")
+                                                    : qsTr("Remove Omagami")
                                                 danger: true
                                                 onClicked: {
-                                                    if (!window.confirmRemoveOmasee) {
-                                                        window.confirmRemoveOmasee = true
+                                                    if (!window.confirmRemoveOmagami) {
+                                                        window.confirmRemoveOmagami = true
                                                         return
                                                     }
-                                                    window.confirmRemoveOmasee = false
-                                                    backend.removeOmasee()
+                                                    window.confirmRemoveOmagami = false
+                                                    backend.removeOmagami()
                                                 }
                                             }
                                         }
@@ -3402,7 +3729,7 @@ ApplicationWindow {
                                                         return
                                                     }
                                                     window.confirmResetSettings = false
-        window.confirmRemoveOmasee = false
+        window.confirmRemoveOmagami = false
                                                     backend.resetSettings()
                                                 }
                                             }
@@ -3997,9 +4324,33 @@ ApplicationWindow {
 
                     // Clean 2-tab area: Display settings OR Bar settings (zero stacked card clutter)
                     StackLayout {
+                        id: displaysStack
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         currentIndex: window.displaysTab
+                        property int lastTab: 0
+                        property real foldStart: 4.5
+                        transform: Rotation {
+                            id: displaysFoldRot
+                            origin.x: displaysStack.width * 0.5
+                            origin.y: displaysStack.height * 0.4
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: 0
+                        }
+                        onCurrentIndexChanged: {
+                            if (window.motion(1) > 0 && currentIndex !== lastTab) {
+                                const dir = currentIndex > lastTab ? 1 : -1
+                                foldStart = (window.rightToLeft ? -dir : dir) * 4.5
+                                displaysFoldAnim.restart()
+                                origamiEmblem.flap()
+                            }
+                            lastTab = currentIndex
+                        }
+                        ParallelAnimation {
+                            id: displaysFoldAnim
+                            NumberAnimation { target: displaysFoldRot; property: "angle"; from: displaysStack.foldStart; to: 0; duration: window.motion(145); easing.type: Easing.OutCubic }
+                            NumberAnimation { target: displaysStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(120); easing.type: Easing.OutCubic }
+                        }
 
                         // Sub-tab 0: Selected Display settings
                         Flickable {
@@ -4978,9 +5329,9 @@ ApplicationWindow {
                                                 font.weight: Font.Medium
                                             }
                                             RelayLabel {
-                                                text: backend.activeBarId === "luke.omasee"
+                                                text: backend.activeBarId === "luke.omagami"
                                                     ? qsTr("Per-display controls active")
-                                                    : qsTr("OmaSee in tray")
+                                                    : qsTr("Omagami in tray")
                                                 font.pixelSize: 11
                                                 color: window.subtleForeground
                                             }
@@ -4988,16 +5339,16 @@ ApplicationWindow {
                                         SegmentedBar {
                                             Layout.fillWidth: true
                                             compact: true
-                                            currentId: backend.activeBarId === "luke.omasee" ? "omasee" : "default"
+                                            currentId: backend.activeBarId === "luke.omagami" ? "omagami" : "default"
                                             items: [
-                                                { key: "omasee", label: qsTr("OmaSee bar") },
+                                                { key: "omagami", label: qsTr("Omagami bar") },
                                                 { key: "default", label: qsTr("Default bar") }
                                             ]
                                             onPicked: function(value) {
                                                 if (value === "default")
                                                     backend.activateDefaultBar()
                                                 else
-                                                    backend.activateOmaseeBar()
+                                                    backend.activateOmagamiBar()
                                             }
                                         }
                                     }
@@ -5005,7 +5356,7 @@ ApplicationWindow {
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: window.cardSpacing
-                                        visible: backend.activeBarId === "luke.omasee"
+                                        visible: backend.activeBarId === "luke.omagami"
 
                                         Rectangle {
                                             Layout.fillWidth: true
@@ -5037,7 +5388,7 @@ ApplicationWindow {
                                         SettingToggleRow {
                                             visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
                                             title: displaysPage.selectedLive ? qsTr("Bar on %1").arg(displaysPage.selectedLive.name) : qsTr("Bar")
-                                            subtitle: qsTr("OmaSee bar settings apply live per display")
+                                            subtitle: qsTr("Omagami bar settings apply live per display")
                                             checked: displaysPage.selectedBar ? displaysPage.selectedBar.enabled !== false : true
                                             onToggled: function(v) {
                                                 if (displaysPage.selectedLive)
@@ -5311,9 +5662,33 @@ ApplicationWindow {
                     }
 
                     StackLayout {
+                        id: themesStack
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         currentIndex: window.themesTab
+                        property int lastTab: 0
+                        property real foldStart: 4.5
+                        transform: Rotation {
+                            id: themesFoldRot
+                            origin.x: themesStack.width * 0.5
+                            origin.y: themesStack.height * 0.4
+                            axis { x: 0; y: 1; z: 0 }
+                            angle: 0
+                        }
+                        onCurrentIndexChanged: {
+                            if (window.motion(1) > 0 && currentIndex !== lastTab) {
+                                const dir = currentIndex > lastTab ? 1 : -1
+                                foldStart = (window.rightToLeft ? -dir : dir) * 4.5
+                                themesFoldAnim.restart()
+                                origamiEmblem.flap()
+                            }
+                            lastTab = currentIndex
+                        }
+                        ParallelAnimation {
+                            id: themesFoldAnim
+                            NumberAnimation { target: themesFoldRot; property: "angle"; from: themesStack.foldStart; to: 0; duration: window.motion(145); easing.type: Easing.OutCubic }
+                            NumberAnimation { target: themesStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(120); easing.type: Easing.OutCubic }
+                        }
 
                         // Themes Tab 0: Installed themes & wallpapers
                         ColumnLayout {
@@ -6412,31 +6787,46 @@ ApplicationWindow {
             }
         }
 
-        // Titlebar Snap Dropdown Content (386 x 224)
+        // Titlebar Snap Dropdown Content (386 x 224) — unfolds from top edge like origami paper
         ColumnLayout {
             id: dropdownContent
             anchors.fill: parent
             anchors.margins: window.width >= 155 ? 12 : 4
             spacing: window.width >= 155 ? 8 : 3
             visible: window.titlebarPopup
-            transformOrigin: Item.TopRight
+            transformOrigin: Item.Top
+            transform: Rotation {
+                id: dropdownFoldRot
+                origin.x: dropdownContent.width * 0.5
+                origin.y: 0
+                axis { x: 1; y: 0; z: 0 }
+                angle: 0
+            }
 
             ParallelAnimation {
                 id: dropdownReveal
                 NumberAnimation {
+                    target: dropdownFoldRot
+                    property: "angle"
+                    from: window.motion(1) > 0 ? -18 : 0
+                    to: 0
+                    duration: window.motion(165)
+                    easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
                     target: dropdownContent
                     property: "opacity"
-                    from: window.motion(1) > 0 ? 0.72 : 1
+                    from: window.motion(1) > 0 ? 0.55 : 1
                     to: 1
-                    duration: window.motion(110)
+                    duration: window.motion(120)
                     easing.type: Easing.OutCubic
                 }
                 NumberAnimation {
                     target: dropdownContent
                     property: "scale"
-                    from: window.motion(1) > 0 ? 0.98 : 1
+                    from: window.motion(1) > 0 ? 0.96 : 1
                     to: 1
-                    duration: window.motion(130)
+                    duration: window.motion(150)
                     easing.type: Easing.OutCubic
                 }
             }
@@ -6475,6 +6865,18 @@ ApplicationWindow {
         title: qsTr("Keyboard shortcuts")
         modal: true
         focus: true
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: window.motion(1) > 0 ? 0.0 : 1.0; to: 1.0; duration: window.motion(145); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: window.motion(1) > 0 ? 0.955 : 1.0; to: 1.0; duration: window.motion(165); easing.type: Easing.OutCubic }
+            }
+        }
+        exit: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: window.motion(105); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: window.motion(1) > 0 ? 0.97 : 1.0; duration: window.motion(105); easing.type: Easing.OutCubic }
+            }
+        }
         background: Rectangle {
             radius: theme.radius
             color: theme.background

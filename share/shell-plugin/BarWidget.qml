@@ -8,39 +8,38 @@ import qs.Ui
 
 BarWidget {
   id: root
-  moduleName: "luke.omasee"
+  moduleName: "luke.omagami"
 
   property bool panelOpen: false
   readonly property bool isOpen: panelOpen
   readonly property bool opened: panelOpen
-  readonly property Item openPanelIndicatorItem: eyeButton
+  readonly property Item openPanelIndicatorItem: origamiButton
   property bool popoutSwitchClosing: false
-  property real eyeOpenness: 1.0
-  property bool omaseeWasActive: false
+  property real foldProgress: 0.0
+  property bool omagamiWasActive: false
 
   SequentialAnimation {
-    id: eyeBlinkAnim
+    id: origamiFoldAnim
     NumberAnimation {
       target: root
-      property: "eyeOpenness"
-      to: 0.0
-      duration: Style.duration(85)
-      easing.type: Easing.InQuad
-    }
-    PauseAnimation { duration: Style.duration(35) }
-    NumberAnimation {
-      target: root
-      property: "eyeOpenness"
+      property: "foldProgress"
       to: 1.0
-      duration: Style.duration(135)
+      duration: Style.duration(95)
+      easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+      target: root
+      property: "foldProgress"
+      to: 0.0
+      duration: Style.duration(170)
       easing.type: Easing.OutCubic
     }
   }
 
-  function triggerBlink() {
+  function triggerFold() {
     if (Style.duration(1) <= 0)
       return
-    eyeBlinkAnim.restart()
+    origamiFoldAnim.restart()
   }
 
   readonly property string homeDir: Quickshell.env("HOME")
@@ -67,7 +66,7 @@ BarWidget {
     directory: Qt.resolvedUrl("i18n")
   }
 
-  // Observe Station's workspace map & config when present so OmaSee's bar strip
+  // Observe Station's workspace map & config when present so Omagami's bar strip
   // cooperates seamlessly with Station's synchronized stations without conflict.
   WatchedFile {
     id: stationMapFile
@@ -100,8 +99,8 @@ BarWidget {
     var b = shellConfigDoc && shellConfigDoc.bar ? shellConfigDoc.bar : null
     return b && typeof b.id === "string" ? b.id : ""
   }
-  readonly property bool isOmaseeBarActive: activeBarOwner === "luke.omasee"
-  readonly property bool showWorkspacePills: !root.inTraySection && root.isOmaseeBarActive
+  readonly property bool isOmagamiBarActive: activeBarOwner === "luke.omagami"
+  readonly property bool showWorkspacePills: !root.inTraySection && root.isOmagamiBarActive
   readonly property var monitorBlocks: {
     var map = ({})
     var lines = String(monitorWorkspacesFile.text || "").split("\n")
@@ -216,7 +215,7 @@ BarWidget {
           label: "S" + s,
           active: s === activeStationIndex,
           occupied: !!occupied[s],
-          tip: strings.t("omasee.station.tooltip").arg(s)
+          tip: strings.t("omagami.station.tooltip").arg(s)
         })
       }
       return list
@@ -254,7 +253,7 @@ BarWidget {
         label: String(slot),
         active: ownId === activeWorkspaceId,
         occupied: !!existingById[ownId],
-        tip: strings.t("omasee.workspace.tooltip").arg(slot)
+        tip: strings.t("omagami.workspace.tooltip").arg(slot)
       })
     }
     for (var g = 0; g < guests.length; g++) {
@@ -268,7 +267,7 @@ BarWidget {
         label: String(guestId),
         active: guestId === activeWorkspaceId,
         occupied: true,
-        tip: strings.t("omasee.workspace.tooltip").arg(guestId)
+        tip: strings.t("omagami.workspace.tooltip").arg(guestId)
       })
     }
     return list
@@ -328,7 +327,7 @@ BarWidget {
   }
 
   function switchBarMode(mode) {
-    var target = mode === "default" ? "default" : "omasee"
+    var target = mode === "default" ? "default" : "omagami"
     root.close()
 
     var mutated = false
@@ -346,7 +345,7 @@ BarWidget {
         if (target === "default") {
           config.bar.id = "omarchy.bar"
           if (!hadLayout) {
-            config.bar.layout = { tray: [{ id: "luke.omasee-widget" }] }
+            config.bar.layout = { tray: [{ id: "luke.omagami-widget" }] }
             return
           }
           var mainSections = ["left", "centerBegin", "center", "centerEnd", "right"]
@@ -359,18 +358,18 @@ BarWidget {
               var id = entryIdOf(e)
               if (id === "omarchy.workspaces" || id === "workspaces" || id.endsWith(".workspaces")) hasWorkspaces = true
               if (id === "omarchy.tray" || id === "tray" || id.endsWith(".tray")) hasTrayWidget = true
-              return id !== "luke.omasee" && id !== "luke.omasee-widget"
+              return id !== "luke.omagami" && id !== "luke.omagami-widget"
             })
           }
           if (hasTrayWidget) {
             var tray = Array.isArray(config.bar.layout.tray)
-              ? config.bar.layout.tray.filter(function(e) { return entryIdOf(e) !== "luke.omasee" })
+              ? config.bar.layout.tray.filter(function(e) { return entryIdOf(e) !== "luke.omagami" })
               : []
-            var hasOmaseeInTray = tray.some(function(e) { return entryIdOf(e) === "luke.omasee-widget" })
-            if (!hasOmaseeInTray) tray.push({ id: "luke.omasee-widget" })
+            var hasOmagamiInTray = tray.some(function(e) { return entryIdOf(e) === "luke.omagami-widget" })
+            if (!hasOmagamiInTray) tray.push({ id: "luke.omagami-widget" })
             config.bar.layout.tray = tray
           } else {
-            config.bar.layout.right.unshift({ id: "luke.omasee-widget" })
+            config.bar.layout.right.unshift({ id: "luke.omagami-widget" })
           }
           if (!hasWorkspaces) {
             var left = config.bar.layout.left
@@ -379,7 +378,7 @@ BarWidget {
             left.splice(at, 0, { id: "omarchy.workspaces" })
           }
         } else {
-          config.bar.id = "luke.omasee"
+          config.bar.id = "luke.omagami"
           if (!hadLayout) return
           var allSections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
           for (var s = 0; s < allSections.length; s++) {
@@ -387,7 +386,7 @@ BarWidget {
             if (!Array.isArray(config.bar.layout[secName])) continue
             config.bar.layout[secName] = config.bar.layout[secName].filter(function(e) {
               var id = entryIdOf(e)
-              return id !== "luke.omasee" && id !== "luke.omasee-widget"
+              return id !== "luke.omagami" && id !== "luke.omagami-widget"
             })
           }
         }
@@ -395,7 +394,7 @@ BarWidget {
     }
 
     if (!mutated) {
-      Quickshell.execDetached(["omasee", "--bar-mode", target])
+      Quickshell.execDetached(["omagami", "--bar-mode", target])
     }
   }
 
@@ -405,7 +404,7 @@ BarWidget {
     if (bar && bar.shell && typeof bar.shell.mutateShellConfig === "function") {
       bar.shell.mutateShellConfig(function(config) {
         if (!config.bar || typeof config.bar !== "object") config.bar = {}
-        config.bar.id = "luke.omasee"
+        config.bar.id = "luke.omagami"
         if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}
         var targets = []
         if (applyAll) {
@@ -445,7 +444,7 @@ BarWidget {
       var src = currentMonitorBar
       bar.shell.mutateShellConfig(function(config) {
         if (!config.bar || typeof config.bar !== "object") config.bar = {}
-        config.bar.id = "luke.omasee"
+        config.bar.id = "luke.omagami"
         config.bar.position = src.position
         config.bar.background = hostBackground(src.background)
         if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}
@@ -470,7 +469,7 @@ BarWidget {
     if (panelOpen) return
     popoutSwitchClosing = false
     panelOpen = true
-    triggerBlink()
+    triggerFold()
   }
 
   function close() {
@@ -495,14 +494,14 @@ BarWidget {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       var data = event && event.data !== undefined ? String(event.data) : ""
-      if (name === "openwindow" && data.indexOf(",omasee,") !== -1) {
-        root.omaseeWasActive = true
-        root.triggerBlink()
+      if (name === "openwindow" && data.indexOf(",omagami,") !== -1) {
+        root.omagamiWasActive = true
+        root.triggerFold()
       } else if (name === "activewindow") {
-        var nowOmasee = data.indexOf("omasee,") === 0
-        if (nowOmasee && !root.omaseeWasActive)
-          root.triggerBlink()
-        root.omaseeWasActive = nowOmasee
+        var nowOmagami = data.indexOf("omagami,") === 0
+        if (nowOmagami && !root.omagamiWasActive)
+          root.triggerFold()
+        root.omagamiWasActive = nowOmagami
       }
     }
   }
@@ -510,11 +509,11 @@ BarWidget {
   implicitWidth: root.vertical ? root.barSize : stripLayout.implicitWidth
   implicitHeight: root.vertical ? stripLayout.implicitHeight : root.barSize
 
-  // Monochrome See eye emblem (no color tint), sized slightly smaller than the Omarchy icon, with smooth blink.
+  // Monochrome folded-paper origami crane emblem (no color tint), with smooth wing-fold animation.
   Component {
-    id: eyeIconComponent
+    id: origamiIconComponent
     Item {
-      id: eyeWrap
+      id: origamiWrap
       readonly property int iconBox: Style.bar.iconCanvas
       implicitWidth: iconBox
       implicitHeight: iconBox
@@ -522,17 +521,17 @@ BarWidget {
       height: iconBox
 
       readonly property color inkColor: root.fg
-      readonly property real openness: root.eyeOpenness
+      readonly property real fold: root.foldProgress
       readonly property bool active: root.panelOpen
 
-      onInkColorChanged: eyeCanvas.requestPaint()
-      onOpennessChanged: eyeCanvas.requestPaint()
-      onActiveChanged: eyeCanvas.requestPaint()
-      onWidthChanged: eyeCanvas.requestPaint()
-      onHeightChanged: eyeCanvas.requestPaint()
+      onInkColorChanged: origamiCanvas.requestPaint()
+      onFoldChanged: origamiCanvas.requestPaint()
+      onActiveChanged: origamiCanvas.requestPaint()
+      onWidthChanged: origamiCanvas.requestPaint()
+      onHeightChanged: origamiCanvas.requestPaint()
 
       Canvas {
-        id: eyeCanvas
+        id: origamiCanvas
         anchors.fill: parent
         renderStrategy: Canvas.Cooperative
         Component.onCompleted: requestPaint()
@@ -542,57 +541,63 @@ BarWidget {
         onPaint: {
           var ctx = getContext("2d")
           ctx.clearRect(0, 0, width, height)
-          var cx = width / 2
-          var cy = height / 2
-          var rx = width * 0.44
-          var maxRy = height * 0.31
-          var open = Math.max(0, Math.min(1, eyeWrap.openness))
-          var ry = maxRy * open
+          var s = Math.min(width, height) / 20.0
+          var f = Math.max(0, Math.min(1, origamiWrap.fold))
+          var ink = origamiWrap.inkColor
 
           ctx.save()
+          ctx.scale(s, s)
           ctx.lineCap = "round"
           ctx.lineJoin = "round"
+          ctx.strokeStyle = ink
+          ctx.lineWidth = 1.15
 
-          if (open > 0.06) {
-            ctx.beginPath()
-            ctx.moveTo(cx - rx, cy)
-            ctx.bezierCurveTo(cx - rx * 0.52, cy - ry * 1.16, cx + rx * 0.52, cy - ry * 1.16, cx + rx, cy)
-            ctx.bezierCurveTo(cx + rx * 0.52, cy + ry * 1.16, cx - rx * 0.52, cy + ry * 1.16, cx - rx, cy)
-            ctx.closePath()
+          var backTipX = 5.4 + f * 2.4
+          var backTipY = 2.6 + f * 4.5
+          var frontTipX = 14.6 - f * 2.1
+          var frontTipY = 2.4 + f * 4.4
 
-            if (root.panelOpen) {
-              ctx.fillStyle = Qt.rgba(eyeWrap.inkColor.r, eyeWrap.inkColor.g, eyeWrap.inkColor.b, 0.16)
-              ctx.fill()
-            }
+          // Tail + keel silhouette (clean monochrome negative space at bar scale)
+          ctx.beginPath()
+          ctx.moveTo(1.5, 8.4)
+          ctx.lineTo(6.8, 10.8)
+          ctx.lineTo(9.4, 12.0)
+          ctx.lineTo(13.2, 10.6)
+          ctx.lineTo(10.5, 17.4)
+          ctx.lineTo(5.8, 13.8)
+          ctx.closePath()
+          ctx.fillStyle = Qt.rgba(ink.r, ink.g, ink.b, origamiWrap.active ? 0.26 : 0.14)
+          ctx.fill()
+          ctx.stroke()
 
-            // Clip pupil inside the eyelids so blinking smoothly covers it
-            ctx.save()
-            ctx.clip()
+          // Back wing (open crisp paper outline)
+          ctx.beginPath()
+          ctx.moveTo(6.8, 10.8)
+          ctx.lineTo(backTipX, backTipY)
+          ctx.lineTo(10.8, 8.6)
+          ctx.lineTo(9.4, 12.0)
+          ctx.closePath()
+          ctx.stroke()
 
-            var pupilR = Math.min(width, height) * 0.18
-            ctx.beginPath()
-            ctx.arc(cx, cy, pupilR, 0, Math.PI * 2)
-            ctx.fillStyle = eyeWrap.inkColor
-            ctx.fill()
+          // Front soaring wing (bold accent facet for unmistakable crane silhouette)
+          ctx.beginPath()
+          ctx.moveTo(9.4, 12.0)
+          ctx.lineTo(10.8, 8.6)
+          ctx.lineTo(frontTipX, frontTipY)
+          ctx.lineTo(13.2, 10.6)
+          ctx.closePath()
+          ctx.fillStyle = Qt.rgba(ink.r, ink.g, ink.b, origamiWrap.active ? 0.52 : 0.36)
+          ctx.fill()
+          ctx.stroke()
 
-            ctx.restore()
-
-            ctx.beginPath()
-            ctx.moveTo(cx - rx, cy)
-            ctx.bezierCurveTo(cx - rx * 0.52, cy - ry * 1.16, cx + rx * 0.52, cy - ry * 1.16, cx + rx, cy)
-            ctx.bezierCurveTo(cx + rx * 0.52, cy + ry * 1.16, cx - rx * 0.52, cy + ry * 1.16, cx - rx, cy)
-            ctx.closePath()
-            ctx.strokeStyle = eyeWrap.inkColor
-            ctx.lineWidth = 1.4
-            ctx.stroke()
-          } else {
-            ctx.beginPath()
-            ctx.moveTo(cx - rx, cy)
-            ctx.quadraticCurveTo(cx, cy + maxRy * 0.36, cx + rx, cy)
-            ctx.strokeStyle = eyeWrap.inkColor
-            ctx.lineWidth = 1.5
-            ctx.stroke()
-          }
+          // Neck + beak
+          ctx.beginPath()
+          ctx.moveTo(13.2, 10.6)
+          ctx.lineTo(16.0, 6.2)
+          ctx.lineTo(18.7, 7.6)
+          ctx.lineTo(16.5, 8.4)
+          ctx.lineTo(12.6, 13.0)
+          ctx.stroke()
 
           ctx.restore()
         }
@@ -610,16 +615,16 @@ BarWidget {
     columnSpacing: Style.space(2)
 
     BarIconButton {
-      id: eyeButton
+      id: origamiButton
       Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
       bar: root.bar
-      iconComponent: eyeIconComponent
+      iconComponent: origamiIconComponent
       active: root.panelOpen
       useActiveColor: false
-      tooltipText: strings.t("omasee.tooltip")
+      tooltipText: strings.t("omagami.tooltip")
       onPressed: function(button) {
-        if (button === Qt.RightButton) { root.triggerBlink(); root.runDetached("omasee") }
-        else if (button === Qt.MiddleButton) { root.triggerBlink(); root.runDetached("omasee --displays") }
+        if (button === Qt.RightButton) { root.triggerFold(); root.runDetached("omagami") }
+        else if (button === Qt.MiddleButton) { root.triggerFold(); root.runDetached("omagami --displays") }
         else root.toggle()
       }
     }
@@ -840,16 +845,16 @@ BarWidget {
     }
   }
 
-  // OmaSee Quick Controls KeyboardPanel (layer-shell surface so Hyprland applies
+  // Omagami Quick Controls KeyboardPanel (layer-shell surface so Hyprland applies
   // the exact same live frosted glass blur & theme surface as every other shell panel).
   KeyboardPanel {
     id: popup
-    anchorItem: eyeButton
+    anchorItem: origamiButton
     bar: root.bar
     owner: root
     open: root.panelOpen
     focusTarget: popupKeyCatcher
-    gap: Style.gapsOut + (root.isOmaseeBarActive && (root.currentMonitorBar.style === "pill" || (root.currentMonitorBar.background !== "transparent" && root.currentMonitorBar.width < 100)) ? Math.round(Style.space(8)) : 0)
+    gap: Style.gapsOut + (root.isOmagamiBarActive && (root.currentMonitorBar.style === "pill" || (root.currentMonitorBar.background !== "transparent" && root.currentMonitorBar.width < 100)) ? Math.round(Style.space(8)) : 0)
     contentWidth: popup.fittedContentWidth(Style.space(304))
     contentHeight: popup.fittedContentHeight(popupCol.implicitHeight)
 
@@ -873,7 +878,7 @@ BarWidget {
         spacing: Style.spacing.sm
 
         Text {
-          text: strings.t("omasee.title")
+          text: strings.t("omagami.title")
           textFormat: Text.PlainText
           font.family: root.monoFont
           font.pixelSize: Style.font.heading
@@ -899,11 +904,11 @@ BarWidget {
         }
         Item { Layout.fillWidth: true }
         QuickChip {
-          label: strings.t("omasee.displays")
+          label: strings.t("omagami.displays")
           primary: true
           onTriggered: {
             root.close()
-            root.runDetached("omasee --displays")
+            root.runDetached("omagami --displays")
           }
         }
       }
@@ -914,13 +919,13 @@ BarWidget {
         color: Util.alpha(Commons.Color.popups.text, 0.12)
       }
 
-      // Bar mode switcher (OmaSee bar vs Omarchy default bar with OmaSee in tray)
+      // Bar mode switcher (Omagami bar vs Omarchy default bar with Omagami in tray)
       ColumnLayout {
         Layout.fillWidth: true
         spacing: Style.spacing.sm
 
         Text {
-          text: strings.t("omasee.bar.mode")
+          text: strings.t("omagami.bar.mode")
           textFormat: Text.PlainText
           font.family: root.monoFont
           font.pixelSize: Style.font.caption
@@ -930,21 +935,21 @@ BarWidget {
 
         SegmentControl {
           Layout.fillWidth: true
-          currentKey: root.isOmaseeBarActive ? "omasee" : "default"
+          currentKey: root.isOmagamiBarActive ? "omagami" : "default"
           items: [
-            { key: "omasee", label: strings.t("omasee.bar.mode.omasee") },
-            { key: "default", label: strings.t("omasee.bar.mode.default") }
+            { key: "omagami", label: strings.t("omagami.bar.mode.omagami") },
+            { key: "default", label: strings.t("omagami.bar.mode.default") }
           ]
           onPicked: function(key) {
-            if (key === "omasee" && !root.isOmaseeBarActive) root.switchBarMode("omasee")
-            else if (key === "default" && root.isOmaseeBarActive) root.switchBarMode("default")
+            if (key === "omagami" && !root.isOmagamiBarActive) root.switchBarMode("omagami")
+            else if (key === "default" && root.isOmagamiBarActive) root.switchBarMode("default")
           }
         }
 
         Text {
-          visible: !root.isOmaseeBarActive
+          visible: !root.isOmagamiBarActive
           Layout.fillWidth: true
-          text: strings.t("omasee.bar.defaultHint")
+          text: strings.t("omagami.bar.defaultHint")
           textFormat: Text.PlainText
           wrapMode: Text.WordWrap
           font.family: root.monoFont
@@ -953,9 +958,9 @@ BarWidget {
         }
       }
 
-      // Per-display / synced bar settings (when OmaSee bar is active)
+      // Per-display / synced bar settings (when Omagami bar is active)
       ColumnLayout {
-        visible: root.isOmaseeBarActive
+        visible: root.isOmagamiBarActive
         Layout.fillWidth: true
         spacing: Style.spacing.sm
 
@@ -965,7 +970,7 @@ BarWidget {
 
           Text {
             text: root.allBarsMatch && Quickshell.screens.length > 1
-              ? strings.t("omasee.bar.section.all") : strings.t("omasee.bar.section")
+              ? strings.t("omagami.bar.section.all") : strings.t("omagami.bar.section")
             textFormat: Text.PlainText
             font.family: root.monoFont
             font.pixelSize: Style.font.caption
@@ -976,7 +981,7 @@ BarWidget {
           QuickChip {
             visible: Quickshell.screens.length > 1 && !root.allBarsMatch
             ghost: true
-            label: strings.t("omasee.bar.syncAll")
+            label: strings.t("omagami.bar.syncAll")
             onTriggered: root.syncAllMonitorBars()
           }
         }
@@ -985,10 +990,10 @@ BarWidget {
           Layout.fillWidth: true
           currentKey: root.currentMonitorBar.position || "top"
           items: [
-            { key: "top", label: strings.t("omasee.bar.top") },
-            { key: "bottom", label: strings.t("omasee.bar.bottom") },
-            { key: "left", label: strings.t("omasee.bar.left") },
-            { key: "right", label: strings.t("omasee.bar.right") }
+            { key: "top", label: strings.t("omagami.bar.top") },
+            { key: "bottom", label: strings.t("omagami.bar.bottom") },
+            { key: "left", label: strings.t("omagami.bar.left") },
+            { key: "right", label: strings.t("omagami.bar.right") }
           ]
           onPicked: function(key) { root.updateMonitorBar("position", key) }
         }
@@ -997,9 +1002,9 @@ BarWidget {
           Layout.fillWidth: true
           currentKey: root.currentMonitorBar.background || "solid"
           items: [
-            { key: "solid", label: strings.t("omasee.bar.solid") },
-            { key: "blur", label: strings.t("omasee.bar.blur") },
-            { key: "transparent", label: strings.t("omasee.bar.transparent") }
+            { key: "solid", label: strings.t("omagami.bar.solid") },
+            { key: "blur", label: strings.t("omagami.bar.blur") },
+            { key: "transparent", label: strings.t("omagami.bar.transparent") }
           ]
           onPicked: function(key) { root.updateMonitorBar("background", key) }
         }
@@ -1008,8 +1013,8 @@ BarWidget {
           Layout.fillWidth: true
           currentKey: root.currentMonitorBar.style || "default"
           items: [
-            { key: "default", label: strings.t("omasee.bar.default") },
-            { key: "pill", label: strings.t("omasee.bar.pill") }
+            { key: "default", label: strings.t("omagami.bar.default") },
+            { key: "pill", label: strings.t("omagami.bar.pill") }
           ]
           onPicked: function(key) { root.updateMonitorBar("style", key) }
         }
@@ -1021,7 +1026,7 @@ BarWidget {
         color: Util.alpha(Commons.Color.popups.text, 0.12)
       }
 
-      // Quick navigation links (borderless ghost row matching OmaSee's Spaces · Themes · Settings nav)
+      // Quick navigation links (borderless ghost row matching Omagami's Spaces · Themes · Settings nav)
       RowLayout {
         Layout.fillWidth: true
         spacing: Style.spacing.xs
@@ -1029,28 +1034,28 @@ BarWidget {
         QuickChip {
           Layout.fillWidth: true
           ghost: true
-          label: strings.t("omasee.workspaces")
+          label: strings.t("omagami.workspaces")
           onTriggered: {
             root.close()
-            root.runDetached("omasee")
+            root.runDetached("omagami")
           }
         }
         QuickChip {
           Layout.fillWidth: true
           ghost: true
-          label: strings.t("omasee.themes")
+          label: strings.t("omagami.themes")
           onTriggered: {
             root.close()
-            root.runDetached("omasee --themes")
+            root.runDetached("omagami --themes")
           }
         }
         QuickChip {
           Layout.fillWidth: true
           ghost: true
-          label: strings.t("omasee.settings")
+          label: strings.t("omagami.settings")
           onTriggered: {
             root.close()
-            root.runDetached("omasee --settings")
+            root.runDetached("omagami --settings")
           }
         }
       }

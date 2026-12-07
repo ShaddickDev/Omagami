@@ -175,7 +175,7 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
 
 } // namespace
 
-class OmaSeeTests : public QObject {
+class OmagamiTests : public QObject {
     Q_OBJECT
 
 private slots:
@@ -277,7 +277,7 @@ private slots:
         QFile log(hyprLog);
         QVERIFY(log.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(log.readAll()).trimmed(),
-                 QString("assert(o.omasee_snap(\"0x11\", 0, 0, 2, 1, 1, {}))"));
+                 QString("assert(o.omagami_snap(\"0x11\", 0, 0, 2, 1, 1, {}))"));
 
         reloaded.resetSettings();
         QCOMPARE(reloaded.glassOpacity(), 78);
@@ -299,20 +299,20 @@ private slots:
     void snapExpressionFormatsRemainingLayoutSlots() {
         const QVariantList halves{QVariantList{0, 0, 1}, QVariantList{1, 0, 1}};
         QCOMPARE(Backend::snapExpression("0x1a", 2, 1, halves, 0),
-                 QString("assert(o.omasee_snap(\"0x1a\", 0, 0, 2, 1, 1, {{1, 0, 1}}))"));
+                 QString("assert(o.omagami_snap(\"0x1a\", 0, 0, 2, 1, 1, {{1, 0, 1}}))"));
 
         const QVariantList wideRight{QVariantList{0, 0, 1}, QVariantList{1, 0, 2}};
         QCOMPARE(Backend::snapExpression("0x1a", 3, 1, wideRight, 0),
-                 QString("assert(o.omasee_snap(\"0x1a\", 0, 0, 3, 1, 1, {{1, 0, 2}}))"));
+                 QString("assert(o.omagami_snap(\"0x1a\", 0, 0, 3, 1, 1, {{1, 0, 2}}))"));
 
         const QVariantList thirds{QVariantList{0, 0, 1}, QVariantList{1, 0, 1}, QVariantList{2, 0, 1}};
         QCOMPARE(Backend::snapExpression("0x1a", 3, 1, thirds, 1),
-                 QString("assert(o.omasee_snap(\"0x1a\", 1, 0, 3, 1, 1, {{0, 0, 1}, {2, 0, 1}}))"));
+                 QString("assert(o.omagami_snap(\"0x1a\", 1, 0, 3, 1, 1, {{0, 0, 1}, {2, 0, 1}}))"));
 
         const QVariantList quarters{QVariantList{0, 0, 1}, QVariantList{1, 0, 1},
                                     QVariantList{0, 1, 1}, QVariantList{1, 1, 1}};
         QCOMPARE(Backend::snapExpression("0x1a", 2, 2, quarters, 3),
-                 QString("assert(o.omasee_snap(\"0x1a\", 1, 1, 2, 2, 1, {{0, 0, 1}, {1, 0, 1}, {0, 1, 1}}))"));
+                 QString("assert(o.omagami_snap(\"0x1a\", 1, 1, 2, 2, 1, {{0, 0, 1}, {1, 0, 1}, {0, 1, 1}}))"));
 
         QVERIFY(Backend::snapExpression("not-an-address", 2, 1, halves, 0).isEmpty());
         QVERIFY(Backend::snapExpression("0x1a", 2, 1, halves, 2).isEmpty());
@@ -325,7 +325,7 @@ private slots:
         Backend backend(dir.path());
         backend.loadEntries(QJsonDocument::fromJson(R"([
             {"address":"0x11","class":"Editor","title":"Project","workspace":{"id":2}},
-            {"address":"0x12","class":"omasee","title":"OmaSee","workspace":{"id":2}}
+            {"address":"0x12","class":"omagami","title":"Omagami","workspace":{"id":2}}
         ])").array(), QJsonDocument::fromJson(R"([{"id":2,"name":"2"}])").array());
         QCOMPARE(backend.results().size(), 2);
         backend.search("#2");
@@ -853,7 +853,7 @@ private slots:
         QFile recorded(hyprLog);
         QVERIFY(recorded.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(recorded.readAll()).trimmed(),
-                 QString("assert(o.omasee_snap(\"0x01\", 0, 0, 2, 1, 1, {{1, 0, 1}}))"));
+                 QString("assert(o.omagami_snap(\"0x01\", 0, 0, 2, 1, 1, {{1, 0, 1}}))"));
 
         QVERIFY(QMetaObject::invokeMethod(dropdown, "showSnapForAddress", QVariant(QString("0x01"))));
         dropdown->show();
@@ -913,15 +913,15 @@ private slots:
         QVERIFY(lua.contains("scale = 1.25"));
         QVERIFY(lua.contains("output = \"DP-4\""));
 
-        // Editing a per-monitor bar setting switches ownership to luke.omasee and preserves dock/idle/layout.
+        // Editing a per-monitor bar setting switches ownership to luke.omagami and preserves dock/idle/layout.
         backend.setMonitorBarSetting("DP-4", "background", "blur");
-        QCOMPARE(backend.activeBarId(), QString("luke.omasee"));
+        QCOMPARE(backend.activeBarId(), QString("luke.omagami"));
         QCOMPARE(backend.monitors().at(0).toMap().value("bar").toMap().value("background").toString(), QString("blur"));
 
         QFile shellFile(dir.path() + "/shell.json");
         QVERIFY(shellFile.open(QIODevice::ReadOnly));
         const auto saved = QJsonDocument::fromJson(shellFile.readAll()).object();
-        QCOMPARE(saved.value("bar").toObject().value("id").toString(), QString("luke.omasee"));
+        QCOMPARE(saved.value("bar").toObject().value("id").toString(), QString("luke.omagami"));
         QCOMPARE(saved.value("dock").toObject().value("pinned").toArray().at(0).toString(), QString("folio"));
         QCOMPARE(saved.value("idle").toObject().value("lock").toInt(), 300);
 
@@ -947,7 +947,7 @@ private slots:
         QCOMPARE(backend.monitors().at(0).toMap().value("bar").toMap().value("width").toInt(), 100);
         QCOMPARE(backend.monitors().at(1).toMap().value("bar").toMap().value("width").toInt(), 100);
 
-        // Switching to the default bar moves OmaSee into bar.layout.tray and restores omarchy.workspaces.
+        // Switching to the default bar moves Omagami into bar.layout.tray and restores omarchy.workspaces.
         backend.activateDefaultBar();
         QCOMPARE(backend.activeBarId(), QString("omarchy.bar"));
         {
@@ -957,26 +957,26 @@ private slots:
             const auto barObj = doc.value("bar").toObject();
             QCOMPARE(barObj.value("id").toString(), QString("omarchy.bar"));
             const auto tray = barObj.value("layout").toObject().value("tray").toArray();
-            bool foundOmasee = false;
+            bool foundOmagami = false;
             for (const auto &item : tray) {
-                if (item.toObject().value("id").toString() == "luke.omasee-widget")
-                    foundOmasee = true;
+                if (item.toObject().value("id").toString() == "luke.omagami-widget")
+                    foundOmagami = true;
             }
-            QVERIFY(foundOmasee);
+            QVERIFY(foundOmagami);
         }
 
-        // Switching back to the OmaSee bar removes luke.omasee-widget from bar.layout.tray.
-        backend.activateOmaseeBar();
-        QCOMPARE(backend.activeBarId(), QString("luke.omasee"));
+        // Switching back to the Omagami bar removes luke.omagami-widget from bar.layout.tray.
+        backend.activateOmagamiBar();
+        QCOMPARE(backend.activeBarId(), QString("luke.omagami"));
         {
             QFile sf(dir.path() + "/shell.json");
             QVERIFY(sf.open(QIODevice::ReadOnly));
             const auto doc = QJsonDocument::fromJson(sf.readAll()).object();
             const auto barObj = doc.value("bar").toObject();
-            QCOMPARE(barObj.value("id").toString(), QString("luke.omasee"));
+            QCOMPARE(barObj.value("id").toString(), QString("luke.omagami"));
             const auto tray = barObj.value("layout").toObject().value("tray").toArray();
             for (const auto &item : tray)
-                QVERIFY(item.toObject().value("id").toString() != "luke.omasee");
+                QVERIFY(item.toObject().value("id").toString() != "luke.omagami");
         }
     }
 
@@ -1036,7 +1036,7 @@ private slots:
         QCOMPARE(reloaded.primaryMonitor(), QString("DP-3"));
     }
 
-    void staleStationIgnoredWhenOmaseeBarOwnsShell() {
+    void staleStationIgnoredWhenOmagamiBarOwnsShell() {
         QTemporaryDir dir;
         QVERIFY(QDir(dir.path()).mkpath("station"));
         QVERIFY(write(dir.path() + "/station/workspace-map.json", R"({
@@ -1046,7 +1046,7 @@ private slots:
         })"));
         QVERIFY(write(dir.path() + "/shell.json", R"({
             "version": 1,
-            "bar": { "id": "luke.omasee", "position": "top", "background": "opaque" }
+            "bar": { "id": "luke.omagami", "position": "top", "background": "opaque" }
         })"));
         QVERIFY(write(dir.path() + "/omarchy-monitors-workspaces",
                       "0\tDP-3\tASUS\n1\tDP-4\tSamsung\n"));
@@ -1217,7 +1217,7 @@ private slots:
         QVERIFY(write(dir.path() + "/shell.toml", "[font]\nbase-size = 14\n"));
         QVERIFY(write(dir.path() + "/shell.json", R"({
             "version": 1,
-            "bar": { "id": "luke.omasee", "position": "top", "background": "opaque" }
+            "bar": { "id": "luke.omagami", "position": "top", "background": "opaque" }
         })"));
 
         {
@@ -1274,7 +1274,7 @@ private slots:
             QCOMPARE(reloaded.blurBrightness(), 105);
             QCOMPARE(reloaded.blurNoise(), 4);
 
-            // Turning frosted glass OFF removes the managed # >>> omasee-blur >>> block cleanly.
+            // Turning frosted glass OFF removes the managed # >>> omagami-blur >>> block cleanly.
             reloaded.setGlass(false);
             QCOMPARE(reloaded.glass(), false);
         }
@@ -1284,7 +1284,7 @@ private slots:
             QVERIFY(sf.open(QIODevice::ReadOnly));
             const QString stripped = QString::fromUtf8(sf.readAll());
             QVERIFY(stripped.contains("[font]\nbase-size = 14"));
-            QVERIFY(!stripped.contains("omasee-blur"));
+            QVERIFY(!stripped.contains("omagami-blur"));
             QVERIFY(!stripped.contains("scrim-alpha"));
 
             // Reloading picks up glass=false from settings.json cleanly.
@@ -1591,23 +1591,23 @@ private slots:
         QVERIFY(write(dir.filePath("shell.json"), R"({
             "version": 1,
             "bar": {
-                "id": "luke.omasee",
+                "id": "luke.omagami",
                 "layout": {
                     "left": [{"id": "omarchy.menu"}],
                     "right": [{"id": "omarchy.tray"}],
-                    "tray": [{"id": "luke.omasee-widget"}]
+                    "tray": [{"id": "luke.omagami-widget"}]
                 }
             }
         })"));
         QVERIFY(write(dir.filePath("shell.toml"),
-            "[custom]\nfoo = 1\n\n# >>> omasee-blur >>>\n[launcher]\nbackground-alpha = 0.78\n# <<< omasee-blur <<<\n"));
+            "[custom]\nfoo = 1\n\n# >>> omagami-blur >>>\n[launcher]\nbackground-alpha = 0.78\n# <<< omagami-blur <<<\n"));
 
         Translator translator(dir.path());
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
         Backend backend(dir.path());
         QCOMPARE(backend.enabled(), true);
-        QCOMPARE(backend.activeBarId(), QString("luke.omasee"));
+        QCOMPARE(backend.activeBarId(), QString("luke.omagami"));
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -1626,19 +1626,19 @@ private slots:
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowExposed(window));
 
-        // Navigate to Settings -> Advanced and verify Kill OmaSee & Remove OmaSee gating.
+        // Navigate to Settings -> Advanced and verify Kill Omagami & Remove Omagami gating.
         QVERIFY(QMetaObject::invokeMethod(window, "showSettingsTab", QVariant(3)));
         QTest::qWait(50);
         auto *advancedTab = item(window->contentItem(), "settingsTabAdvanced");
         auto *killSwitch = item(window->contentItem(), "globalEnableSwitch");
-        auto *removeButton = item(window->contentItem(), "removeOmaseeButton");
+        auto *removeButton = item(window->contentItem(), "removeOmagamiButton");
         QVERIFY(advancedTab && killSwitch && removeButton);
         QCOMPARE(window->property("settingsTab").toInt(), 3);
         QCOMPARE(killSwitch->property("checked").toBool(), false);
         QCOMPARE(removeButton->isEnabled(), false);
-        QCOMPARE(backend.removeOmasee(), false);
+        QCOMPARE(backend.removeOmagami(), false);
 
-        // Engage Kill OmaSee: creates disabled marker, ungreys Remove OmaSee, strips blur & bar.
+        // Engage Kill Omagami: creates disabled marker, ungreys Remove Omagami, strips blur & bar.
         backend.setEnabled(false);
         QCOMPARE(backend.enabled(), false);
         QCOMPARE(killSwitch->property("checked").toBool(), true);
@@ -1649,7 +1649,7 @@ private slots:
         QVERIFY(tomlAfterDisable.open(QIODevice::ReadOnly));
         const QString tomlDisabled = QString::fromUtf8(tomlAfterDisable.readAll());
         QVERIFY(tomlDisabled.contains("foo = 1"));
-        QVERIFY(!tomlDisabled.contains("omasee-blur"));
+        QVERIFY(!tomlDisabled.contains("omagami-blur"));
 
         QFile shellAfterDisable(dir.filePath("shell.json"));
         QVERIFY(shellAfterDisable.open(QIODevice::ReadOnly));
@@ -1657,54 +1657,54 @@ private slots:
         QCOMPARE(shellObjDisabled.value("bar").toObject().value("id").toString(), QString("omarchy.bar"));
         QVERIFY(shellObjDisabled.value("bar").toObject().value("layout").toObject().value("tray").toArray().isEmpty());
 
-        // Reloading backend from disk remembers disabled state and restoreOmaseeBar flag.
+        // Reloading backend from disk remembers disabled state and restoreOmagamiBar flag.
         Backend reloaded(dir.path());
         QCOMPARE(reloaded.enabled(), false);
 
-        // Re-enable OmaSee: removes disabled marker, restores omasee-blur block and luke.omasee bar.
+        // Re-enable Omagami: removes disabled marker, restores omagami-blur block and luke.omagami bar.
         reloaded.setEnabled(true);
         QCOMPARE(reloaded.enabled(), true);
         QVERIFY(!QFileInfo::exists(dir.filePath("disabled")));
 
         QFile tomlAfterEnable(dir.filePath("shell.toml"));
         QVERIFY(tomlAfterEnable.open(QIODevice::ReadOnly));
-        QVERIFY(QString::fromUtf8(tomlAfterEnable.readAll()).contains("omasee-blur"));
+        QVERIFY(QString::fromUtf8(tomlAfterEnable.readAll()).contains("omagami-blur"));
 
         QFile shellAfterEnable(dir.filePath("shell.json"));
         QVERIFY(shellAfterEnable.open(QIODevice::ReadOnly));
         const QJsonObject shellObjEnabled = QJsonDocument::fromJson(shellAfterEnable.readAll()).object();
-        QCOMPARE(shellObjEnabled.value("bar").toObject().value("id").toString(), QString("luke.omasee"));
+        QCOMPARE(shellObjEnabled.value("bar").toObject().value("id").toString(), QString("luke.omagami"));
 
-        // Verify Remove OmaSee cleans up bindings.lua and installed files inside the isolated root.
+        // Verify Remove Omagami cleans up bindings.lua and installed files inside the isolated root.
         QDir(dir.path()).mkpath(".config/hypr");
         QDir(dir.path()).mkpath(".config/omarchy/hooks/theme-set.d");
-        QDir(dir.path()).mkpath(".config/omarchy/plugins/luke.omasee");
+        QDir(dir.path()).mkpath(".config/omarchy/plugins/luke.omagami");
         QDir(dir.path()).mkpath(".local/bin");
-        QDir(dir.path()).mkpath(".local/share/omasee");
+        QDir(dir.path()).mkpath(".local/share/omagami");
         QVERIFY(write(dir.filePath(".config/hypr/bindings.lua"),
             "o.bind(\"SUPER + W\", \"Close\", hl.dsp.window.close())\n"
-            "dofile(os.getenv(\"HOME\") .. \"/.local/share/omasee/hyprland.lua\")\n"));
-        QVERIFY(write(dir.filePath(".config/omarchy/hooks/theme-set.d/20-omasee-sync"), "#!/bin/sh\n"));
-        QVERIFY(write(dir.filePath(".config/omarchy/plugins/luke.omasee/manifest.json"), "{}\n"));
-        QVERIFY(write(dir.filePath(".local/bin/omasee"), "bin"));
-        QVERIFY(write(dir.filePath(".local/share/omasee/hyprland.lua"), "-- lua"));
+            "dofile(os.getenv(\"HOME\") .. \"/.local/share/omagami/hyprland.lua\")\n"));
+        QVERIFY(write(dir.filePath(".config/omarchy/hooks/theme-set.d/20-omagami-sync"), "#!/bin/sh\n"));
+        QVERIFY(write(dir.filePath(".config/omarchy/plugins/luke.omagami/manifest.json"), "{}\n"));
+        QVERIFY(write(dir.filePath(".local/bin/omagami"), "bin"));
+        QVERIFY(write(dir.filePath(".local/share/omagami/hyprland.lua"), "-- lua"));
 
         reloaded.setEnabled(false);
-        QVERIFY(reloaded.removeOmasee());
-        QVERIFY(!QFileInfo::exists(dir.filePath(".local/bin/omasee")));
-        QVERIFY(!QFileInfo::exists(dir.filePath(".local/share/omasee")));
-        QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/plugins/luke.omasee")));
-        QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/hooks/theme-set.d/20-omasee-sync")));
+        QVERIFY(reloaded.removeOmagami());
+        QVERIFY(!QFileInfo::exists(dir.filePath(".local/bin/omagami")));
+        QVERIFY(!QFileInfo::exists(dir.filePath(".local/share/omagami")));
+        QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/plugins/luke.omagami")));
+        QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/hooks/theme-set.d/20-omagami-sync")));
         QFile cleanedBindings(dir.filePath(".config/hypr/bindings.lua"));
         QVERIFY(cleanedBindings.open(QIODevice::ReadOnly));
         const QString bindingsText = QString::fromUtf8(cleanedBindings.readAll());
         QVERIFY(bindingsText.contains("SUPER + W"));
-        QVERIFY(!bindingsText.contains("omasee/hyprland.lua"));
+        QVERIFY(!bindingsText.contains("omagami/hyprland.lua"));
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
 };
 
-QTEST_MAIN(OmaSeeTests)
-#include "omasee_tests.moc"
+QTEST_MAIN(OmagamiTests)
+#include "omagami_tests.moc"

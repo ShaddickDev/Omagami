@@ -7,7 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Single-monitor bar surface hosted by OmaSee's Bar.qml.
+// Single-monitor bar surface hosted by Omagami's Bar.qml.
 // Each connected display gets its own isolated instance with independent
 // position, width %, height, background (solid / blur / transparent), and style (default / pill).
 Item {
@@ -18,7 +18,7 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var barWidgetRegistry: null
   property var pluginRegistry: null
-  property var omaseeWidgetComponent: null
+  property var omagamiWidgetComponent: null
   property var shell: null
   property var manifest: null
   property var barConfig: ({})
@@ -88,7 +88,7 @@ Item {
       if (!mon || !/^[A-Za-z0-9_.:-]+$/.test(mon)) return
       Quickshell.execDetached([
         "hyprctl", "eval",
-        "if o.omasee_compensate_bar then o.omasee_compensate_bar(\"" + mon + "\") end"
+        "if o.omagami_compensate_bar then o.omagami_compensate_bar(\"" + mon + "\") end"
       ])
     }
   }
@@ -121,37 +121,37 @@ Item {
 
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
   WatchedFile {
-    id: omaseeSettingsFile
-    path: root.configHome + "/omasee/settings.json"
+    id: omagamiSettingsFile
+    path: root.configHome + "/omagami/settings.json"
   }
   WatchedFile {
-    id: omaseeGlassFile
-    path: root.configHome + "/omasee/glass"
+    id: omagamiGlassFile
+    path: root.configHome + "/omagami/glass"
   }
-  readonly property var omaseeSettings: {
+  readonly property var omagamiSettings: {
     try {
-      var parsed = JSON.parse(String(omaseeSettingsFile.text || ""))
+      var parsed = JSON.parse(String(omagamiSettingsFile.text || ""))
       return parsed && typeof parsed === "object" ? parsed : ({})
     } catch (e) {
       return ({})
     }
   }
-  readonly property bool omaseeGlass: {
-    var raw = String(omaseeGlassFile.text || "").trim()
+  readonly property bool omagamiGlass: {
+    var raw = String(omagamiGlassFile.text || "").trim()
     if (raw === "off") return false
-    if (omaseeSettings.glass === false) return false
+    if (omagamiSettings.glass === false) return false
     return true
   }
-  readonly property real omaseeGlassOpacity: {
-    var v = Number(omaseeSettings.glassOpacity)
+  readonly property real omagamiGlassOpacity: {
+    var v = Number(omagamiSettings.glassOpacity)
     return isFinite(v) ? Math.max(0.15, Math.min(1.0, v / 100.0)) : 0.78
   }
-  readonly property int omaseeBlurStrength: {
-    var v = Number(omaseeSettings.blurStrength)
+  readonly property int omagamiBlurStrength: {
+    var v = Number(omagamiSettings.blurStrength)
     return isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 50
   }
-  readonly property real omaseeAccentTint: {
-    var v = Number(omaseeSettings.accentTint)
+  readonly property real omagamiAccentTint: {
+    var v = Number(omagamiSettings.accentTint)
     return isFinite(v) ? Math.max(0.0, Math.min(0.5, v / 100.0)) : 0.15
   }
 
@@ -161,11 +161,11 @@ Item {
   property color urgent: Commons.Color.bar.active
   readonly property color accentColor: Commons.Color.accent
   readonly property color glassBackground: {
-    var t = omaseeGlass ? omaseeAccentTint : 0.0
+    var t = omagamiGlass ? omagamiAccentTint : 0.0
     var r = background.r * (1.0 - t) + accentColor.r * t
     var g = background.g * (1.0 - t) + accentColor.g * t
     var b = background.b * (1.0 - t) + accentColor.b * t
-    var a = omaseeGlass ? omaseeGlassOpacity : 1.0
+    var a = omagamiGlass ? omagamiGlassOpacity : 1.0
     return Qt.rgba(r, g, b, a)
   }
   readonly property color surfaceColor: transparent ? "transparent" : (glassy ? glassBackground : background)
@@ -186,24 +186,24 @@ Item {
       ? barConfig.layout : ({})
     var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
     var out = ({})
-    var hasOmasee = false
+    var hasOmagami = false
     for (var i = 0; i < sections.length; i++) {
       var name = sections[i]
       var arr = Array.isArray(src[name]) ? src[name].slice() : []
       var cleaned = []
       for (var j = 0; j < arr.length; j++) {
         var id = entryId(arr[j])
-        if (!id || isHiddenBarId(id) || canonicalWidgetId(id) === "luke.omasee-widget") continue
-        if (canonicalWidgetId(id) === "luke.omasee") hasOmasee = true
+        if (!id || isHiddenBarId(id) || canonicalWidgetId(id) === "luke.omagami-widget") continue
+        if (canonicalWidgetId(id) === "luke.omagami") hasOmagami = true
         cleaned.push(arr[j])
       }
       out[name] = cleaned
     }
-    if (!hasOmasee) {
+    if (!hasOmagami) {
       var left = out.left.slice()
       var firstId = left.length > 0 ? entryId(left[0]) : ""
       var insertAt = (firstId === "omarchy.menu" || firstId.endsWith(".menu")) ? 1 : 0
-      left.splice(insertAt, 0, { id: "luke.omasee" })
+      left.splice(insertAt, 0, { id: "luke.omagami" })
       out.left = left
     }
 
@@ -249,7 +249,7 @@ Item {
     if (_layoutSignature === "") return false
     var _rev = barWidgetRegistry ? barWidgetRegistry.revision : -1
     var widgets = barWidgetRegistry ? barWidgetRegistry.widgets : null
-    var omaseeComp = omaseeWidgetComponent
+    var omagamiComp = omagamiWidgetComponent
     var sections = ["left", "centerBegin", "center", "centerEnd", "right"]
     for (var s = 0; s < sections.length; s++) {
       var keys = layoutKeys[sections[s]] || []
@@ -258,7 +258,7 @@ Item {
         var canon = canonicalWidgetId(entryId(entry))
         if (!canon) continue
         var hasComp = (widgets && widgets[canon] && widgets[canon].component)
-          || (canon === "luke.omasee" && !!omaseeComp)
+          || (canon === "luke.omagami" && !!omagamiComp)
         if (!hasComp) return false
       }
     }
@@ -326,8 +326,8 @@ Item {
     var widgets = barWidgetRegistry ? barWidgetRegistry.widgets : null
     if (widgets && widgets[canon] && widgets[canon].component)
       return widgets[canon].component
-    if (canon === "luke.omasee" && root.omaseeWidgetComponent)
-      return root.omaseeWidgetComponent
+    if (canon === "luke.omagami" && root.omagamiWidgetComponent)
+      return root.omagamiWidgetComponent
     return null
   }
 
@@ -347,7 +347,7 @@ Item {
   function pluginBarApiFor(pluginId, moduleName) {
     var key = String(pluginId || moduleName || "")
     var pluginShell = null
-    if (key === "luke.omasee")
+    if (key === "luke.omagami")
       pluginShell = root.shell
     else if (root.shell && typeof root.shell.pluginShellForBarWidget === "function")
       pluginShell = root.shell.pluginShellForBarWidget(key)
@@ -792,19 +792,19 @@ Item {
     }
   }
 
-  function hasOmaseeInConfig(config) {
+  function hasOmagamiInConfig(config) {
     var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
     for (var i = 0; i < sections.length; i++) {
       var list = config.bar.layout[sections[i]]
       for (var j = 0; j < list.length; j++) {
-        if (entryId(list[j]) === "luke.omasee") return true
+        if (entryId(list[j]) === "luke.omagami") return true
       }
     }
     return false
   }
 
-  function materializeOmaseeIfNeeded(config) {
-    if (hasOmaseeInConfig(config)) return
+  function materializeOmagamiIfNeeded(config) {
+    if (hasOmagamiInConfig(config)) return
     var left = config.bar.layout.left
     var insertAt = 0
     for (var i = 0; i < left.length; i++) {
@@ -813,7 +813,7 @@ Item {
       if (id === "omarchy.menu" || id.endsWith(".menu")) insertAt = i + 1
       break
     }
-    left.splice(insertAt, 0, { id: "luke.omasee" })
+    left.splice(insertAt, 0, { id: "luke.omagami" })
   }
 
   function commitDrag() {
@@ -830,12 +830,12 @@ Item {
     if (armed) {
       root.shell.mutateShellConfig(function(config) {
         normalizeAllSections(config)
-        materializeOmaseeIfNeeded(config)
+        materializeOmagamiIfNeeded(config)
         var list = config.bar.layout[fromRegion]
         var rawIdx = visibleToRawIndex(list, fromIndex)
         if (rawIdx < 0 || rawIdx >= list.length) return
-        if (sourceCanon === "luke.omasee") {
-          // Tuck OmaSee into the tray rather than stranding bar controls.
+        if (sourceCanon === "luke.omagami") {
+          // Tuck Omagami into the tray rather than stranding bar controls.
           if (fromRegion !== "tray") {
             var moved = list.splice(rawIdx, 1)[0]
             config.bar.layout.tray.push(moved)
@@ -854,8 +854,8 @@ Item {
 
     root.shell.mutateShellConfig(function(config) {
       normalizeAllSections(config)
-      if (sourceCanon === "luke.omasee" || fromRegion === "left" || toRegion === "left")
-        materializeOmaseeIfNeeded(config)
+      if (sourceCanon === "luke.omagami" || fromRegion === "left" || toRegion === "left")
+        materializeOmagamiIfNeeded(config)
       var srcList = config.bar.layout[fromRegion]
       var dstList = config.bar.layout[toRegion]
       if (!Array.isArray(srcList) || !Array.isArray(dstList)) return
@@ -1077,10 +1077,10 @@ Item {
     readonly property var widgetComponent: {
       var _rev = root.barWidgetRegistry ? root.barWidgetRegistry.revision : -1
       var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
-      var omaseeComp = root.omaseeWidgetComponent
+      var omagamiComp = root.omagamiWidgetComponent
       if (!canonId) return null
-      if (canonId === "luke.omasee" && omaseeComp)
-        return omaseeComp
+      if (canonId === "luke.omagami" && omagamiComp)
+        return omagamiComp
       if (widgets && widgets[canonId] && widgets[canonId].component)
         return widgets[canonId].component
       return null
@@ -1281,7 +1281,7 @@ Item {
       Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     }
 
-    // Host `tray` section widgets (e.g. superwhisper.panel, luke.omasee) inside omarchy.tray's drawer.
+    // Host `tray` section widgets (e.g. superwhisper.panel, luke.omagami) inside omarchy.tray's drawer.
     Loader {
       id: traySectionLoader
       readonly property Item hostItem: slotHost.hostsTray ? slotHost.item.sectionHost : null
@@ -1420,7 +1420,7 @@ Item {
     color: "transparent"
     surfaceFormat.opaque: false
 
-    WlrLayershell.namespace: (root.glassy && root.omaseeGlass) ? "omasee-bar-blur" : "omasee-bar"
+    WlrLayershell.namespace: (root.glassy && root.omagamiGlass) ? "omagami-bar-blur" : "omagami-bar"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
@@ -1664,8 +1664,8 @@ Item {
       radius: root.barStyle === "pill" ? Math.round(root.barSize / 2)
         : (root.widthPercent < 100 ? Math.min(Style.space(8), Style.cornerRadius) : 0)
       border.width: (root.barStyle === "pill" || root.glassy || root.widthPercent < 100) && !root.transparent ? 1 : 0
-      border.color: root.glassy && root.omaseeGlass && root.omaseeAccentTint > 0
-        ? Util.alpha(root.accentColor, 0.22 + root.omaseeAccentTint * 0.45)
+      border.color: root.glassy && root.omagamiGlass && root.omagamiAccentTint > 0
+        ? Util.alpha(root.accentColor, 0.22 + root.omagamiAccentTint * 0.45)
         : Util.alpha(Commons.Color.bar.text, root.glassy ? 0.18 : 0.14)
 
       Behavior on opacity {
@@ -1936,7 +1936,7 @@ Item {
     visible: !!root.targetScreen && !!root.dragSource
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "omasee-bar-drag-ghost"
+    WlrLayershell.namespace: "omagami-bar-drag-ghost"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 

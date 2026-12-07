@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Omagami</title>
+  <defs>
+    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#7aa2f7"/>
+      <stop offset="1" stop-color="#5678d6"/>
+    </linearGradient>
+    <linearGradient id="paperShade" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f2f6fc"/>
+      <stop offset="1" stop-color="#d4dfee"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(0 6)">
+    <!-- Papercraft hard drop shadow -->
+    <g transform="translate(0 13)" fill="#131722" opacity=".36">
+      <polygon points="56,198 176,264 150,334"/>
+      <polygon points="176,264 134,82 276,210"/>
+      <polygon points="240,294 276,210 388,80 342,262"/>
+      <polygon points="150,334 240,294 342,262 272,424"/>
+      <polygon points="342,262 406,158 424,206 322,318"/>
+      <polygon points="406,158 468,194 424,206"/>
+    </g>
+
+    <!-- Folded origami crane facets -->
+    <g stroke="#1e2430" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+      <!-- Tail fold (left) -->
+      <polygon points="56,198 176,264 240,294 150,334" fill="url(#main)"/>
+
+      <!-- Back wing (upper left, bright paper) -->
+      <polygon points="176,264 134,82 276,210 240,294" fill="url(#paperShade)"/>
+
+      <!-- Front soaring wing (upper right, accent main + highlight fold) -->
+      <polygon points="240,294 276,210 388,80 342,262" fill="url(#main)"/>
+      <polygon points="276,210 388,80 326,232" fill="#ffd60a"/>
+
+      <!-- Neck fold cleanly joined into the chest -->
+      <polygon points="342,262 406,158 424,206 322,318" fill="url(#paperShade)"/>
+
+      <!-- Folded diamond keel (dark shadow facet + lit paper facet) -->
+      <polygon points="150,334 240,294 272,424" fill="#1e2430"/>
+      <polygon points="240,294 342,262 272,424" fill="url(#paperShade)"/>
+
+      <!-- Head & beak fold (highlight gold) -->
+      <polygon points="406,158 468,194 424,206" fill="#ffd60a"/>
+    </g>
+  </g>
+</svg>
