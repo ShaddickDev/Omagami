@@ -2,15 +2,28 @@
 
 ![Omagami](preview.png)
 
-A customizable per-monitor status bar (`luke.omagami`) and optional native Qt Quick desktop studio for Hyprland on **Omarchy 4.5+**. Follows your active theme, blur, rounding, and language live.
+> **TL;DR** — A per-monitor status bar plugin for Omarchy, plus an optional desktop app to control your bar, themes, spaces, window snapping, displays, and frosted glass. Everything follows your active Omarchy theme and language live.
 
-## TL;DR
+Omagami is a customizable per-monitor status bar (`luke.omagami`) and a native Qt Quick desktop app for Hyprland on **Omarchy 4.5+**. It picks up your theme's blur, rounding and language as you change them.
 
-- **Status Bar** — Top/bottom/left/right edges, solid/glassy/transparent backgrounds, pill or default style, and quick workspace pills.
-- **`Super+Tab` HUD** — Minimal frosted-glass window switcher across spaces and monitors.
-- **Spaces & Snapping** — Switch Tiling / Scrolling / Floating modes, snap floating windows into layouts, or dynamically tile them.
-- **Displays** — Drag-and-drop monitor arrangement with 12-second safe rollback.
-- **Themes & Glass** — Browse installed/community themes, wallpapers, bar controls, and per-window frosted glass (`Super+Backspace`).
+## Shell Plugin
+
+- **Status bar** — Top, bottom, left or right edge. Solid, glassy or transparent background. Pill or default style. Quick workspace pills.
+- **Bar widget** — Click it to change the bar's edge or style, or to open the Omagami app. Left-click a space pill to switch to it, or middle-click for Displays.
+
+## Omagami App
+
+The desktop app (`omagami`) has a launcher entry with an origami prism icon. Its pages share one navigation sidebar:
+
+- **Themes & Bar** (`F6`) — Installed and community themes (Discover · omarchytheme.com), wallpapers, per-display bar settings, and per-app frosted glass.
+- **Spaces** (`F3`) — Switch each space between Tiling, Scrolling and Floating.
+- **Snap layouts** (`F4`) — Snap floating windows into layouts or a dynamic Tile frame.
+- **Displays** (`F5`) — Drag and drop your monitors into place. A change rolls back after 12 seconds unless you confirm it.
+- **Settings** (`F2`) — Appearance (corner and border strength) and Advanced options.
+- **`Super+Tab` HUD** — A minimal frosted-glass window switcher across spaces and monitors.
+- **`Super+Backspace`** — Turns frosted glass on or off for the focused window.
+
+Press `F1` in the app for the full help.
 
 ## Install
 
@@ -20,21 +33,19 @@ A customizable per-monitor status bar (`luke.omagami`) and optional native Qt Qu
 omarchy plugin add https://github.com/ShaddickDev/Omagami.git --enable
 ```
 
-### Companion Desktop App (Optional)
+### Omagami App (Optional)
 
-Requires CMake ≥ 3.21, C++17, Qt 6, and `LayerShellQt` (no `sudo` required):
+Requires CMake ≥ 3.21, C++17, Qt 6 and `LayerShellQt`. No `sudo` needed:
 
 ```bash
 ./bin/test
 cmake --install build --prefix ~/.local
 ```
 
-For `Super+Tab` / `Super+Backspace` bindings, add `dofile(os.getenv("HOME") .. "/.local/share/omagami/hyprland.lua")` to `~/.config/hypr/bindings.lua` and run `hyprctl reload`.
+To get the `Super+Tab` and `Super+Backspace` bindings:
 
-## Quick Controls
-
-- **Bar widget** — Click to tweak bar edge/style or open Omagami; left-click space pills to switch, middle-click for Displays.
-- **Shortcuts** — `Super+Tab` switcher · `Super+Backspace` toggle window glass · `F2` Settings · `F3` Spaces · `F4` Snap/Tile · `F5` Displays · `F6` Themes & Bar · `F1` Full help.
+1. Add `dofile(os.getenv("HOME") .. "/.local/share/omagami/hyprland.lua")` to `~/.config/hypr/bindings.lua`.
+2. Run `hyprctl reload`.
 
 ## Uninstall
 
@@ -44,7 +55,10 @@ For `Super+Tab` / `Super+Backspace` bindings, add `dofile(os.getenv("HOME") .. "
 omarchy plugin disable luke.omagami && omarchy plugin remove luke.omagami
 ```
 
-**Companion app:** use **Settings → Advanced → Remove Omagami** (and remove the `hyprland.lua` line from `~/.config/hypr/bindings.lua` if added).
+**App:**
+
+1. Use **Settings → Advanced → Remove Omagami**.
+2. If you added the `hyprland.lua` line to `~/.config/hypr/bindings.lua`, remove it.
 
 ## License
 
