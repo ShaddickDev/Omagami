@@ -9,7 +9,7 @@ Omagami is a customizable per-monitor status bar (`luke.omagami`) and a native Q
 ## Shell Plugin
 
 - **Status bar** — Top, bottom, left or right edge. Solid, glassy or transparent background. Pill or default style. Quick workspace pills.
-- **Bar widget** — Click it to change the bar's edge or style, or to open the Omagami app. Left-click a space pill to switch to it, or middle-click for Displays.
+- **Bar widget** — Click the prism to open the Omagami app, or right-click it to change the bar's edge or style. Left-click a space pill to switch to it, or middle-click for Displays.
 
 ## Omagami App
 

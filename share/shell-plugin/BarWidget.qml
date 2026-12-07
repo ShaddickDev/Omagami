@@ -784,10 +784,10 @@ BarWidget {
       iconComponent: origamiIconComponent
       active: root.panelOpen
       useActiveColor: false
-      tooltipText: strings.t("omagami.tooltip")
       onPressed: function(button) {
-        if (button === Qt.RightButton) { root.triggerFold(); root.runDetached("omagami") }
-        else if (button === Qt.MiddleButton) { root.triggerFold(); root.runDetached("omagami --displays") }
+        root.triggerFold()
+        if (button === Qt.LeftButton) root.runDetached("omagami")
+        else if (button === Qt.MiddleButton) root.runDetached("omagami --displays")
         else root.toggle()
       }
     }

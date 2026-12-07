@@ -21,7 +21,7 @@
       <stop offset="1" stop-color="{{ icon_paper }}" stop-opacity="0"/>
     </linearGradient>
   </defs>
-  <g>
+  <g transform="translate(256 256) scale(0.857142857) translate(-256 -256)">
     <!-- Hard papercraft drop shadow -->
     <polygon points="122,94 390,94 472,218 256,472 40,218" fill="{{ icon_shadow }}"/>
 

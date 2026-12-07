@@ -35,7 +35,7 @@
     <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="16" cy="15.5" r="14.8" fx="16" fy="15.5"><stop offset="0" stop-color="#86d7f9" stop-opacity="0.24"/><stop offset="0.55" stop-color="#f06ad1" stop-opacity="0.1"/><stop offset="1" stop-color="#f06ad1" stop-opacity="0"/></radialGradient>
     <clipPath id="diamondClip"><polygon points="7.4,4.2 24.6,4.2 29.8,12.6 16,28.8 2.1999999999999993,12.6"/></clipPath>
   </defs>
-  <g transform="scale(16.0)">
+  <g transform="translate(256 256) scale(0.857142857) translate(-256 -256) scale(16.0)">
     <rect width="32" height="32" fill="url(#glow)"/>
     <g clip-path="url(#diamondClip)">
       <polygon points="7.400,4.200 7.446,4.200 4.600,8.400" fill="url(#g1)"/>
