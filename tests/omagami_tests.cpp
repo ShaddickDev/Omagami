@@ -1800,31 +1800,21 @@ private slots:
         QVERIFY(item(mainWin->contentItem(), "cornerStrengthSlider"));
         QVERIFY(item(mainWin->contentItem(), "borderStrengthSlider"));
 
-        // Verify scratch/dropdown terminal (special:qconsole) shows dedicated dropdown terminal icon
-        // while a regular Workspace 1 AI agent instance keeps its normal app icon path.
+        // Verify scratch/dropdown terminal (special:qconsole) is omitted from Super+Tab HUD
+        // so it never collides with regular Workspace AI agent instances.
         const QByteArray oldPath = qgetenv("PATH");
         qputenv("PATH", dir.path().toUtf8());
         backend.loadEntries(QJsonDocument::fromJson(R"([
             {"address":"0xaa","class":"org.omarchy.agent","title":"◆ Antigravity","workspace":{"address":"special:qconsole","type":"special","name":"special:qconsole"},"monitor":0,"focusHistoryID":0},
-            {"address":"0xbb","class":"org.omarchy.agent","title":"◆ Antigravity","workspace":{"id":1,"name":"1"},"monitor":0,"focusHistoryID":1}
+            {"address":"0xbb","class":"org.omarchy.agent","title":"◆ Antigravity","workspace":{"id":1,"name":"1"},"monitor":0,"focusHistoryID":1},
+            {"address":"0xcc","class":"google-chrome","title":"Docs","workspace":{"id":1,"name":"1"},"monitor":0,"focusHistoryID":2}
         ])").array(), QJsonDocument::fromJson(R"([{"id":1,"name":"1","monitor":"DP-1"}])").array());
         QVERIFY(QMetaObject::invokeMethod(hudWin, "step", QVariant(1), QVariant(QString("0xbb")), QVariant(1)));
-        hudWin->show();
-        QVERIFY(QTest::qWaitForWindowExposed(hudWin));
-        QTest::qWait(40);
-        int scratchIconCount = 0;
-        std::function<void(QQuickItem *)> countScratch = [&](QQuickItem *node) {
-            if (!node) return;
-            if (node->objectName() == QLatin1String("hudScratchTerminalIcon") && node->isVisible())
-                ++scratchIconCount;
-            for (auto *child : node->childItems())
-                countScratch(child);
-        };
-        countScratch(hudWin->contentItem());
-        QCOMPARE(scratchIconCount, 1);
-        auto *subtitle = item(hudWin->contentItem(), "hudActiveSubtitle");
-        QVERIFY(subtitle);
-        QCOMPARE(subtitle->property("text").toString(), QString("org.omarchy.agent · Dropdown terminal"));
+        const auto hudFrames = hudWin->property("displayFrames").toList();
+        QCOMPARE(hudFrames.size(), 2);
+        for (const auto &frame : hudFrames)
+            QVERIFY(frame.toMap().value("address").toString() != QLatin1String("0xaa"));
+        QCOMPARE(hudWin->property("selectedIndex").toInt(), 1);
         qputenv("PATH", oldPath);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));

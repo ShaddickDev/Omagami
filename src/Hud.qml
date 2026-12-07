@@ -35,7 +35,7 @@ ApplicationWindow {
     function motion(ms) { return motionEnabled && backend.animations ? ms : 0 }
 
     function collectMruFrames() {
-        const list = backend.results.filter(entry => entry.address && entry.address.length > 0)
+        const list = backend.results.filter(entry => entry.address && entry.address.length > 0 && !isScratchTerminal(entry))
         list.sort((a, b) => (a.recent ?? 9999) - (b.recent ?? 9999))
         return list
     }
@@ -80,7 +80,7 @@ ApplicationWindow {
     }
 
     function iconUrlFor(entry) {
-        if (!appIconsEnabled || !entry || isScratchTerminal(entry))
+        if (!appIconsEnabled || !entry)
             return ""
         const app = String(entry.app || "")
         const lower = app.toLowerCase()
@@ -106,7 +106,6 @@ ApplicationWindow {
         let where = ""
         if (isSpecial) {
             where = specialName === "minimized" ? qsTr("Minimized")
-                  : specialName === "qconsole" ? qsTr("Dropdown terminal")
                   : specialName === "scratchpad" ? qsTr("Scratchpad")
                   : (specialName.length > 0 ? specialName : qsTr("Special"))
         } else {
@@ -516,7 +515,6 @@ ApplicationWindow {
                         readonly property bool selected: index === hud.selectedIndex
                         readonly property string wsName: String(modelData.workspaceName || "")
                         readonly property bool isMinimized: wsName === "special:minimized"
-                        readonly property bool isScratchTerm: hud.isScratchTerminal(modelData)
                         width: hud.tileSize
                         height: hud.tileSize
                         z: 1
@@ -538,99 +536,13 @@ ApplicationWindow {
                             Behavior on scale { NumberAnimation { duration: hud.motion(110); easing.type: Easing.OutCubic } }
                             Behavior on opacity { NumberAnimation { duration: hud.motion(110); easing.type: Easing.OutCubic } }
 
-                            // Distinct dropdown-terminal icon for scratch/quake console so it never blends with normal AI instances
-                            Rectangle {
-                                id: scratchTerminalBadge
-                                objectName: iconTile.isScratchTerm ? "hudScratchTerminalIcon" : ""
-                                anchors.centerIn: parent
-                                width: 54
-                                height: 54
-                                radius: hud.badgeRadius
-                                visible: iconTile.isScratchTerm
-                                clip: true
-                                color: Qt.alpha(theme.background, theme.light ? 0.84 : 0.78)
-                                border.width: 1.25
-                                border.color: iconTile.selected
-                                    ? Qt.alpha(theme.accentText, 0.78)
-                                    : Qt.alpha(theme.foreground, 0.28)
-
-                                Canvas {
-                                    id: scratchTerminalCanvas
-                                    anchors.fill: parent
-                                    readonly property bool sel: iconTile.selected
-                                    readonly property color acc: theme.accent
-                                    readonly property color accText: theme.accentText
-                                    readonly property color fg: theme.foreground
-                                    readonly property color bg: theme.background
-                                    onSelChanged: requestPaint()
-                                    onAccChanged: requestPaint()
-                                    onAccTextChanged: requestPaint()
-                                    onFgChanged: requestPaint()
-                                    onBgChanged: requestPaint()
-                                    Component.onCompleted: requestPaint()
-                                    onPaint: {
-                                        const ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        const w = width
-                                        const h = height
-
-                                        // Top screen edge bar
-                                        ctx.fillStyle = Qt.alpha(acc, sel ? 0.42 : 0.28)
-                                        ctx.fillRect(0, 0, w, 8)
-
-                                        // Dropdown terminal body hanging from the top edge
-                                        const padX = 5
-                                        const paneY = 8
-                                        const paneH = 29
-                                        ctx.fillStyle = Qt.alpha(acc, sel ? 0.22 : 0.14)
-                                        ctx.fillRect(padX, paneY, w - padX * 2, paneH)
-
-                                        // Crisp terminal pane border (left, bottom, right)
-                                        ctx.strokeStyle = Qt.alpha(sel ? accText : fg, sel ? 0.90 : 0.68)
-                                        ctx.lineWidth = 1.6
-                                        ctx.lineJoin = "round"
-                                        ctx.beginPath()
-                                        ctx.moveTo(padX, paneY)
-                                        ctx.lineTo(padX, paneY + paneH)
-                                        ctx.lineTo(w - padX, paneY + paneH)
-                                        ctx.lineTo(w - padX, paneY)
-                                        ctx.stroke()
-
-                                        // ">_" terminal prompt inside the dropdown pane
-                                        ctx.strokeStyle = sel ? accText : fg
-                                        ctx.lineWidth = 2.2
-                                        ctx.lineCap = "round"
-                                        ctx.lineJoin = "round"
-                                        ctx.beginPath()
-                                        ctx.moveTo(14, 17)
-                                        ctx.lineTo(21, 22.5)
-                                        ctx.lineTo(14, 28)
-                                        ctx.stroke()
-
-                                        ctx.beginPath()
-                                        ctx.moveTo(25, 28)
-                                        ctx.lineTo(36, 28)
-                                        ctx.stroke()
-
-                                        // Downward drop chevron underneath the terminal pane
-                                        ctx.strokeStyle = accText
-                                        ctx.lineWidth = 2.0
-                                        ctx.beginPath()
-                                        ctx.moveTo(w * 0.5 - 6, 43)
-                                        ctx.lineTo(w * 0.5, 48)
-                                        ctx.lineTo(w * 0.5 + 6, 43)
-                                        ctx.stroke()
-                                    }
-                                }
-                            }
-
                             // Crisp themed monogram badge when no icon image is available
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: 54
                                 height: 54
                                 radius: hud.badgeRadius
-                                visible: !iconTile.isScratchTerm && appImg.status !== Image.Ready
+                                visible: appImg.status !== Image.Ready
                                 color: iconTile.selected
                                     ? Qt.alpha(theme.accent, theme.light ? 0.24 : 0.30)
                                     : Qt.alpha(theme.foreground, 0.11)
@@ -660,7 +572,7 @@ ApplicationWindow {
                                 smooth: true
                                 mipmap: true
                                 asynchronous: false
-                                visible: !iconTile.isScratchTerm && status === Image.Ready
+                                visible: status === Image.Ready
                             }
                         }
 
