@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" shape-rendering="crispEdges">
   <title>Omagami</title>
-  <desc>A pixel-art folded origami crane soaring right: a dark outline around pale paper and main accent wings, folded body, and highlight beak.</desc>
+  <desc>A pixel-art side-view brilliant-cut prism diamond: flat crown, wide girdle, and tapered lower pavilion in paper, main accent, and highlight gold.</desc>
   <!-- A 16 by 16 grid of 28 unit pixels (origin 32,32). Each color is one path of rectangles,
        with a hairline stroke of its own so no seam shows between neighbors. -->
-  <path fill="{{ icon_shadow }}" stroke="{{ icon_shadow }}" d="M144 60h28v28h-28zM340 60h28v28h-28zM116 88h28v112h-28zM172 88h28v56h-28zM312 88h28v28h-28zM368 88h28v84h-28zM200 144h28v28h-28zM284 116h28v56h-28zM228 172h56v28h-56zM60 172h56v28h-56zM32 200h28v56h-28zM396 144h28v28h-28zM424 172h56v28h-56zM60 256h56v28h-56zM396 200h56v28h-56zM116 284h28v56h-28zM368 228h28v56h-28zM144 340h56v28h-56zM340 284h28v56h-28zM200 368h28v56h-28zM312 340h28v56h-28zM284 396h28v28h-28zM228 424h56v28h-56z"/>
-  <path fill="{{ icon_paper }}" stroke="{{ icon_paper }}" d="M144 88h28v140h-28zM172 144h28v112h-28zM200 172h28v84h-28zM228 200h28v56h-28zM256 284h56v112h-56zM312 256h28v84h-28zM340 200h28v84h-28zM368 172h28v56h-28z"/>
-  <path fill="{{ icon_main }}" stroke="{{ icon_main }}" d="M60 200h56v56h-56zM116 200h28v84h-28zM144 228h56v84h-56zM200 256h56v56h-56zM256 200h56v84h-56zM284 172h28v28h-28zM312 116h28v140h-28zM340 88h28v112h-28z"/>
-  <path fill="{{ icon_body }}" stroke="{{ icon_body }}" d="M144 312h56v28h-56zM200 312h56v84h-56zM228 396h56v28h-56z"/>
-  <path fill="{{ icon_mark }}" stroke="{{ icon_mark }}" d="M312 116h28v56h-28zM284 172h28v28h-28zM396 172h56v28h-56z"/>
+  <path fill="{{ icon_shadow }}" stroke="{{ icon_shadow }}" d="M116 60h280v28h-280zM88 88h28v28h-28zM396 88h28v28h-28zM60 116h28v28h-28zM424 116h28v28h-28zM32 144h28v84h-28zM452 144h28v84h-28zM60 228h28v28h-28zM424 228h28v28h-28zM88 256h28v28h-28zM396 256h28v28h-28zM116 284h28v28h-28zM368 284h28v28h-28zM144 312h28v28h-28zM340 312h28v28h-28zM172 340h28v28h-28zM312 340h28v28h-28zM200 368h28v28h-28zM284 368h28v28h-28zM228 396h56v28h-56z"/>
+  <path fill="{{ icon_paper }}" stroke="{{ icon_paper }}" d="M116 88h84v28h-84zM88 116h112v28h-112zM60 144h112v28h-112z"/>
+  <path fill="{{ icon_mark }}" stroke="{{ icon_mark }}" d="M200 88h112v56h-112zM172 144h168v28h-168z"/>
+  <path fill="{{ icon_main }}" stroke="{{ icon_main }}" d="M312 88h84v28h-84zM312 116h112v28h-112zM340 144h112v28h-112zM172 200h168v84h-168zM200 284h112v56h-112zM228 340h56v56h-56zM340 200h112v28h-112zM340 228h84v28h-84zM340 256h56v28h-56zM312 284h56v28h-56zM312 312h28v28h-28z"/>
+  <path fill="{{ icon_body }}" stroke="{{ icon_body }}" d="M60 172h392v28h-392zM60 200h112v28h-112zM88 228h84v28h-84zM116 256h56v28h-56zM144 284h56v28h-56zM172 312h28v28h-28zM200 340h28v28h-28z"/>
 </svg>

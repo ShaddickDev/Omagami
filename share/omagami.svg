@@ -1,47 +1,114 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <title>Omagami</title>
   <defs>
-    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#7aa2f7"/>
-      <stop offset="1" stop-color="#5678d6"/>
+    <clipPath id="diamondClip">
+      <polygon points="122,78 390,78 472,202 256,456 40,202"/>
+    </clipPath>
+    <!-- Iridescent origami prism facet gradients -->
+    <linearGradient id="iridAqua" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#c4fff9"/>
+      <stop offset="0.55" stop-color="#5eead4"/>
+      <stop offset="1" stop-color="#60a5fa"/>
     </linearGradient>
-    <linearGradient id="paperShade" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#f2f6fc"/>
-      <stop offset="1" stop-color="#d4dfee"/>
+    <linearGradient id="iridPearl" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset="0.45" stop-color="#bae6fd"/>
+      <stop offset="1" stop-color="#c4b5fd"/>
+    </linearGradient>
+    <linearGradient id="iridGoldRose" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fef08a"/>
+      <stop offset="0.5" stop-color="#f9a8d4"/>
+      <stop offset="1" stop-color="#c084fc"/>
+    </linearGradient>
+    <linearGradient id="iridViolet" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#a78bfa"/>
+      <stop offset="0.55" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="iridDeepLeft" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#312e81"/>
+      <stop offset="0.55" stop-color="#4c1d95"/>
+      <stop offset="1" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="iridPrismCore" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#67e8f9"/>
+      <stop offset="0.45" stop-color="#a855f7"/>
+      <stop offset="1" stop-color="#ec4899"/>
+    </linearGradient>
+    <linearGradient id="iridDeepRight" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#7c3aed"/>
+      <stop offset="0.5" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="iridLowerMid" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f472b6"/>
+      <stop offset="0.55" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <!-- Diagonal glossy mirror reflection sheen -->
+    <linearGradient id="mirrorSheen" x1="0" y1="0" x2="1" y2="0.7">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.34" stop-color="#a5f3fc" stop-opacity=".22"/>
+      <stop offset="0.48" stop-color="#ffffff" stop-opacity=".68"/>
+      <stop offset="0.56" stop-color="#f5d0fe" stop-opacity=".28"/>
+      <stop offset="0.72" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
   </defs>
-  <g transform="translate(0 6)">
-    <!-- Papercraft hard drop shadow -->
-    <g transform="translate(0 13)" fill="#131722" opacity=".36">
-      <polygon points="56,198 176,264 150,334"/>
-      <polygon points="176,264 134,82 276,210"/>
-      <polygon points="240,294 276,210 388,80 342,262"/>
-      <polygon points="150,334 240,294 342,262 272,424"/>
-      <polygon points="342,262 406,158 424,206 322,318"/>
-      <polygon points="406,158 468,194 424,206"/>
+
+  <g>
+    <!-- Soft papercraft drop shadow -->
+    <polygon points="122,94 390,94 472,218 256,472 40,218" fill="#131722" opacity=".36"/>
+
+    <!-- Folded origami triangular prism facets -->
+    <g clip-path="url(#diamondClip)">
+      <!-- Crown origami triangles (chevron star folds) -->
+      <polygon points="122,78 196,78 164,202" fill="url(#iridPearl)"/>
+      <polygon points="122,78 164,202 40,202" fill="url(#iridAqua)"/>
+      <polygon points="196,78 316,78 256,144" fill="url(#iridPearl)"/>
+      <polygon points="196,78 256,144 164,202" fill="url(#iridGoldRose)"/>
+      <polygon points="316,78 348,202 256,144" fill="url(#iridAqua)"/>
+      <polygon points="256,144 348,202 164,202" fill="url(#iridPrismCore)"/>
+      <polygon points="316,78 390,78 348,202" fill="url(#iridGoldRose)"/>
+      <polygon points="390,78 472,202 348,202" fill="url(#iridViolet)"/>
+
+      <!-- Pavilion origami kite triangles (upper inverted folds + lower point folds) -->
+      <polygon points="40,202 164,202 128,304" fill="url(#iridViolet)"/>
+      <polygon points="40,202 128,304 256,456" fill="url(#iridDeepLeft)"/>
+      <polygon points="164,202 256,312 128,304" fill="url(#iridAqua)"/>
+      <polygon points="128,304 256,312 256,456" fill="url(#iridDeepRight)"/>
+
+      <polygon points="164,202 348,202 256,312" fill="url(#iridLowerMid)"/>
+      <polygon points="348,202 384,304 256,312" fill="url(#iridGoldRose)"/>
+      <polygon points="256,312 384,304 256,456" fill="url(#iridPrismCore)"/>
+
+      <polygon points="348,202 472,202 384,304" fill="url(#iridAqua)"/>
+      <polygon points="384,304 472,202 256,456" fill="url(#iridDeepLeft)"/>
+
+      <!-- Glossy sweeping reflection sheen -->
+      <rect x="20" y="60" width="472" height="410" fill="url(#mirrorSheen)"/>
     </g>
 
-    <!-- Folded origami crane facets -->
-    <g stroke="#1e2430" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
-      <!-- Tail fold (left) -->
-      <polygon points="56,198 176,264 240,294 150,334" fill="url(#main)"/>
-
-      <!-- Back wing (upper left, bright paper) -->
-      <polygon points="176,264 134,82 276,210 240,294" fill="url(#paperShade)"/>
-
-      <!-- Front soaring wing (upper right, accent main + highlight fold) -->
-      <polygon points="240,294 276,210 388,80 342,262" fill="url(#main)"/>
-      <polygon points="276,210 388,80 326,232" fill="#ffd60a"/>
-
-      <!-- Neck fold cleanly joined into the chest -->
-      <polygon points="342,262 406,158 424,206 322,318" fill="url(#paperShade)"/>
-
-      <!-- Folded diamond keel (dark shadow facet + lit paper facet) -->
-      <polygon points="150,334 240,294 272,424" fill="#1e2430"/>
-      <polygon points="240,294 342,262 272,424" fill="url(#paperShade)"/>
-
-      <!-- Head & beak fold (highlight gold) -->
-      <polygon points="406,158 468,194 424,206" fill="#ffd60a"/>
+    <!-- Luminous white origami mountain/valley crease highlights -->
+    <g fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round" opacity=".72">
+      <line x1="40" y1="202" x2="472" y2="202"/>
+      <polyline points="122,78 164,202 128,304 256,456"/>
+      <polyline points="196,78 164,202 256,312 348,202 316,78"/>
+      <polyline points="196,78 256,144 316,78"/>
+      <line x1="256" y1="144" x2="164" y2="202"/>
+      <line x1="256" y1="144" x2="348" y2="202"/>
+      <polyline points="390,78 348,202 384,304 256,456"/>
+      <line x1="128" y1="304" x2="256" y2="312"/>
+      <line x1="256" y1="312" x2="384" y2="304"/>
+      <line x1="256" y1="312" x2="256" y2="456"/>
     </g>
+
+    <!-- Crisp dark outer origami silhouette -->
+    <polygon points="122,78 390,78 472,202 256,456 40,202"
+             fill="none" stroke="#1e2430" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+
+    <!-- 4-point specular reflection star glint -->
+    <polygon points="164,158 174,192 208,202 174,212 164,246 154,212 120,202 154,192"
+             fill="#ffffff" opacity=".95"/>
   </g>
 </svg>

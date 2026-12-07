@@ -19,31 +19,39 @@ BarWidget {
   onUnderFullscreenChanged: { if (underFullscreen && panelOpen) close() }
   readonly property Item openPanelIndicatorItem: origamiButton
   property bool popoutSwitchClosing: false
-  property real foldProgress: 0.0
+  property real rotPhase: 0.32
+  property real colorPhase: 0.08
+  property real sheenPhase: 0.22
+  property real spinBoost: 0.0
+  property real flashBoost: 0.0
   property bool omagamiWasActive: false
 
-  SequentialAnimation {
-    id: origamiFoldAnim
-    NumberAnimation {
-      target: root
-      property: "foldProgress"
-      to: 1.0
-      duration: Style.duration(95)
-      easing.type: Easing.OutCubic
-    }
-    NumberAnimation {
-      target: root
-      property: "foldProgress"
-      to: 0.0
-      duration: Style.duration(170)
-      easing.type: Easing.OutCubic
+  FrameAnimation {
+    id: prismFrameAnim
+    running: root.visible && Style.duration(1) > 0
+    onTriggered: {
+      var dt = Math.min(frameTime, 0.05)
+      var baseSpeed = root.panelOpen ? 0.72 : 0.44
+      var omega = baseSpeed + root.spinBoost
+      root.rotPhase = (root.rotPhase + omega * dt) % (Math.PI * 2.0)
+      root.colorPhase = (root.colorPhase + (0.12 + root.spinBoost * 0.06) * dt) % 1.0
+      root.sheenPhase = (root.sheenPhase + (0.24 + root.spinBoost * 0.12) * dt) % 1.0
+      if (root.spinBoost > 0.001)
+        root.spinBoost *= Math.exp(-dt * 3.6)
+      else
+        root.spinBoost = 0.0
+      if (root.flashBoost > 0.001)
+        root.flashBoost *= Math.exp(-dt * 4.2)
+      else
+        root.flashBoost = 0.0
     }
   }
 
   function triggerFold() {
     if (Style.duration(1) <= 0)
       return
-    origamiFoldAnim.restart()
+    root.spinBoost = Math.min(4.8, root.spinBoost + 3.0)
+    root.flashBoost = Math.min(1.0, root.flashBoost + 0.85)
   }
 
   readonly property string homeDir: Quickshell.env("HOME")
@@ -516,7 +524,7 @@ BarWidget {
   implicitWidth: root.vertical ? root.barSize : stripLayout.implicitWidth
   implicitHeight: root.vertical ? stripLayout.implicitHeight : root.barSize
 
-  // Monochrome folded-paper origami crane emblem (no color tint), with smooth wing-fold animation.
+  // Continuously rotating iridescent origami prism diamond emblem (side view) with rigid 3D facets & glossy reflection.
   Component {
     id: origamiIconComponent
     Item {
@@ -528,11 +536,14 @@ BarWidget {
       height: iconBox
 
       readonly property color inkColor: root.fg
-      readonly property real fold: root.foldProgress
+      readonly property real rot: root.rotPhase
+      readonly property real colorShift: root.colorPhase
+      readonly property real sheen: root.sheenPhase
+      readonly property real flash: root.flashBoost
       readonly property bool active: root.panelOpen
 
       onInkColorChanged: origamiCanvas.requestPaint()
-      onFoldChanged: origamiCanvas.requestPaint()
+      onRotChanged: origamiCanvas.requestPaint()
       onActiveChanged: origamiCanvas.requestPaint()
       onWidthChanged: origamiCanvas.requestPaint()
       onHeightChanged: origamiCanvas.requestPaint()
@@ -549,65 +560,210 @@ BarWidget {
           var ctx = getContext("2d")
           ctx.clearRect(0, 0, width, height)
           var s = Math.min(width, height) / 20.0
-          var f = Math.max(0, Math.min(1, origamiWrap.fold))
           var ink = origamiWrap.inkColor
+          var step = Math.PI / 3.0
+          var rot = ((origamiWrap.rot % step) + step) % step
+          var tShift = origamiWrap.colorShift
+          var sheen = origamiWrap.sheen
+          var flash = origamiWrap.flash
+          var liftScale = 1.0 + flash * 0.055
+
+          var iridStops = [
+            [174, 0.86, 0.72],
+            [198, 0.90, 0.70],
+            [228, 0.86, 0.68],
+            [268, 0.84, 0.70],
+            [318, 0.86, 0.72],
+            [350, 0.84, 0.76],
+            [38,  0.86, 0.74],
+            [174, 0.86, 0.72]
+          ]
+          function iridColor(tVal, lightShift, alpha) {
+            var t = ((tVal % 1.0) + 1.0) % 1.0
+            var pos = t * (iridStops.length - 1)
+            var idx = Math.floor(pos)
+            var frac = pos - idx
+            var a = iridStops[idx]
+            var b = iridStops[idx + 1]
+            var dh = b[0] - a[0]
+            if (dh > 180) dh -= 360
+            if (dh < -180) dh += 360
+            var h = (((a[0] + dh * frac) % 360.0) + 360.0) % 360.0
+            var sat = a[1] + (b[1] - a[1]) * frac
+            var light = Math.max(0.28, Math.min(0.92, a[2] + (b[2] - a[2]) * frac + lightShift))
+            return Qt.hsla(h / 360.0, sat, light, alpha)
+          }
+
+          function fillTri(x0, y0, x1, y1, x2, y2, tA, tB, lit, depth) {
+            var grad = ctx.createLinearGradient(x0, y0, x2, y2)
+            var shiftTop = (lit - 0.45) * 0.24 - depth * 0.16 + 0.05 + flash * 0.05
+            var shiftBot = (lit - 0.45) * 0.20 - depth * 0.22 - 0.04
+            var alpha = origamiWrap.active ? 0.98 : (0.90 + flash * 0.08)
+            grad.addColorStop(0.0, iridColor(tA, shiftTop, alpha))
+            grad.addColorStop(1.0, iridColor(tB, shiftBot, alpha))
+            ctx.beginPath()
+            ctx.moveTo(x0, y0)
+            ctx.lineTo(x1, y1)
+            ctx.lineTo(x2, y2)
+            ctx.closePath()
+            ctx.fillStyle = grad
+            ctx.fill()
+          }
 
           ctx.save()
-          ctx.scale(s, s)
+          ctx.translate(width * 0.5, height * 0.5)
+          ctx.scale(s * liftScale, s * liftScale)
+          ctx.translate(-10.0, -10.0)
           ctx.lineCap = "round"
           ctx.lineJoin = "round"
-          ctx.strokeStyle = ink
-          ctx.lineWidth = 1.15
 
-          var backTipX = 5.4 + f * 2.4
-          var backTipY = 2.6 + f * 4.5
-          var frontTipX = 14.6 - f * 2.1
-          var frontTipY = 2.4 + f * 4.4
+          var cx = 10.0
+          var crownY = 2.0
+          var midCrownY = 4.7
+          var girdleY = 7.4
+          var midPavY = 12.4
+          var culetY = 18.2
+          var crownHalfW = 5.8
+          var midCrownHalfW = 7.5
+          var girdleHalfW = 9.0
+          var midPavHalfW = 5.0
 
-          // Tail + keel silhouette (clean monochrome negative space at bar scale)
+          ctx.save()
           ctx.beginPath()
-          ctx.moveTo(1.5, 8.4)
-          ctx.lineTo(6.8, 10.8)
-          ctx.lineTo(9.4, 12.0)
-          ctx.lineTo(13.2, 10.6)
-          ctx.lineTo(10.5, 17.4)
-          ctx.lineTo(5.8, 13.8)
+          ctx.moveTo(cx - crownHalfW, crownY)
+          ctx.lineTo(cx + crownHalfW, crownY)
+          ctx.lineTo(cx + girdleHalfW, girdleY)
+          ctx.lineTo(cx, culetY)
+          ctx.lineTo(cx - girdleHalfW, girdleY)
           ctx.closePath()
-          ctx.fillStyle = Qt.rgba(ink.r, ink.g, ink.b, origamiWrap.active ? 0.26 : 0.14)
-          ctx.fill()
+          ctx.clip()
+
+          var creaseSegs = []
+          var ridgeAngles = []
+
+          for (var k = -2; k <= 2; ++k) {
+            var rawA0 = -Math.PI * 0.5 + rot + k * step
+            var rawA1 = rawA0 + step
+            if (rawA1 <= -Math.PI * 0.5 + 0.001 || rawA0 >= Math.PI * 0.5 - 0.001)
+              continue
+
+            var a0 = Math.max(-Math.PI * 0.5, rawA0)
+            var a1 = Math.min(Math.PI * 0.5, rawA1)
+            var midA = (rawA0 + rawA1) * 0.5
+            var clampedMidA = Math.max(-Math.PI * 0.5, Math.min(Math.PI * 0.5, midA))
+
+            var u0 = Math.sin(a0)
+            var u1 = Math.sin(a1)
+            var uMid = Math.sin(clampedMidA)
+
+            if (rawA0 > -Math.PI * 0.5 && rawA0 < Math.PI * 0.5)
+              ridgeAngles.push(rawA0)
+
+            var tx0 = cx + u0 * crownHalfW
+            var tx1 = cx + u1 * crownHalfW
+            var gx0 = cx + u0 * girdleHalfW
+            var gx1 = cx + u1 * girdleHalfW
+            var cmx = cx + uMid * midCrownHalfW
+            var pmx = cx + uMid * midPavHalfW
+
+            var lit = Math.max(0.0, Math.cos(clampedMidA + 0.36))
+            var litL = Math.max(0.0, Math.cos(clampedMidA + 0.62))
+            var litR = Math.max(0.0, Math.cos(clampedMidA + 0.08))
+            var baseT = (uMid + 1.0) * 0.32 + tShift
+
+            fillTri(tx0, crownY, tx1, crownY, cmx, midCrownY, baseT - 0.06, baseT + 0.08, Math.min(1.0, lit + 0.30), 0.0)
+            fillTri(tx0, crownY, cmx, midCrownY, gx0, girdleY, baseT + 0.08, baseT + 0.24, Math.min(1.0, litL + 0.14), 0.10)
+            fillTri(tx1, crownY, gx1, girdleY, cmx, midCrownY, baseT + 0.20, baseT + 0.36, Math.max(0.14, litR), 0.16)
+            fillTri(gx0, girdleY, cmx, midCrownY, gx1, girdleY, baseT + 0.30, baseT + 0.46, Math.min(1.0, lit + 0.08), 0.12)
+
+            fillTri(gx0, girdleY, gx1, girdleY, pmx, midPavY, baseT + 0.12, baseT + 0.30, Math.min(1.0, lit + 0.12), 0.16)
+            fillTri(gx0, girdleY, pmx, midPavY, cx, culetY, baseT + 0.34, baseT + 0.52, Math.max(0.08, litL * 0.72), 0.44)
+            fillTri(pmx, midPavY, gx1, girdleY, cx, culetY, baseT - 0.10, baseT + 0.14, Math.max(0.12, litR * 0.84), 0.30)
+
+            var vis = Math.max(0.0, Math.cos(clampedMidA))
+            if (vis > 0.12) {
+              creaseSegs.push([tx0, crownY, cmx, midCrownY])
+              creaseSegs.push([tx1, crownY, cmx, midCrownY])
+              creaseSegs.push([gx0, girdleY, cmx, midCrownY])
+              creaseSegs.push([gx1, girdleY, cmx, midCrownY])
+              creaseSegs.push([gx0, girdleY, pmx, midPavY])
+              creaseSegs.push([gx1, girdleY, pmx, midPavY])
+              creaseSegs.push([pmx, midPavY, cx, culetY])
+            }
+          }
+
+          // Continuous sweeping mirror reflection sheen
+          var sweepX = -6.0 + sheen * 32.0
+          var refl = ctx.createLinearGradient(sweepX - 5.2, 2.0, sweepX + 5.2, 16.0)
+          refl.addColorStop(0.0, "transparent")
+          refl.addColorStop(0.5, Qt.rgba(1, 1, 1, 0.58 + flash * 0.28))
+          refl.addColorStop(1.0, "transparent")
+          ctx.fillStyle = refl
+          ctx.fillRect(0, 0, 20, 20)
+
+          // Internal origami fold creases
+          ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.54)
+          ctx.lineWidth = 0.55
+          ctx.beginPath()
+          ctx.moveTo(cx - girdleHalfW, girdleY)
+          ctx.lineTo(cx + girdleHalfW, girdleY)
+          for (var r = 0; r < ridgeAngles.length; ++r) {
+            var u = Math.sin(ridgeAngles[r])
+            ctx.moveTo(cx + u * crownHalfW, crownY)
+            ctx.lineTo(cx + u * girdleHalfW, girdleY)
+            ctx.lineTo(cx, culetY)
+          }
+          for (var c = 0; c < creaseSegs.length; ++c) {
+            var seg = creaseSegs[c]
+            ctx.moveTo(seg[0], seg[1])
+            ctx.lineTo(seg[2], seg[3])
+          }
           ctx.stroke()
 
-          // Back wing (open crisp paper outline)
+          ctx.restore() // end diamond clip
+
+          // Crisp outer side-view diamond contour
+          ctx.strokeStyle = Qt.rgba(ink.r, ink.g, ink.b, 0.88)
+          ctx.lineWidth = 1.05
           ctx.beginPath()
-          ctx.moveTo(6.8, 10.8)
-          ctx.lineTo(backTipX, backTipY)
-          ctx.lineTo(10.8, 8.6)
-          ctx.lineTo(9.4, 12.0)
+          ctx.moveTo(cx - crownHalfW, crownY)
+          ctx.lineTo(cx + crownHalfW, crownY)
+          ctx.lineTo(cx + girdleHalfW, girdleY)
+          ctx.lineTo(cx, culetY)
+          ctx.lineTo(cx - girdleHalfW, girdleY)
           ctx.closePath()
           ctx.stroke()
 
-          // Front soaring wing (bold accent facet for unmistakable crane silhouette)
-          ctx.beginPath()
-          ctx.moveTo(9.4, 12.0)
-          ctx.lineTo(10.8, 8.6)
-          ctx.lineTo(frontTipX, frontTipY)
-          ctx.lineTo(13.2, 10.6)
-          ctx.closePath()
-          ctx.fillStyle = Qt.rgba(ink.r, ink.g, ink.b, origamiWrap.active ? 0.52 : 0.36)
-          ctx.fill()
-          ctx.stroke()
-
-          // Neck + beak
-          ctx.beginPath()
-          ctx.moveTo(13.2, 10.6)
-          ctx.lineTo(16.0, 6.2)
-          ctx.lineTo(18.7, 7.6)
-          ctx.lineTo(16.5, 8.4)
-          ctx.lineTo(12.6, 13.0)
-          ctx.stroke()
+          // Smoothly blooming 4-point reflection sparkle on each ridge passing the light sweet spot
+          for (var r = 0; r < ridgeAngles.length; ++r) {
+            var ra = ridgeAngles[r]
+            var spark = Math.pow(Math.max(0.0, Math.cos(ra + 0.42)), 10.0)
+            if (spark > 0.06) {
+              var sx = cx + Math.sin(ra) * girdleHalfW
+              var sy = girdleY
+              var arm = (1.1 + 1.5 * spark) * (1.0 + flash * 0.30)
+              var waist = arm * 0.24
+              ctx.fillStyle = Qt.rgba(1, 1, 1, Math.min(1.0, spark * 0.95))
+              ctx.beginPath()
+              ctx.moveTo(sx, sy - arm)
+              ctx.lineTo(sx + waist, sy - waist)
+              ctx.lineTo(sx + arm, sy)
+              ctx.lineTo(sx + waist, sy + waist)
+              ctx.lineTo(sx, sy + arm)
+              ctx.lineTo(sx - waist, sy + waist)
+              ctx.lineTo(sx - arm, sy)
+              ctx.lineTo(sx - waist, sy - waist)
+              ctx.closePath()
+              ctx.fill()
+            }
+          }
 
           ctx.restore()
         }
+      }
+
+      HoverHandler {
+        onHoveredChanged: if (hovered) root.triggerFold()
       }
     }
   }

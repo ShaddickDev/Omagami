@@ -40,7 +40,7 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property int controlRadius: Math.min(8, theme.radius)
-    readonly property int uiRadius: theme.radius > 0 ? Math.min(8, theme.radius) : 6
+    readonly property int uiRadius: Math.max(7, Math.min(10, theme.radius))
     readonly property int cardRadius: Math.min(12, theme.radius)
     readonly property int chipRadius: Math.min(6, theme.radius)
     readonly property color cardFill: Qt.alpha(theme.foreground, theme.light ? 0.045 : 0.055)
@@ -359,29 +359,35 @@ ApplicationWindow {
         confirmRemoveThemeSlug = ""
         syncDraftMonitors(false)
         backend.refreshThemes()
-        if (themesTab === 1)
+        if (themesTab === 2)
             backend.fetchThemeCatalog(false)
         pages.currentIndex = 4
-        if (themesTab === 1)
-            discoverSearchField.forceActiveFocus()
-        else if (themesTab === 2)
+        if (themesTab === 0)
             themesPage.forceActiveFocus()
-        else
+        else if (themesTab === 1)
             themeSearchField.forceActiveFocus()
-    }
-
-    function openDiscoverThemes() {
-        themesTab = 1
-        backend.clearError()
-        backend.fetchThemeCatalog(false)
-        discoverSearchField.forceActiveFocus()
+        else
+            discoverSearchField.forceActiveFocus()
     }
 
     function openThemeBar() {
-        themesTab = 2
+        themesTab = 0
         backend.clearError()
         syncDraftMonitors(false)
         themesPage.forceActiveFocus()
+    }
+
+    function openInstalledThemes() {
+        themesTab = 1
+        backend.clearError()
+        themeSearchField.forceActiveFocus()
+    }
+
+    function openDiscoverThemes() {
+        themesTab = 2
+        backend.clearError()
+        backend.fetchThemeCatalog(false)
+        discoverSearchField.forceActiveFocus()
     }
 
     readonly property var filteredDiscoverThemes: {
@@ -615,13 +621,13 @@ ApplicationWindow {
         } else if (pages.currentIndex === 4 && index >= 0 && index <= 2) {
             window.themesTab = index
             if (index === 0) {
-                themeSearchField.forceActiveFocus()
-            } else if (index === 1) {
-                backend.fetchThemeCatalog(false)
-                discoverSearchField.forceActiveFocus()
-            } else {
                 window.syncDraftMonitors(false)
                 themesPage.forceActiveFocus()
+            } else if (index === 1) {
+                themeSearchField.forceActiveFocus()
+            } else {
+                backend.fetchThemeCatalog(false)
+                discoverSearchField.forceActiveFocus()
             }
         }
     }
@@ -805,6 +811,7 @@ ApplicationWindow {
         implicitWidth: Math.max(btnRow.implicitWidth + leftPadding + rightPadding, 56)
         implicitHeight: buttonHeight
         hoverEnabled: true
+        focusPolicy: Qt.TabFocus
 
         background: Rectangle {
             radius: window.uiRadius
@@ -822,17 +829,17 @@ ApplicationWindow {
                                 ? Qt.alpha(theme.foreground, btn.down ? 0.15 : btn.hovered ? 0.09 : 0.0)
                                 : Qt.alpha(theme.foreground, btn.down ? 0.16 : btn.hovered ? 0.12 : 0.07)
             border.width: btn.primary
-                ? (btn.activeFocus ? 2 : 0)
+                ? (btn.visualFocus ? 2 : 0)
                 : btn.ghost
-                    ? (btn.activeFocus ? 1 : 0)
+                    ? (btn.visualFocus ? 1 : 0)
                     : 1
             border.color: !btn.enabled
                 ? Qt.alpha(theme.foreground, 0.06)
                 : btn.primary
                     ? theme.foreground
                     : btn.danger
-                        ? Qt.alpha(window.dangerColor, btn.hovered || btn.activeFocus ? 0.72 : 0.34)
-                        : btn.active || btn.activeFocus
+                        ? Qt.alpha(window.dangerColor, btn.hovered || btn.visualFocus ? 0.72 : 0.34)
+                        : btn.active || btn.visualFocus
                             ? Qt.alpha(theme.accentText, 0.60)
                             : Qt.alpha(theme.foreground, btn.hovered ? 0.18 : 0.11)
             scale: btn.down ? 0.98 : 1
@@ -887,11 +894,11 @@ ApplicationWindow {
         property var items: []
         property string currentId: ""
         property bool compact: false
-        // Web UI navigation variants:
-        //  "segmented" : recessed track with sliding elevated thumb (option selectors)
-        //  "nav"       : borderless header navbar links with sliding bottom indicator
-        //  "tabs"      : underline section tabs resting on a full-width hairline
-        //  "pills"     : standalone rounded filter chips with no outer box
+        // Unified navigation & control variants:
+        //  "nav"       : elevated header pill-dock with sliding accent-tinted thumb
+        //  "tabs"      : full-width section tabs on a hairline with soft active wash & sliding bar
+        //  "segmented" : recessed option track with sliding accent-tinted thumb
+        //  "pills"     : crisp standalone filter chips matching toolbar control geometry
         property string variant: "segmented"
         signal picked(string value)
 
@@ -899,6 +906,7 @@ ApplicationWindow {
         readonly property bool isTabs: variant === "tabs"
         readonly property bool isPills: variant === "pills"
         readonly property bool isSegmented: !isNav && !isTabs && !isPills
+        readonly property bool hasTrack: isNav || isSegmented
         readonly property int activeIndex: {
             for (let i = 0; i < items.length; ++i)
                 if (items[i] && items[i].key === currentId)
@@ -908,17 +916,21 @@ ApplicationWindow {
         readonly property Item activeButton: activeIndex >= 0 && activeIndex < segRepeater.count
             ? segRepeater.itemAt(activeIndex) : null
 
-        implicitWidth: isSegmented ? Math.max(120, segRow.implicitWidth + 6) : segRow.implicitWidth
-        implicitHeight: isTabs ? 34 : isNav ? 30 : isPills ? 28 : (compact ? 32 : 36)
-        radius: isSegmented ? window.uiRadius + 2 : 0
+        implicitWidth: isSegmented
+            ? Math.max(120, segRow.implicitWidth + 6)
+            : isNav
+                ? segRow.implicitWidth + 6
+                : segRow.implicitWidth
+        implicitHeight: isTabs ? 36 : isNav ? 34 : isPills ? 30 : (compact ? 30 : 34)
+        radius: isNav ? window.uiRadius + 3 : isSegmented ? window.uiRadius + 2 : 0
         opacity: enabled ? 1.0 : 0.45
-        color: isSegmented
-            ? Qt.alpha(theme.foreground, theme.light ? 0.055 : 0.065)
+        color: hasTrack
+            ? Qt.alpha(theme.foreground, theme.light ? 0.048 : 0.058)
             : "transparent"
-        border.color: isSegmented ? Qt.alpha(theme.foreground, theme.light ? 0.11 : 0.10) : "transparent"
-        border.width: isSegmented ? 1 : 0
+        border.color: hasTrack ? Qt.alpha(theme.foreground, theme.light ? 0.11 : 0.11) : "transparent"
+        border.width: hasTrack ? 1 : 0
 
-        // Full-width bottom hairline for underline tabs
+        // Full-width bottom hairline for section tabs
         Rectangle {
             visible: seg.isTabs
             anchors.left: parent.left
@@ -928,33 +940,62 @@ ApplicationWindow {
             color: window.hairline
         }
 
-        // Sliding elevated thumb for segmented option controls
+        // Sliding accent-tinted thumb for primary "nav" dock and "segmented" selectors
         Rectangle {
-            visible: seg.isSegmented && !!seg.activeButton && seg.activeButton.width > 0
+            visible: seg.hasTrack && !!seg.activeButton && seg.activeButton.width > 0
             x: seg.activeButton ? segRow.x + seg.activeButton.x : 3
             y: 3
             width: seg.activeButton ? seg.activeButton.width : 0
             height: Math.max(0, seg.height - 6)
-            radius: window.uiRadius
-            color: Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+            radius: seg.isNav ? window.uiRadius : Math.max(5, window.uiRadius - 1)
+            color: seg.isNav
+                ? Qt.alpha(theme.accent, theme.light ? 0.18 : 0.22)
+                : Qt.alpha(theme.accent, theme.light ? 0.15 : 0.20)
             border.width: 1
-            border.color: Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.18)
-            Behavior on x { NumberAnimation { duration: window.motion(150); easing.type: Easing.OutCubic } }
-            Behavior on width { NumberAnimation { duration: window.motion(150); easing.type: Easing.OutCubic } }
+            border.color: seg.isNav
+                ? Qt.alpha(theme.accentText, theme.light ? 0.42 : 0.50)
+                : Qt.alpha(theme.accentText, theme.light ? 0.36 : 0.44)
+            Behavior on x { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
+
+            // Subtle top specular sheen on the active thumb
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 6
+                anchors.rightMargin: 6
+                anchors.topMargin: 1
+                height: 1
+                color: Qt.alpha(theme.light ? "#ffffff" : theme.accentText, theme.light ? 0.45 : 0.20)
+            }
         }
 
-        // Sliding accent underline indicator for "nav" and "tabs"
+        // Subtle sliding active wash for section "tabs"
         Rectangle {
-            visible: (seg.isNav || seg.isTabs) && !!seg.activeButton && seg.activeButton.width > 0
-            readonly property real inset: seg.isNav ? 8 : 4
+            visible: seg.isTabs && !!seg.activeButton && seg.activeButton.width > 0
+            x: seg.activeButton ? segRow.x + seg.activeButton.x : 0
+            y: 2
+            width: seg.activeButton ? seg.activeButton.width : 0
+            height: Math.max(0, seg.height - 8)
+            radius: window.uiRadius
+            color: Qt.alpha(theme.accent, theme.light ? 0.08 : 0.10)
+            Behavior on x { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
+        }
+
+        // Sliding crisp accent indicator flush on the hairline for "tabs"
+        Rectangle {
+            visible: seg.isTabs && !!seg.activeButton && seg.activeButton.width > 0
+            readonly property real inset: 8
             x: seg.activeButton ? segRow.x + seg.activeButton.x + inset : 0
-            y: seg.height - 2
-            width: seg.activeButton ? Math.max(12, seg.activeButton.width - inset * 2) : 0
-            height: 2
-            radius: 1
-            color: theme.accentText
-            Behavior on x { NumberAnimation { duration: window.motion(150); easing.type: Easing.OutCubic } }
-            Behavior on width { NumberAnimation { duration: window.motion(150); easing.type: Easing.OutCubic } }
+            y: seg.height - 2.5
+            width: seg.activeButton ? Math.max(14, seg.activeButton.width - inset * 2) : 0
+            height: 2.5
+            radius: 1.25
+            color: theme.accent
+            Behavior on x { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
         }
 
         RowLayout {
@@ -963,8 +1004,9 @@ ApplicationWindow {
             anchors.right: seg.isSegmented ? parent.right : undefined
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.margins: seg.isSegmented ? 3 : 0
-            spacing: seg.isPills ? 6 : seg.isTabs ? 4 : seg.isNav ? 2 : 2
+            anchors.margins: seg.hasTrack ? 3 : 0
+            anchors.bottomMargin: seg.isTabs ? 3 : (seg.hasTrack ? 3 : 0)
+            spacing: seg.isPills ? 6 : seg.isTabs ? 4 : 2
 
             Repeater {
                 id: segRepeater
@@ -977,27 +1019,46 @@ ApplicationWindow {
                     Layout.fillWidth: seg.isSegmented
                     Layout.fillHeight: true
                     Layout.preferredWidth: seg.isSegmented ? 1 : -1
-                    implicitWidth: segLabel.implicitWidth + (seg.isPills ? 22 : seg.isTabs ? 24 : seg.isNav ? 20 : 18)
+                    implicitWidth: segLabel.implicitWidth + (seg.isPills ? 22 : seg.isTabs ? 24 : seg.isNav ? 24 : 18)
                     padding: 0
                     hoverEnabled: true
+                    focusPolicy: Qt.TabFocus
                     onClicked: seg.picked(modelData.key)
 
-                    background: Rectangle {
-                        radius: seg.isPills ? height / 2 : window.uiRadius
-                        color: seg.isPills
-                            ? (segItem.selected
-                                ? Qt.alpha(theme.accent, theme.light ? 0.22 : 0.28)
-                                : segItem.hovered ? Qt.alpha(theme.foreground, 0.11) : Qt.alpha(theme.foreground, 0.055))
-                            : seg.isSegmented
-                                ? (segItem.hovered && !segItem.selected ? Qt.alpha(theme.foreground, 0.05) : "transparent")
-                                : (segItem.hovered ? Qt.alpha(theme.foreground, 0.06) : "transparent")
-                        border.width: segItem.activeFocus
-                            ? 1
-                            : (seg.isPills && segItem.selected ? 1 : 0)
-                        border.color: segItem.activeFocus
-                            ? theme.accentText
-                            : Qt.alpha(theme.accentText, 0.48)
-                        Behavior on color { ColorAnimation { duration: window.motion(110); easing.type: Easing.OutCubic } }
+                    background: Item {
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.topMargin: seg.isTabs ? 2 : 0
+                            anchors.bottomMargin: seg.isTabs ? 3 : 0
+                            radius: seg.isPills
+                                ? window.uiRadius
+                                : seg.isSegmented
+                                    ? Math.max(5, window.uiRadius - 1)
+                                    : window.uiRadius
+                            color: seg.isPills
+                                ? (segItem.selected
+                                    ? Qt.alpha(theme.accent, theme.light ? 0.18 : 0.24)
+                                    : segItem.hovered
+                                        ? Qt.alpha(theme.foreground, theme.light ? 0.10 : 0.11)
+                                        : Qt.alpha(theme.foreground, theme.light ? 0.048 : 0.058))
+                                : seg.hasTrack
+                                    ? (segItem.hovered && !segItem.selected ? Qt.alpha(theme.foreground, 0.06) : "transparent")
+                                    : (segItem.hovered && !segItem.selected ? Qt.alpha(theme.foreground, 0.065) : "transparent")
+                            border.width: segItem.visualFocus
+                                ? 1
+                                : (seg.isPills ? 1 : 0)
+                            border.color: segItem.visualFocus
+                                ? theme.accentText
+                                : seg.isPills
+                                    ? (segItem.selected
+                                        ? Qt.alpha(theme.accentText, theme.light ? 0.48 : 0.54)
+                                        : segItem.hovered
+                                            ? Qt.alpha(theme.foreground, 0.20)
+                                            : Qt.alpha(theme.foreground, theme.light ? 0.11 : 0.11))
+                                    : "transparent"
+                            Behavior on color { ColorAnimation { duration: window.motion(110); easing.type: Easing.OutCubic } }
+                            Behavior on border.color { ColorAnimation { duration: window.motion(110); easing.type: Easing.OutCubic } }
+                        }
                     }
 
                     contentItem: RelayLabel {
@@ -1008,7 +1069,7 @@ ApplicationWindow {
                         font.pixelSize: seg.isNav ? 12 : (seg.compact ? 11 : 12)
                         font.weight: segItem.selected ? Font.DemiBold : Font.Medium
                         color: segItem.selected
-                            ? (seg.isPills ? theme.accentText : theme.foreground)
+                            ? (seg.isTabs ? theme.foreground : theme.accentText)
                             : (segItem.hovered ? theme.foreground : Qt.alpha(theme.foreground, 0.68))
                         Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
                     }
@@ -1863,42 +1924,51 @@ ApplicationWindow {
                 visible: !window.hudMode
                 spacing: 10
 
-                // Omagami folded-paper crane emblem with crisp wing-fold micro-animation.
+                // Omagami continuously rotating iridescent origami prism diamond emblem (side view).
+                // Uses rigid 3D front-hemisphere projection + VSync momentum integration for zero-pop motion.
                 Item {
                     id: origamiEmblem
                     objectName: "origamiEmblem"
-                    implicitWidth: 30
-                    implicitHeight: 30
-                    property real wingFold: 0.0
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    property real rotPhase: 0.32
+                    property real colorPhase: 0.08
+                    property real sheenPhase: 0.22
+                    property real spinBoost: 0.0
+                    property real flashBoost: 0.0
 
                     function flap() {
                         if (window.motion(1) <= 0)
                             return
-                        origamiWingAnim.restart()
+                        spinBoost = Math.min(4.8, spinBoost + 3.0)
+                        flashBoost = Math.min(1.0, flashBoost + 0.85)
                     }
 
-                    SequentialAnimation {
-                        id: origamiWingAnim
-                        NumberAnimation {
-                            target: origamiEmblem
-                            property: "wingFold"
-                            to: 1.0
-                            duration: window.motion(85)
-                            easing.type: Easing.OutQuad
-                        }
-                        NumberAnimation {
-                            target: origamiEmblem
-                            property: "wingFold"
-                            to: 0.0
-                            duration: window.motion(165)
-                            easing.type: Easing.OutCubic
+                    FrameAnimation {
+                        id: prismFrameAnim
+                        running: window.visible && !window.hudMode && !window.titlebarPopup && window.motion(1) > 0
+                        onTriggered: {
+                            const dt = Math.min(frameTime, 0.05)
+                            const baseSpeed = 0.54 // smooth continuous rotation (~1 facet every ~1.9s)
+                            const omega = baseSpeed + origamiEmblem.spinBoost
+                            origamiEmblem.rotPhase = (origamiEmblem.rotPhase + omega * dt) % (Math.PI * 2.0)
+                            origamiEmblem.colorPhase = (origamiEmblem.colorPhase + (0.13 + origamiEmblem.spinBoost * 0.06) * dt) % 1.0
+                            origamiEmblem.sheenPhase = (origamiEmblem.sheenPhase + (0.26 + origamiEmblem.spinBoost * 0.12) * dt) % 1.0
+                            if (origamiEmblem.spinBoost > 0.001)
+                                origamiEmblem.spinBoost *= Math.exp(-dt * 3.6)
+                            else
+                                origamiEmblem.spinBoost = 0.0
+                            if (origamiEmblem.flashBoost > 0.001)
+                                origamiEmblem.flashBoost *= Math.exp(-dt * 4.2)
+                            else
+                                origamiEmblem.flashBoost = 0.0
+                            emblemCanvas.requestPaint()
                         }
                     }
 
                     readonly property color accentCol: theme.accent
                     readonly property color fgCol: theme.foreground
                     readonly property color bgCol: theme.background
-                    onWingFoldChanged: emblemCanvas.requestPaint()
                     onAccentColChanged: emblemCanvas.requestPaint()
                     onFgColChanged: emblemCanvas.requestPaint()
                     onBgColChanged: emblemCanvas.requestPaint()
@@ -1912,87 +1982,240 @@ ApplicationWindow {
                             const ctx = getContext("2d")
                             ctx.clearRect(0, 0, width, height)
                             const s = Math.min(width, height) / 32.0
-                            const f = origamiEmblem.wingFold
+                            const step = Math.PI / 3.0 // 6-sided origami prism diamond
+                            const rot = ((origamiEmblem.rotPhase % step) + step) % step
+                            const tShift = origamiEmblem.colorPhase
+                            const sheen = origamiEmblem.sheenPhase
+                            const flash = origamiEmblem.flashBoost
+                            const liftScale = 1.0 + flash * 0.055
+                            const floatY = Math.sin(origamiEmblem.rotPhase * 2.0) * 0.35
+
+                            // Seamless pearlescent iridescent opal palette
+                            const iridStops = [
+                                [174, 0.86, 0.72], // mint aqua
+                                [198, 0.90, 0.70], // ice cyan
+                                [228, 0.86, 0.68], // periwinkle sapphire
+                                [268, 0.84, 0.70], // opal violet
+                                [318, 0.86, 0.72], // iridescent rose
+                                [350, 0.84, 0.76], // pearl blush
+                                [38,  0.86, 0.74], // champagne gold
+                                [174, 0.86, 0.72]  // exact wrap
+                            ]
+                            function iridColor(tVal, satScale, lightShift, alpha) {
+                                const t = ((tVal % 1.0) + 1.0) % 1.0
+                                const pos = t * (iridStops.length - 1)
+                                const idx = Math.floor(pos)
+                                const frac = pos - idx
+                                const a = iridStops[idx]
+                                const b = iridStops[idx + 1]
+                                let dh = b[0] - a[0]
+                                if (dh > 180) dh -= 360
+                                if (dh < -180) dh += 360
+                                const h = (((a[0] + dh * frac) % 360.0) + 360.0) % 360.0
+                                const sat = Math.max(0.25, Math.min(0.98, (a[1] + (b[1] - a[1]) * frac) * satScale))
+                                const baseL = a[2] + (b[2] - a[2]) * frac + lightShift - (theme.light ? 0.08 : 0.0)
+                                const light = Math.max(0.26, Math.min(0.94, baseL))
+                                return Qt.hsla(h / 360.0, sat, light, alpha)
+                            }
+
+                            function fillTri(x0, y0, x1, y1, x2, y2, tA, tB, lit, depth) {
+                                const grad = ctx.createLinearGradient(x0, y0, x2, y2)
+                                const shiftTop = (lit - 0.45) * 0.26 - depth * 0.16 + 0.06 + flash * 0.05
+                                const shiftBot = (lit - 0.45) * 0.22 - depth * 0.22 - 0.04
+                                grad.addColorStop(0.0, iridColor(tA, 0.96, shiftTop, 0.97))
+                                grad.addColorStop(1.0, iridColor(tB, 1.0, shiftBot, 0.97))
+                                ctx.beginPath()
+                                ctx.moveTo(x0, y0)
+                                ctx.lineTo(x1, y1)
+                                ctx.lineTo(x2, y2)
+                                ctx.closePath()
+                                ctx.fillStyle = grad
+                                ctx.fill()
+                            }
+
                             ctx.save()
-                            ctx.scale(s, s)
+                            ctx.translate(width * 0.5, height * 0.5 + floatY * s)
+                            ctx.scale(s * liftScale, s * liftScale)
+                            ctx.translate(-16.0, -16.0)
                             ctx.lineJoin = "round"
                             ctx.lineCap = "round"
-                            ctx.lineWidth = 1.35
 
-                            const backTipX = 8.4 + f * 3.8
-                            const backTipY = 4.6 + f * 7.2
-                            const frontTipX = 24.4 - f * 3.4
-                            const frontTipY = 4.5 + f * 6.8
+                            const cx = 16.0
+                            const crownY = 4.2
+                            const midCrownY = 8.4
+                            const girdleY = 12.6
+                            const midPavY = 19.8
+                            const culetY = 28.8
+                            const crownHalfW = 8.6
+                            const midCrownHalfW = 11.4
+                            const girdleHalfW = 13.8
+                            const midPavHalfW = 7.6
 
-                            // Tail fold
+                            // Soft continuous pearlescent aura glow
+                            const glow = ctx.createRadialGradient(cx, 15.5, 2.0, cx, 15.5, 14.8)
+                            glow.addColorStop(0.0, iridColor(0.14 + tShift, 1.0, 0.05, 0.24 + flash * 0.16))
+                            glow.addColorStop(0.55, iridColor(0.56 + tShift, 0.95, -0.04, 0.10))
+                            glow.addColorStop(1.0, "transparent")
+                            ctx.fillStyle = glow
+                            ctx.fillRect(0, 0, 32, 32)
+
+                            // Clip all folded 3D origami facets to the exact outer diamond silhouette
+                            // so facets enter/exit the silhouette edges with zero pop or gap
+                            ctx.save()
                             ctx.beginPath()
-                            ctx.moveTo(3.2, 12.6)
-                            ctx.lineTo(11.0, 16.6)
-                            ctx.lineTo(15.0, 18.6)
-                            ctx.lineTo(9.4, 21.2)
+                            ctx.moveTo(cx - crownHalfW, crownY)
+                            ctx.lineTo(cx + crownHalfW, crownY)
+                            ctx.lineTo(cx + girdleHalfW, girdleY)
+                            ctx.lineTo(cx, culetY)
+                            ctx.lineTo(cx - girdleHalfW, girdleY)
                             ctx.closePath()
-                            ctx.fillStyle = Qt.alpha(theme.accent, 0.82)
-                            ctx.fill()
-                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
+                            ctx.clip()
+
+                            const creaseSegs = []
+                            const ridgeAngles = []
+
+                            // Render all front-facing rigid 3D facets across (-pi/2, +pi/2)
+                            // Every facet keeps its permanent star-crown & kite-pavilion geometry (zero flip-flopping!)
+                            for (let k = -2; k <= 2; ++k) {
+                                const rawA0 = -Math.PI * 0.5 + rot + k * step
+                                const rawA1 = rawA0 + step
+                                if (rawA1 <= -Math.PI * 0.5 + 0.001 || rawA0 >= Math.PI * 0.5 - 0.001)
+                                    continue
+
+                                const a0 = Math.max(-Math.PI * 0.5, rawA0)
+                                const a1 = Math.min(Math.PI * 0.5, rawA1)
+                                const midA = (rawA0 + rawA1) * 0.5
+                                const clampedMidA = Math.max(-Math.PI * 0.5, Math.min(Math.PI * 0.5, midA))
+
+                                const u0 = Math.sin(a0)
+                                const u1 = Math.sin(a1)
+                                const uMid = Math.sin(clampedMidA)
+
+                                if (rawA0 > -Math.PI * 0.5 && rawA0 < Math.PI * 0.5)
+                                    ridgeAngles.push(rawA0)
+
+                                const tx0 = cx + u0 * crownHalfW
+                                const tx1 = cx + u1 * crownHalfW
+                                const gx0 = cx + u0 * girdleHalfW
+                                const gx1 = cx + u1 * girdleHalfW
+                                const cmx = cx + uMid * midCrownHalfW
+                                const pmx = cx + uMid * midPavHalfW
+
+                                // Continuous cosine shading & smooth iridescent dispersion per 3D face
+                                const lit = Math.max(0.0, Math.cos(clampedMidA + 0.36))
+                                const litL = Math.max(0.0, Math.cos(clampedMidA + 0.62))
+                                const litR = Math.max(0.0, Math.cos(clampedMidA + 0.08))
+                                const baseT = (uMid + 1.0) * 0.32 + tShift
+
+                                // Permanent 4-triangle origami star crown (zero mid-turn switching!)
+                                fillTri(tx0, crownY, tx1, crownY, cmx, midCrownY,
+                                        baseT - 0.06, baseT + 0.08, Math.min(1.0, lit + 0.30), 0.0)
+                                fillTri(tx0, crownY, cmx, midCrownY, gx0, girdleY,
+                                        baseT + 0.08, baseT + 0.24, Math.min(1.0, litL + 0.14), 0.10)
+                                fillTri(tx1, crownY, gx1, girdleY, cmx, midCrownY,
+                                        baseT + 0.20, baseT + 0.36, Math.max(0.14, litR), 0.16)
+                                fillTri(gx0, girdleY, cmx, midCrownY, gx1, girdleY,
+                                        baseT + 0.30, baseT + 0.46, Math.min(1.0, lit + 0.08), 0.12)
+
+                                // Permanent 3-triangle origami kite pavilion
+                                fillTri(gx0, girdleY, gx1, girdleY, pmx, midPavY,
+                                        baseT + 0.12, baseT + 0.30, Math.min(1.0, lit + 0.12), 0.16)
+                                fillTri(gx0, girdleY, pmx, midPavY, cx, culetY,
+                                        baseT + 0.34, baseT + 0.52, Math.max(0.08, litL * 0.72), 0.44)
+                                fillTri(pmx, midPavY, gx1, girdleY, cx, culetY,
+                                        baseT - 0.10, baseT + 0.14, Math.max(0.12, litR * 0.84), 0.30)
+
+                                // Record internal origami fold creases (fade gracefully at silhouette edge)
+                                const vis = Math.max(0.0, Math.cos(clampedMidA))
+                                if (vis > 0.08) {
+                                    creaseSegs.push([tx0, crownY, cmx, midCrownY, vis])
+                                    creaseSegs.push([tx1, crownY, cmx, midCrownY, vis])
+                                    creaseSegs.push([gx0, girdleY, cmx, midCrownY, vis])
+                                    creaseSegs.push([gx1, girdleY, cmx, midCrownY, vis])
+                                    creaseSegs.push([gx0, girdleY, pmx, midPavY, vis])
+                                    creaseSegs.push([gx1, girdleY, pmx, midPavY, vis])
+                                    creaseSegs.push([pmx, midPavY, cx, culetY, vis])
+                                }
+                            }
+
+                            // Primary glossy sweeping mirror reflection band (continuous, never jumps)
+                            const sweepX1 = -12.0 + sheen * 56.0
+                            const refl1 = ctx.createLinearGradient(sweepX1 - 8.5, 2.0, sweepX1 + 8.5, 24.0)
+                            refl1.addColorStop(0.0, "transparent")
+                            refl1.addColorStop(0.30, iridColor(0.12 + tShift, 1.0, 0.16, 0.24 + flash * 0.18))
+                            refl1.addColorStop(0.50, Qt.rgba(1, 1, 1, 0.64 + flash * 0.24))
+                            refl1.addColorStop(0.70, iridColor(0.64 + tShift, 1.0, 0.16, 0.22 + flash * 0.16))
+                            refl1.addColorStop(1.0, "transparent")
+                            ctx.fillStyle = refl1
+                            ctx.fillRect(0, 0, 32, 32)
+
+                            // Secondary crisp caustic reflection streak trailing smoothly behind
+                            const sheen2 = (sheen + 0.48) % 1.0
+                            const sweepX2 = -10.0 + sheen2 * 52.0
+                            const refl2 = ctx.createLinearGradient(sweepX2 - 3.6, 3.0, sweepX2 + 3.6, 22.0)
+                            refl2.addColorStop(0.0, "transparent")
+                            refl2.addColorStop(0.50, Qt.rgba(1, 1, 1, 0.34 + flash * 0.18))
+                            refl2.addColorStop(1.0, "transparent")
+                            ctx.fillStyle = refl2
+                            ctx.fillRect(0, 0, 32, 32)
+
+                            // Luminous origami fold creases (smoothly fading near edges)
+                            ctx.lineWidth = 0.68
+                            ctx.strokeStyle = Qt.rgba(1, 1, 1, theme.light ? 0.58 : 0.52)
+                            ctx.beginPath()
+                            ctx.moveTo(cx - girdleHalfW, girdleY)
+                            ctx.lineTo(cx + girdleHalfW, girdleY)
+                            for (let r = 0; r < ridgeAngles.length; ++r) {
+                                const u = Math.sin(ridgeAngles[r])
+                                ctx.moveTo(cx + u * crownHalfW, crownY)
+                                ctx.lineTo(cx + u * girdleHalfW, girdleY)
+                                ctx.lineTo(cx, culetY)
+                            }
+                            for (let c = 0; c < creaseSegs.length; ++c) {
+                                const seg = creaseSegs[c]
+                                ctx.moveTo(seg[0], seg[1])
+                                ctx.lineTo(seg[2], seg[3])
+                            }
                             ctx.stroke()
 
-                            // Back wing
+                            ctx.restore() // end diamond clip
+
+                            // Crisp outer side-view diamond contour
+                            ctx.lineWidth = 1.25
+                            ctx.strokeStyle = Qt.alpha(theme.foreground, theme.light ? 0.72 : 0.86)
                             ctx.beginPath()
-                            ctx.moveTo(11.0, 16.6)
-                            ctx.lineTo(backTipX, backTipY)
-                            ctx.lineTo(17.2, 13.0)
-                            ctx.lineTo(15.0, 18.6)
+                            ctx.moveTo(cx - crownHalfW, crownY)
+                            ctx.lineTo(cx + crownHalfW, crownY)
+                            ctx.lineTo(cx + girdleHalfW, girdleY)
+                            ctx.lineTo(cx, culetY)
+                            ctx.lineTo(cx - girdleHalfW, girdleY)
                             ctx.closePath()
-                            ctx.fillStyle = Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.90)
-                            ctx.fill()
-                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
                             ctx.stroke()
 
-                            // Front soaring wing
-                            ctx.beginPath()
-                            ctx.moveTo(15.0, 18.6)
-                            ctx.lineTo(17.2, 13.0)
-                            ctx.lineTo(frontTipX, frontTipY)
-                            ctx.lineTo(21.4, 16.4)
-                            ctx.closePath()
-                            ctx.fillStyle = theme.accent
-                            ctx.fill()
-                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.78)
-                            ctx.stroke()
-
-                            // Neck + beak
-                            ctx.beginPath()
-                            ctx.moveTo(21.4, 16.4)
-                            ctx.lineTo(25.6, 10.0)
-                            ctx.lineTo(29.2, 12.2)
-                            ctx.lineTo(26.6, 13.0)
-                            ctx.lineTo(20.4, 20.0)
-                            ctx.closePath()
-                            ctx.fillStyle = Qt.alpha(theme.foreground, theme.light ? 0.18 : 0.94)
-                            ctx.fill()
-                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
-                            ctx.stroke()
-
-                            // Folded diamond keel
-                            ctx.beginPath()
-                            ctx.moveTo(9.4, 21.2)
-                            ctx.lineTo(15.0, 18.6)
-                            ctx.lineTo(17.0, 26.8)
-                            ctx.closePath()
-                            ctx.fillStyle = Qt.alpha(theme.background, 0.92)
-                            ctx.fill()
-                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
-                            ctx.stroke()
-
-                            ctx.beginPath()
-                            ctx.moveTo(15.0, 18.6)
-                            ctx.lineTo(21.4, 16.4)
-                            ctx.lineTo(17.0, 26.8)
-                            ctx.closePath()
-                            ctx.fillStyle = Qt.alpha(theme.accent, 0.42)
-                            ctx.fill()
-                            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.72)
-                            ctx.stroke()
+                            // Continuously blooming 4-point star sparkles on EVERY ridge passing the light sweet spot
+                            // (smoothly fades in/out via cos^10 — zero teleporting!)
+                            for (let r = 0; r < ridgeAngles.length; ++r) {
+                                const a = ridgeAngles[r]
+                                const spark = Math.pow(Math.max(0.0, Math.cos(a + 0.42)), 10.0)
+                                if (spark > 0.04) {
+                                    const sx = cx + Math.sin(a) * girdleHalfW
+                                    const sy = girdleY
+                                    const arm = (1.6 + 2.4 * spark) * (1.0 + flash * 0.35)
+                                    const waist = arm * 0.23
+                                    ctx.fillStyle = Qt.rgba(1, 1, 1, Math.min(1.0, spark * (0.95 + flash * 0.25)))
+                                    ctx.beginPath()
+                                    ctx.moveTo(sx, sy - arm)
+                                    ctx.lineTo(sx + waist, sy - waist)
+                                    ctx.lineTo(sx + arm, sy)
+                                    ctx.lineTo(sx + waist, sy + waist)
+                                    ctx.lineTo(sx, sy + arm)
+                                    ctx.lineTo(sx - waist, sy + waist)
+                                    ctx.lineTo(sx - arm, sy)
+                                    ctx.lineTo(sx - waist, sy - waist)
+                                    ctx.closePath()
+                                    ctx.fill()
+                                }
+                            }
 
                             ctx.restore()
                         }
@@ -2077,12 +2300,11 @@ ApplicationWindow {
 
                 ActionButton {
                     visible: pages.currentIndex !== 2
-                    ghost: true
                     text: "?"
-                    buttonHeight: 30
-                    leftPadding: 10
-                    rightPadding: 10
-                    implicitWidth: 30
+                    buttonHeight: 34
+                    leftPadding: 0
+                    rightPadding: 0
+                    implicitWidth: 34
                     onClicked: help.open()
                 }
 
@@ -2424,10 +2646,20 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             implicitHeight: window.searchHeight
                             radius: window.uiRadius
-                            color: Qt.alpha(theme.background, theme.light ? 0.65 : 0.45)
+                            color: searchField.activeFocus
+                                ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                                : mainSearchHover.hovered
+                                    ? Qt.alpha(theme.background, theme.light ? 0.74 : 0.50)
+                                    : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
                             border.width: searchField.activeFocus ? 1.5 : 1
-                            border.color: searchField.activeFocus ? theme.accentText : window.cardBorder
+                            border.color: searchField.activeFocus
+                                ? theme.accentText
+                                : mainSearchHover.hovered
+                                    ? Qt.alpha(theme.foreground, 0.24)
+                                    : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                            Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
                             Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                            HoverHandler { id: mainSearchHover }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -3255,7 +3487,7 @@ ApplicationWindow {
 
                 // Page 1: Settings Studio (Shortcuts, Appearance, Behavior)
                 ColumnLayout {
-                    spacing: 10
+                    spacing: window.cardSpacing
 
                     SegmentedBar {
                         Layout.fillWidth: true
@@ -4549,8 +4781,8 @@ ApplicationWindow {
                                         }
                                     }
                                     RelayLabel {
-                                        Layout.alignment: Qt.AlignHCenter
-                                        Layout.maximumWidth: parent.width
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
                                         text: monTile.isDragging
                                             ? (monTile.previewX + ", " + monTile.previewY)
                                             : monTile.isDisabled ? qsTr("Off")
@@ -5186,7 +5418,9 @@ ApplicationWindow {
                                                     }
                                                     Rectangle {
                                                         objectName: "rotationOrientationBadge"
-                                                        Layout.maximumWidth: Math.max(48, parent.width - 60)
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        Layout.maximumWidth: rotBadgeText.implicitWidth + 10
                                                         radius: 4
                                                         color: displaysPage.activeTransform === 0
                                                             ? Qt.alpha(theme.foreground, 0.08)
@@ -5196,7 +5430,7 @@ ApplicationWindow {
                                                             ? window.cardBorder
                                                             : Qt.alpha(theme.accentText, 0.55)
                                                         implicitHeight: 18
-                                                        implicitWidth: Math.min(Layout.maximumWidth, rotBadgeText.implicitWidth + 10)
+                                                        implicitWidth: rotBadgeText.implicitWidth + 10
 
                                                         RelayLabel {
                                                             id: rotBadgeText
@@ -5672,26 +5906,25 @@ ApplicationWindow {
                     readonly property var selectedLive: window.selectedLiveMonitor()
                     readonly property var selectedBar: selectedLive ? selectedLive.bar : null
 
-                    // Installed vs Discover (omarchytheme.com) vs Bar underline tabs
+                    // Bar vs Installed vs Discover (omarchytheme.com) section tabs
                     SegmentedBar {
                         objectName: "themesTabBar"
                         Layout.fillWidth: true
                         variant: "tabs"
-                        currentId: window.themesTab === 0 ? "installed"
-                                 : window.themesTab === 1 ? "discover" : "bar"
+                        currentId: window.themesTab === 0 ? "bar"
+                                 : window.themesTab === 1 ? "installed" : "discover"
                         items: [
+                            { key: "bar", label: qsTr("Bar") },
                             { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length) },
-                            { key: "discover", label: qsTr("Discover · omarchytheme.com") },
-                            { key: "bar", label: qsTr("Bar") }
+                            { key: "discover", label: qsTr("Discover · omarchytheme.com") }
                         ]
                         onPicked: function(value) {
-                            if (value === "discover") {
-                                window.openDiscoverThemes()
-                            } else if (value === "bar") {
+                            if (value === "bar") {
                                 window.openThemeBar()
+                            } else if (value === "discover") {
+                                window.openDiscoverThemes()
                             } else {
-                                window.themesTab = 0
-                                themeSearchField.forceActiveFocus()
+                                window.openInstalledThemes()
                             }
                         }
                     }
@@ -5725,7 +5958,235 @@ ApplicationWindow {
                             NumberAnimation { target: themesStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(120); easing.type: Easing.OutCubic }
                         }
 
-                        // Themes Tab 0: Installed themes & wallpapers
+                        // Themes Tab 0: Status Bar customization
+                        Flickable {
+                            id: themeBarTab
+                            objectName: "themeBarTab"
+                            clip: true
+                            contentWidth: width
+                            contentHeight: barTabCol.implicitHeight
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                            ColumnLayout {
+                                id: barTabCol
+                                width: parent.width
+                                spacing: window.cardSpacing
+
+                                SettingsCard {
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 4
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            RelayLabel {
+                                                Layout.fillWidth: true
+                                                text: qsTr("Status bar")
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                            }
+                                            RelayLabel {
+                                                text: backend.activeBarId === "luke.omagami"
+                                                    ? qsTr("Per-display controls active")
+                                                    : qsTr("Omagami in tray")
+                                                font.pixelSize: 11
+                                                color: window.subtleForeground
+                                            }
+                                        }
+                                        SegmentedBar {
+                                            objectName: "barModeSelector"
+                                            Layout.fillWidth: true
+                                            compact: true
+                                            currentId: backend.activeBarId === "luke.omagami" ? "omagami" : "default"
+                                            items: [
+                                                { key: "omagami", label: qsTr("Omagami bar") },
+                                                { key: "default", label: qsTr("Default bar") }
+                                            ]
+                                            onPicked: function(value) {
+                                                if (value === "default")
+                                                    backend.activateDefaultBar()
+                                                else
+                                                    backend.activateOmagamiBar()
+                                            }
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: window.cardSpacing
+                                        visible: backend.activeBarId === "luke.omagami" && !!themesPage.selectedLive
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 1
+                                            color: window.hairline
+                                        }
+
+                                        SettingToggleRow {
+                                            visible: backend.monitors.length > 1
+                                            title: qsTr("Same bar on all displays")
+                                            subtitle: backend.barsSynced
+                                                ? qsTr("Changes apply to every display together")
+                                                : qsTr("Displays currently have different bar settings")
+                                            checked: window.applyBarToAll && backend.barsSynced
+                                            onToggled: function(v) {
+                                                window.applyBarToAll = v
+                                                if (v && themesPage.selectedLive)
+                                                    backend.syncBarSettingsToAll(themesPage.selectedLive.name)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: backend.monitors.length > 1
+                                            Layout.fillWidth: true
+                                            implicitHeight: 1
+                                            color: window.hairline
+                                        }
+
+                                        ColumnLayout {
+                                            visible: backend.monitors.length > 1 && !(window.applyBarToAll && backend.barsSynced)
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            RelayLabel {
+                                                text: qsTr("Display")
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                            }
+                                            SegmentedBar {
+                                                objectName: "barDisplaySelector"
+                                                Layout.fillWidth: true
+                                                compact: true
+                                                currentId: themesPage.selectedLive ? themesPage.selectedLive.name : ""
+                                                items: backend.monitors.map(m => ({ key: m.name, label: m.name }))
+                                                onPicked: function(value) { window.selectedMonitorName = value }
+                                            }
+                                        }
+
+                                        SettingToggleRow {
+                                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
+                                            title: themesPage.selectedLive ? qsTr("Bar on %1").arg(themesPage.selectedLive.name) : qsTr("Bar")
+                                            subtitle: qsTr("Omagami bar settings apply live per display")
+                                            checked: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+                                            onToggled: function(v) {
+                                                if (themesPage.selectedLive)
+                                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "enabled", v, false)
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
+                                            Layout.fillWidth: true
+                                            implicitHeight: 1
+                                            color: window.hairline
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 4
+                                            enabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+
+                                            RelayLabel {
+                                                text: qsTr("Bar position")
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                            }
+                                            SegmentedBar {
+                                                Layout.fillWidth: true
+                                                compact: true
+                                                currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
+                                                items: [
+                                                    { key: "top", label: qsTr("Top") },
+                                                    { key: "bottom", label: qsTr("Bottom") },
+                                                    { key: "left", label: qsTr("Left") },
+                                                    { key: "right", label: qsTr("Right") }
+                                                ]
+                                                onPicked: function(value) {
+                                                    if (themesPage.selectedLive)
+                                                        backend.setMonitorBarSetting(themesPage.selectedLive.name, "position", value,
+                                                                                     window.applyBarToAll && backend.barsSynced)
+                                                }
+                                            }
+                                        }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 10
+                                            enabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 4
+                                                RelayLabel {
+                                                    text: qsTr("Background")
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Medium
+                                                }
+                                                SegmentedBar {
+                                                    Layout.fillWidth: true
+                                                    compact: true
+                                                    currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
+                                                    items: [
+                                                        { key: "solid", label: qsTr("Solid") },
+                                                        { key: "blur", label: qsTr("Glassy") },
+                                                        { key: "transparent", label: qsTr("Clear") }
+                                                    ]
+                                                    onPicked: function(value) {
+                                                        if (themesPage.selectedLive)
+                                                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "background", value,
+                                                                                         window.applyBarToAll && backend.barsSynced)
+                                                    }
+                                                }
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.preferredWidth: 165
+                                                spacing: 4
+                                                RelayLabel {
+                                                    text: qsTr("Style")
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Medium
+                                                }
+                                                SegmentedBar {
+                                                    Layout.fillWidth: true
+                                                    compact: true
+                                                    currentId: themesPage.selectedBar ? (themesPage.selectedBar.style || "default") : "default"
+                                                    items: [
+                                                        { key: "default", label: qsTr("Default") },
+                                                        { key: "pill", label: qsTr("Pill") }
+                                                    ]
+                                                    onPicked: function(value) {
+                                                        if (themesPage.selectedLive)
+                                                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "style", value,
+                                                                                         window.applyBarToAll && backend.barsSynced)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        SettingSliderRow {
+                                            sliderEnabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+                                            title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
+                                                ? qsTr("Bar length") : qsTr("Bar width")
+                                            valueText: qsTr("%1%").arg(themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100)
+                                            from: 15
+                                            to: 100
+                                            stepSize: 1
+                                            value: themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100
+                                            onMoved: function(v) {
+                                                if (themesPage.selectedLive)
+                                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "width", Math.round(v),
+                                                                                 window.applyBarToAll && backend.barsSynced)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Themes Tab 1: Installed themes & wallpapers
                         ColumnLayout {
                             spacing: window.cardSpacing
 
@@ -6031,22 +6492,34 @@ ApplicationWindow {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 34
+                                    implicitHeight: 36
                                     radius: window.uiRadius
-                                    color: Qt.alpha(theme.background, theme.light ? 0.65 : 0.45)
+                                    color: themeSearchField.activeFocus
+                                        ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                                        : themeSearchHover.hovered
+                                            ? Qt.alpha(theme.background, theme.light ? 0.74 : 0.50)
+                                            : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
                                     border.width: themeSearchField.activeFocus ? 1.5 : 1
-                                    border.color: themeSearchField.activeFocus ? theme.accentText : window.cardBorder
+                                    border.color: themeSearchField.activeFocus
+                                        ? theme.accentText
+                                        : themeSearchHover.hovered
+                                            ? Qt.alpha(theme.foreground, 0.24)
+                                            : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                                    Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    HoverHandler { id: themeSearchHover }
 
                                     RowLayout {
                                         anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 10
-                                        spacing: 7
+                                        anchors.leftMargin: 11
+                                        anchors.rightMargin: 8
+                                        spacing: 8
 
                                         RelayLabel {
                                             text: "⌕"
                                             font.pixelSize: 15
                                             color: themeSearchField.activeFocus ? theme.accentText : window.subtleForeground
+                                            Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
                                         }
 
                                         TextField {
@@ -6076,11 +6549,28 @@ ApplicationWindow {
                                                 elide: Text.ElideRight
                                             }
                                         }
+
+                                        Rectangle {
+                                            visible: themeSearchField.text.length > 0
+                                            implicitWidth: 20
+                                            implicitHeight: 20
+                                            radius: 10
+                                            color: themeClearHover.hovered ? Qt.alpha(theme.foreground, 0.16) : Qt.alpha(theme.foreground, 0.08)
+                                            RelayLabel {
+                                                anchors.centerIn: parent
+                                                text: "✕"
+                                                font.pixelSize: 9
+                                                color: window.subtleForeground
+                                            }
+                                            TapHandler { onTapped: { themeSearchField.clear(); themeSearchField.forceActiveFocus() } }
+                                            HoverHandler { id: themeClearHover; cursorShape: Qt.PointingHandCursor }
+                                        }
                                     }
                                 }
 
                                 SegmentedBar {
                                     variant: "pills"
+                                    Layout.alignment: Qt.AlignVCenter
                                     currentId: window.themeFilter
                                     items: [
                                         { key: "all", label: qsTr("All") },
@@ -6341,34 +6831,46 @@ ApplicationWindow {
                             }
                         }
 
-                        // Themes Tab 1: Discover & Install from omarchytheme.com
+                        // Themes Tab 2: Discover & Install from omarchytheme.com
                         ColumnLayout {
                             objectName: "discoverThemesTab"
                             spacing: window.cardSpacing
 
-                            // Search & refresh row
+                            // Search & action toolbar
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 34
+                                    implicitHeight: 36
                                     radius: window.uiRadius
-                                    color: Qt.alpha(theme.background, theme.light ? 0.65 : 0.45)
+                                    color: discoverSearchField.activeFocus
+                                        ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                                        : discoverSearchHover.hovered
+                                            ? Qt.alpha(theme.background, theme.light ? 0.74 : 0.50)
+                                            : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
                                     border.width: discoverSearchField.activeFocus ? 1.5 : 1
-                                    border.color: discoverSearchField.activeFocus ? theme.accentText : window.cardBorder
+                                    border.color: discoverSearchField.activeFocus
+                                        ? theme.accentText
+                                        : discoverSearchHover.hovered
+                                            ? Qt.alpha(theme.foreground, 0.24)
+                                            : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                                    Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    HoverHandler { id: discoverSearchHover }
 
                                     RowLayout {
                                         anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 10
-                                        spacing: 7
+                                        anchors.leftMargin: 11
+                                        anchors.rightMargin: 8
+                                        spacing: 8
 
                                         RelayLabel {
                                             text: "⌕"
                                             font.pixelSize: 15
                                             color: discoverSearchField.activeFocus ? theme.accentText : window.subtleForeground
+                                            Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
                                         }
 
                                         TextField {
@@ -6398,15 +6900,31 @@ ApplicationWindow {
                                                 elide: Text.ElideRight
                                             }
                                         }
+
+                                        Rectangle {
+                                            visible: discoverSearchField.text.length > 0
+                                            implicitWidth: 20
+                                            implicitHeight: 20
+                                            radius: 10
+                                            color: discoverClearHover.hovered ? Qt.alpha(theme.foreground, 0.16) : Qt.alpha(theme.foreground, 0.08)
+                                            RelayLabel {
+                                                anchors.centerIn: parent
+                                                text: "✕"
+                                                font.pixelSize: 9
+                                                color: window.subtleForeground
+                                            }
+                                            TapHandler { onTapped: { discoverSearchField.clear(); discoverSearchField.forceActiveFocus() } }
+                                            HoverHandler { id: discoverClearHover; cursorShape: Qt.PointingHandCursor }
+                                        }
                                     }
                                 }
 
                                 ActionButton {
-                                    ghost: !window.showInstallThemeRow
+                                    active: window.showInstallThemeRow
                                     text: window.showInstallThemeRow ? qsTr("Cancel") : qsTr("Install URL…")
-                                    buttonHeight: 34
-                                    leftPadding: 10
-                                    rightPadding: 10
+                                    buttonHeight: 36
+                                    leftPadding: 12
+                                    rightPadding: 12
                                     onClicked: {
                                         window.showInstallThemeRow = !window.showInstallThemeRow
                                         if (window.showInstallThemeRow)
@@ -6415,9 +6933,10 @@ ApplicationWindow {
                                 }
 
                                 ActionButton {
-                                    ghost: true
                                     text: backend.catalogLoading ? qsTr("Loading…") : qsTr("Refresh")
-                                    buttonHeight: 34
+                                    buttonHeight: 36
+                                    leftPadding: 12
+                                    rightPadding: 12
                                     enabled: !backend.catalogLoading
                                     onClicked: backend.fetchThemeCatalog(true)
                                 }
@@ -6431,18 +6950,21 @@ ApplicationWindow {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 34
+                                    implicitHeight: 36
                                     radius: window.uiRadius
-                                    color: Qt.alpha(theme.background, theme.light ? 0.65 : 0.45)
+                                    color: installThemeField.activeFocus
+                                        ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                                        : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
                                     border.width: installThemeField.activeFocus ? 1.5 : 1
-                                    border.color: installThemeField.activeFocus ? theme.accentText : window.cardBorder
+                                    border.color: installThemeField.activeFocus ? theme.accentText : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
 
                                     TextField {
                                         id: installThemeField
                                         objectName: "installThemeField"
                                         anchors.fill: parent
-                                        leftPadding: 10
-                                        rightPadding: 10
+                                        leftPadding: 11
+                                        rightPadding: 11
                                         topPadding: 0
                                         bottomPadding: 0
                                         verticalAlignment: TextInput.AlignVCenter
@@ -6463,8 +6985,8 @@ ApplicationWindow {
                                         RelayLabel {
                                             anchors.left: parent.left
                                             anchors.right: parent.right
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
+                                            anchors.leftMargin: 11
+                                            anchors.rightMargin: 11
                                             anchors.verticalCenter: parent.verticalCenter
                                             visible: installThemeField.text.length === 0 && installThemeField.preeditText.length === 0
                                             text: qsTr("Paste a Git repo or omarchytheme.com/themes/… URL")
@@ -6478,7 +7000,7 @@ ApplicationWindow {
                                 ActionButton {
                                     text: qsTr("Install")
                                     primary: true
-                                    buttonHeight: 34
+                                    buttonHeight: 36
                                     enabled: installThemeField.text.trim().length > 0 && backend.themeBusySlug.length === 0
                                     onClicked: {
                                         backend.installTheme(installThemeField.text)
@@ -6493,10 +7015,11 @@ ApplicationWindow {
                             // Tone filter + Sort row
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 8
+                                spacing: 10
 
                                 SegmentedBar {
                                     variant: "pills"
+                                    Layout.alignment: Qt.AlignVCenter
                                     currentId: window.discoverTone
                                     items: [
                                         { key: "all", label: qsTr("All") },
@@ -6507,9 +7030,17 @@ ApplicationWindow {
                                     onPicked: function(value) { window.discoverTone = value }
                                 }
 
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    implicitWidth: 1
+                                    implicitHeight: 18
+                                    color: window.hairline
+                                }
+
                                 SegmentedBar {
                                     compact: true
-                                    implicitWidth: 196
+                                    Layout.alignment: Qt.AlignVCenter
+                                    implicitWidth: 204
                                     currentId: window.discoverSort
                                     items: [
                                         { key: "stars", label: qsTr("Stars") },
@@ -6521,11 +7052,24 @@ ApplicationWindow {
 
                                 Item { Layout.fillWidth: true }
 
-                                RelayLabel {
+                                Rectangle {
                                     visible: !backend.catalogLoading && backend.catalogThemes.length > 0
-                                    text: qsTr("%1 themes").arg(window.filteredDiscoverThemes.length)
-                                    font.pixelSize: 11
-                                    color: window.subtleForeground
+                                    Layout.alignment: Qt.AlignVCenter
+                                    radius: height / 2
+                                    color: Qt.alpha(theme.foreground, theme.light ? 0.05 : 0.06)
+                                    border.width: 1
+                                    border.color: Qt.alpha(theme.foreground, theme.light ? 0.10 : 0.10)
+                                    implicitWidth: discoverCountLbl.implicitWidth + 16
+                                    implicitHeight: 24
+
+                                    RelayLabel {
+                                        id: discoverCountLbl
+                                        anchors.centerIn: parent
+                                        text: qsTr("%1 themes").arg(window.filteredDiscoverThemes.length)
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: window.subtleForeground
+                                    }
                                 }
                             }
 
@@ -6799,234 +7343,6 @@ ApplicationWindow {
                                         text: qsTr("Retry")
                                         primary: true
                                         onClicked: backend.fetchThemeCatalog(true)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Themes Tab 2: Status Bar customization
-                        Flickable {
-                            id: themeBarTab
-                            objectName: "themeBarTab"
-                            clip: true
-                            contentWidth: width
-                            contentHeight: barTabCol.implicitHeight
-                            boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                            ColumnLayout {
-                                id: barTabCol
-                                width: parent.width
-                                spacing: window.cardSpacing
-
-                                SettingsCard {
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 4
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 8
-                                            RelayLabel {
-                                                Layout.fillWidth: true
-                                                text: qsTr("Status bar")
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                            }
-                                            RelayLabel {
-                                                text: backend.activeBarId === "luke.omagami"
-                                                    ? qsTr("Per-display controls active")
-                                                    : qsTr("Omagami in tray")
-                                                font.pixelSize: 11
-                                                color: window.subtleForeground
-                                            }
-                                        }
-                                        SegmentedBar {
-                                            objectName: "barModeSelector"
-                                            Layout.fillWidth: true
-                                            compact: true
-                                            currentId: backend.activeBarId === "luke.omagami" ? "omagami" : "default"
-                                            items: [
-                                                { key: "omagami", label: qsTr("Omagami bar") },
-                                                { key: "default", label: qsTr("Default bar") }
-                                            ]
-                                            onPicked: function(value) {
-                                                if (value === "default")
-                                                    backend.activateDefaultBar()
-                                                else
-                                                    backend.activateOmagamiBar()
-                                            }
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: window.cardSpacing
-                                        visible: backend.activeBarId === "luke.omagami" && !!themesPage.selectedLive
-
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            implicitHeight: 1
-                                            color: window.hairline
-                                        }
-
-                                        SettingToggleRow {
-                                            visible: backend.monitors.length > 1
-                                            title: qsTr("Same bar on all displays")
-                                            subtitle: backend.barsSynced
-                                                ? qsTr("Changes apply to every display together")
-                                                : qsTr("Displays currently have different bar settings")
-                                            checked: window.applyBarToAll && backend.barsSynced
-                                            onToggled: function(v) {
-                                                window.applyBarToAll = v
-                                                if (v && themesPage.selectedLive)
-                                                    backend.syncBarSettingsToAll(themesPage.selectedLive.name)
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            visible: backend.monitors.length > 1
-                                            Layout.fillWidth: true
-                                            implicitHeight: 1
-                                            color: window.hairline
-                                        }
-
-                                        ColumnLayout {
-                                            visible: backend.monitors.length > 1 && !(window.applyBarToAll && backend.barsSynced)
-                                            Layout.fillWidth: true
-                                            spacing: 4
-
-                                            RelayLabel {
-                                                text: qsTr("Display")
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                            }
-                                            SegmentedBar {
-                                                objectName: "barDisplaySelector"
-                                                Layout.fillWidth: true
-                                                compact: true
-                                                currentId: themesPage.selectedLive ? themesPage.selectedLive.name : ""
-                                                items: backend.monitors.map(m => ({ key: m.name, label: m.name }))
-                                                onPicked: function(value) { window.selectedMonitorName = value }
-                                            }
-                                        }
-
-                                        SettingToggleRow {
-                                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
-                                            title: themesPage.selectedLive ? qsTr("Bar on %1").arg(themesPage.selectedLive.name) : qsTr("Bar")
-                                            subtitle: qsTr("Omagami bar settings apply live per display")
-                                            checked: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
-                                            onToggled: function(v) {
-                                                if (themesPage.selectedLive)
-                                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "enabled", v, false)
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
-                                            Layout.fillWidth: true
-                                            implicitHeight: 1
-                                            color: window.hairline
-                                        }
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 4
-                                            enabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
-
-                                            RelayLabel {
-                                                text: qsTr("Bar position")
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                            }
-                                            SegmentedBar {
-                                                Layout.fillWidth: true
-                                                compact: true
-                                                currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
-                                                items: [
-                                                    { key: "top", label: qsTr("Top") },
-                                                    { key: "bottom", label: qsTr("Bottom") },
-                                                    { key: "left", label: qsTr("Left") },
-                                                    { key: "right", label: qsTr("Right") }
-                                                ]
-                                                onPicked: function(value) {
-                                                    if (themesPage.selectedLive)
-                                                        backend.setMonitorBarSetting(themesPage.selectedLive.name, "position", value,
-                                                                                     window.applyBarToAll && backend.barsSynced)
-                                                }
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 10
-                                            enabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 4
-                                                RelayLabel {
-                                                    text: qsTr("Background")
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.Medium
-                                                }
-                                                SegmentedBar {
-                                                    Layout.fillWidth: true
-                                                    compact: true
-                                                    currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
-                                                    items: [
-                                                        { key: "solid", label: qsTr("Solid") },
-                                                        { key: "blur", label: qsTr("Glassy") },
-                                                        { key: "transparent", label: qsTr("Clear") }
-                                                    ]
-                                                    onPicked: function(value) {
-                                                        if (themesPage.selectedLive)
-                                                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "background", value,
-                                                                                         window.applyBarToAll && backend.barsSynced)
-                                                    }
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                Layout.preferredWidth: 165
-                                                spacing: 4
-                                                RelayLabel {
-                                                    text: qsTr("Style")
-                                                    font.pixelSize: 12
-                                                    font.weight: Font.Medium
-                                                }
-                                                SegmentedBar {
-                                                    Layout.fillWidth: true
-                                                    compact: true
-                                                    currentId: themesPage.selectedBar ? (themesPage.selectedBar.style || "default") : "default"
-                                                    items: [
-                                                        { key: "default", label: qsTr("Default") },
-                                                        { key: "pill", label: qsTr("Pill") }
-                                                    ]
-                                                    onPicked: function(value) {
-                                                        if (themesPage.selectedLive)
-                                                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "style", value,
-                                                                                         window.applyBarToAll && backend.barsSynced)
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        SettingSliderRow {
-                                            sliderEnabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
-                                            title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
-                                                ? qsTr("Bar length") : qsTr("Bar width")
-                                            valueText: qsTr("%1%").arg(themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100)
-                                            from: 15
-                                            to: 100
-                                            stepSize: 1
-                                            value: themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100
-                                            onMoved: function(v) {
-                                                if (themesPage.selectedLive)
-                                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "width", Math.round(v),
-                                                                                 window.applyBarToAll && backend.barsSynced)
-                                            }
-                                        }
                                     }
                                 }
                             }

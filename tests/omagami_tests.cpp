@@ -1505,10 +1505,24 @@ private slots:
 
         auto *pages = item(window->contentItem(), "pages");
         auto *themesPage = item(window->contentItem(), "themesPage");
+        auto *themesTabBar = item(window->contentItem(), "themesTabBar");
         auto *modeBar = item(window->contentItem(), "themeAnimModeBar");
         auto *searchField = item(window->contentItem(), "themeSearchField");
-        QVERIFY(pages && themesPage && modeBar && searchField);
+        QVERIFY(pages && themesPage && themesTabBar && modeBar && searchField);
         QCOMPARE(pages->property("currentIndex").toInt(), 4);
+        // Bar is the first tab under Themes, followed by Installed and Discover
+        QCOMPARE(window->property("themesTab").toInt(), 0);
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
+        const QVariantList tabItems = themesTabBar->property("items").toList();
+        QCOMPARE(tabItems.size(), 3);
+        QCOMPARE(tabItems.at(0).toMap().value("key").toString(), QString("bar"));
+        QCOMPARE(tabItems.at(1).toMap().value("key").toString(), QString("installed"));
+        QCOMPARE(tabItems.at(2).toMap().value("key").toString(), QString("discover"));
+
+        QMetaObject::invokeMethod(window, "openInstalledThemes");
+        QTest::qWait(50);
+        QCOMPARE(window->property("themesTab").toInt(), 1);
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("installed"));
         QCOMPARE(modeBar->property("currentId").toString(), QString("all"));
 
         // Exercise Discover tab loading from warm cache
@@ -1555,6 +1569,8 @@ private slots:
 
         QMetaObject::invokeMethod(window, "openDiscoverThemes");
         QTest::qWait(50);
+        QCOMPARE(window->property("themesTab").toInt(), 2);
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("discover"));
 
         QCOMPARE(backend.catalogThemes().size(), 2);
         QCOMPARE(backend.catalogThemes().at(0).toMap().value("slug").toString(), QString("aetheria"));
@@ -1581,13 +1597,12 @@ private slots:
         QMetaObject::invokeMethod(window, "openThemeBar");
         QTest::qWait(50);
 
-        auto *themesTabBar = item(window->contentItem(), "themesTabBar");
         auto *themeBarTab = item(window->contentItem(), "themeBarTab");
         auto *barModeSelector = item(window->contentItem(), "barModeSelector");
         auto *barDisplaySelector = item(window->contentItem(), "barDisplaySelector");
         QVERIFY(themesTabBar && themeBarTab && barModeSelector && barDisplaySelector);
         QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
-        QCOMPARE(window->property("themesTab").toInt(), 2);
+        QCOMPARE(window->property("themesTab").toInt(), 0);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
