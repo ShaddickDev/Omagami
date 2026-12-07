@@ -5,76 +5,334 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLocalSocket>
+#include <QNetworkAccessManager>
+#include <QPointer>
+#include <QSet>
 #include <QTimer>
 #include <QVariantList>
 #include <functional>
 
+class QNetworkReply;
+class QProcess;
+
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)
+    Q_PROPERTY(int totalFrameCount READ totalFrameCount NOTIFY resultsChanged)
     Q_PROPERTY(QString shortcut READ shortcut NOTIFY shortcutChanged)
+    Q_PROPERTY(QString searchShortcut READ searchShortcut NOTIFY searchShortcutChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(QVariantList workspaces READ workspaces NOTIFY workspacesChanged)
     Q_PROPERTY(int activeWorkspace READ activeWorkspace NOTIFY workspacesChanged)
+    Q_PROPERTY(bool stationActive READ stationActive NOTIFY workspacesChanged)
+    Q_PROPERTY(QString stationMode READ stationMode NOTIFY workspacesChanged)
+    Q_PROPERTY(QVariantList monitors READ monitors NOTIFY monitorsChanged)
+    Q_PROPERTY(QString displayMode READ displayMode NOTIFY monitorsChanged)
+    Q_PROPERTY(QString primaryMonitor READ primaryMonitor NOTIFY monitorsChanged)
+    Q_PROPERTY(QString activeBarId READ activeBarId NOTIFY monitorsChanged)
+    Q_PROPERTY(bool barsSynced READ barsSynced NOTIFY monitorsChanged)
+    Q_PROPERTY(int previewSeconds READ previewSeconds NOTIFY previewChanged)
+    Q_PROPERTY(bool previewActive READ previewActive NOTIFY previewChanged)
     Q_PROPERTY(bool glass READ glass WRITE setGlass NOTIFY glassChanged)
+    Q_PROPERTY(bool systemBlur READ systemBlur WRITE setSystemBlur NOTIFY settingsChanged)
+    Q_PROPERTY(int glassOpacity READ glassOpacity WRITE setGlassOpacity NOTIFY settingsChanged)
+    Q_PROPERTY(int blurStrength READ blurStrength WRITE setBlurStrength NOTIFY settingsChanged)
+    Q_PROPERTY(int accentTint READ accentTint WRITE setAccentTint NOTIFY settingsChanged)
+    Q_PROPERTY(int blurVibrancy READ blurVibrancy WRITE setBlurVibrancy NOTIFY settingsChanged)
+    Q_PROPERTY(int blurBrightness READ blurBrightness WRITE setBlurBrightness NOTIFY settingsChanged)
+    Q_PROPERTY(int blurNoise READ blurNoise WRITE setBlurNoise NOTIFY settingsChanged)
+    Q_PROPERTY(QString windowSize READ windowSize WRITE setWindowSize NOTIFY settingsChanged)
+    Q_PROPERTY(bool animations READ animations WRITE setAnimations NOTIFY settingsChanged)
+    Q_PROPERTY(bool showWorkspacesInSearch READ showWorkspacesInSearch WRITE setShowWorkspacesInSearch NOTIFY settingsChanged)
+    Q_PROPERTY(bool showAppSubtitle READ showAppSubtitle WRITE setShowAppSubtitle NOTIFY settingsChanged)
+    Q_PROPERTY(bool showFooterHints READ showFooterHints WRITE setShowFooterHints NOTIFY settingsChanged)
+    Q_PROPERTY(QString sortOrder READ sortOrder WRITE setSortOrder NOTIFY settingsChanged)
+    Q_PROPERTY(bool autoArrangeCompanions READ autoArrangeCompanions WRITE setAutoArrangeCompanions NOTIFY settingsChanged)
+    Q_PROPERTY(bool edgeTileOnDrag READ edgeTileOnDrag WRITE setEdgeTileOnDrag NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList themes READ themes NOTIFY themesChanged)
+    Q_PROPERTY(QString currentTheme READ currentTheme NOTIFY themesChanged)
+    Q_PROPERTY(QString currentBackground READ currentBackground NOTIFY themesChanged)
+    Q_PROPERTY(QVariantList currentThemeBackgrounds READ currentThemeBackgrounds NOTIFY themesChanged)
+    Q_PROPERTY(QString themeBusySlug READ themeBusySlug NOTIFY themesChanged)
+    Q_PROPERTY(QString themeAnimationMode READ themeAnimationMode WRITE setThemeAnimationMode NOTIFY themeAnimationChanged)
+    Q_PROPERTY(bool themeLoopActive READ themeLoopActive NOTIFY themeAnimationChanged)
+    Q_PROPERTY(QVariantList catalogThemes READ catalogThemes NOTIFY catalogChanged)
+    Q_PROPERTY(bool catalogLoading READ catalogLoading NOTIFY catalogChanged)
+    Q_PROPERTY(QString catalogError READ catalogError NOTIFY catalogChanged)
 
 public:
-    explicit Backend(const QString &configDirectory = {}, QObject *parent = nullptr);
+    enum class Mode { Full, Hud, Popup, Cli };
+
+    explicit Backend(const QString &configDirectory = {}, QObject *parent = nullptr, Mode mode = Mode::Full);
+    ~Backend() override;
     QVariantList results() const { return m_results; }
+    int totalFrameCount() const { return m_totalFrameCount; }
     QString shortcut() const { return m_shortcut; }
+    QString searchShortcut() const { return m_searchShortcut; }
     QString error() const { return m_error; }
     bool busy() const { return m_busy; }
+    bool enabled() const { return m_enabled; }
     QVariantList workspaces() const { return m_workspaces; }
     int activeWorkspace() const { return m_activeWorkspace; }
+    bool stationActive() const { return m_stationActive; }
+    QString stationMode() const { return m_stationMode; }
+    QVariantList monitors() const { return m_monitors; }
+    QString displayMode() const { return m_displayMode; }
+    QString primaryMonitor() const { return m_primaryMonitor; }
+    QString activeBarId() const { return m_activeBarId; }
+    bool barsSynced() const { return m_barsSynced; }
+    int previewSeconds() const { return m_previewSeconds; }
+    bool previewActive() const { return m_previewSeconds > 0; }
     bool glass() const { return m_glass; }
+    bool systemBlur() const { return m_systemBlur; }
+    int glassOpacity() const { return m_glassOpacity; }
+    int blurStrength() const { return m_blurStrength; }
+    int accentTint() const { return m_accentTint; }
+    int blurVibrancy() const { return m_blurVibrancy; }
+    int blurBrightness() const { return m_blurBrightness; }
+    int blurNoise() const { return m_blurNoise; }
+    QString windowSize() const { return m_windowSize; }
+    bool animations() const { return m_animations; }
+    bool showWorkspacesInSearch() const { return m_showWorkspacesInSearch; }
+    bool showAppSubtitle() const { return m_showAppSubtitle; }
+    bool showFooterHints() const { return m_showFooterHints; }
+    QString sortOrder() const { return m_sortOrder; }
+    bool autoArrangeCompanions() const { return m_autoArrangeCompanions; }
+    bool edgeTileOnDrag() const { return m_edgeTileOnDrag; }
+    QVariantList themes() const { return m_themes; }
+    QString currentTheme() const { return m_currentTheme; }
+    QString currentBackground() const { return m_currentBackground; }
+    QVariantList currentThemeBackgrounds() const { return m_currentThemeBackgrounds; }
+    QString themeBusySlug() const { return m_themeBusySlug; }
+    QString themeAnimationMode() const { return m_themeAnimationMode; }
+    bool themeLoopActive() const { return m_themeLoopActive; }
+    QVariantList catalogThemes() const { return m_catalogThemes; }
+    bool catalogLoading() const { return m_catalogLoading; }
+    QString catalogError() const { return m_catalogError; }
 
-    static QString normalizeShortcut(const QString &text);
+    Q_INVOKABLE static QString normalizeShortcut(const QString &text);
+    Q_INVOKABLE static QString shortcutFromKeyEvent(int key, int modifiers);
+    Q_INVOKABLE static QStringList modifiersFromMask(int modifiers);
+    Q_INVOKABLE static QStringList shortcutParts(const QString &text);
+    static QString snapExpression(const QString &address, int columns, int rows,
+                                  const QVariantList &zones, int chosenIndex);
+    static QString monitorLuaRule(const QVariantMap &monitor);
+    static QString generateMonitorsLua(const QVariantList &monitors);
+    Q_INVOKABLE static QVariantList normalizeMonitorLayout(const QVariantList &monitors,
+                                                           const QString &anchorName = {},
+                                                           int alignSnap = 20);
+    Q_INVOKABLE static QVariantList snapMonitorDrop(const QVariantList &monitors, const QString &name,
+                                                    int targetX, int targetY, int alignSnap = 20);
     void loadEntries(const QJsonArray &clients, const QJsonArray &workspaces);
+    void loadMonitors(const QJsonArray &monitors);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void search(const QString &query);
     Q_INVOKABLE void activate(int index);
+    Q_INVOKABLE void focusWorkspace(int id);
+    Q_INVOKABLE void focusMonitor(const QString &monitorName);
+    Q_INVOKABLE void setPrimaryMonitor(const QString &monitorName);
+    Q_INVOKABLE void applyMonitorLayout(const QVariantList &draftMonitors);
+    Q_INVOKABLE void keepMonitorLayout();
+    Q_INVOKABLE void revertMonitorLayout();
+    Q_INVOKABLE void setMonitorBarSetting(const QString &monitorName, const QString &key, const QVariant &value,
+                                          bool applyToAll = false);
+    Q_INVOKABLE void syncBarSettingsToAll(const QString &sourceMonitorName);
+    Q_INVOKABLE void activateOmaseeBar();
+    Q_INVOKABLE void activateDefaultBar();
     Q_INVOKABLE void saveShortcut(const QString &text);
+    Q_INVOKABLE void saveSearchShortcut(const QString &text);
+    Q_INVOKABLE void clearError();
+    Q_INVOKABLE void resetSettings();
     Q_INVOKABLE void setWorkspaceMode(int id, const QString &mode);
     Q_INVOKABLE void setSnapGap(int id, int gap);
     Q_INVOKABLE void setEdgeSnap(int id, bool enabled);
-    Q_INVOKABLE void snapWindow(const QString &address, int column, int row, int columns, int rows, int span);
+    Q_INVOKABLE void tileWindow(const QString &address);
+    Q_INVOKABLE void snapWindow(const QString &address, int columns, int rows,
+                                const QVariantList &zones, int chosenIndex);
     void setGlass(bool glass);
+    void setSystemBlur(bool enabled);
+    void setGlassOpacity(int opacity);
+    void setBlurStrength(int strength);
+    void setAccentTint(int tint);
+    void setBlurVibrancy(int vibrancy);
+    void setBlurBrightness(int brightness);
+    void setBlurNoise(int noise);
+    Q_INVOKABLE void syncLauncherGlass();
+    Q_INVOKABLE void applyGlassNow(bool synchronous = false);
+    void setEnabled(bool enabled);
+    void setEnabledNow(bool enabled);
+    Q_INVOKABLE bool removeOmasee();
+    void setWindowSize(const QString &size);
+    void setAnimations(bool animations);
+    void setShowWorkspacesInSearch(bool show);
+    void setShowAppSubtitle(bool show);
+    void setShowFooterHints(bool show);
+    void setSortOrder(const QString &order);
+    void setAutoArrangeCompanions(bool enabled);
+    void setEdgeTileOnDrag(bool enabled);
+    Q_INVOKABLE void refreshThemes();
+    Q_INVOKABLE void applyTheme(const QString &slug);
+    Q_INVOKABLE void setBackground(const QString &path);
+    Q_INVOKABLE void nextBackground();
+    Q_INVOKABLE void refreshCurrentTheme();
+    Q_INVOKABLE void installTheme(const QString &gitUrl);
+    Q_INVOKABLE void installCatalogTheme(const QString &slug, const QString &gitUrl);
+    Q_INVOKABLE void removeTheme(const QString &slug);
+    Q_INVOKABLE void fetchThemeCatalog(bool forceRefresh = false);
+    void setThemeAnimationMode(const QString &mode);
+    Q_INVOKABLE void applyThemeAnimationPolicy(bool waitForIntro = false);
+    Q_INVOKABLE void probeOweStatus();
+    static QString normalizeThemeAnimationMode(const QString &mode);
+    static QString deriveInstalledSlug(const QString &gitUrl);
+    static QVariantList parseThemeCatalogJson(const QByteArray &data,
+                                              const QSet<QString> &installedSlugs,
+                                              const QString &currentTheme);
 
 signals:
     void resultsChanged();
     void shortcutChanged();
+    void searchShortcutChanged();
     void errorChanged();
     void busyChanged();
+    void enabledChanged();
     void glassChanged();
+    void settingsChanged();
     void switched();
     void workspacesChanged();
+    void monitorsChanged();
+    void previewChanged();
+    void overlayOpened();
+    void workspaceSwitched();
+    void themesChanged();
+    void themeAnimationChanged();
+    void catalogChanged();
 
 private:
-    void runCommand(const QString &program, const QStringList &args, std::function<void(bool, QByteArray)> callback);
+    void runCommand(const QString &program, const QStringList &args, std::function<void(bool, QByteArray)> callback,
+                    int timeoutMs = 3000);
     void hyprctl(const QStringList &args, std::function<void(bool, QByteArray)> callback);
-    void updateWorkspaceSettings();
+    void hyprIpc(const QByteArray &command, const QStringList &fallbackArgs,
+                 std::function<void(bool, QByteArray)> callback);
+    void updateWorkspaceSettings(bool rearmWatchers = false);
+    void updateMonitorBarSettings();
+    void applyMonitorsLive(const QVariantList &monitors, std::function<void(bool)> callback);
+    bool persistOmarchyMonitorSettings(const QVariantList &monitors);
+    QJsonObject readShellConfig(bool *parseError = nullptr) const;
+    bool writeShellConfig(const QJsonObject &config);
+    void watchStationFiles();
+    int stationForWorkspace(int id) const;
+    void switchStation(int station, std::function<void(bool)> callback);
     bool saveSnapPreference(int id, const QString &key, int value);
     void setError(const QString &error);
     void setBusy(bool busy);
     bool writePreference(const QString &name, const QByteArray &data);
+    void applyEnabledState(bool enabled, bool synchronous);
+    void stripOmaseeFromBar();
+    void scheduleGlassApply();
+    void scheduleSettingsFlush(bool syncBlurStrength = false, bool syncLauncher = false);
+    void flushPendingSettings();
+    void loadSettings();
+    bool saveSettings();
+    void watchThemeFiles();
+    bool applyIntroToggleFile(bool disableIntros);
+    void rebuildCatalogFromRaw();
+    void patchCatalogFlags();
+    void runThemeInstall(const QString &busyKey, const QString &gitUrl);
 
     QString m_directory;
+    bool m_isolatedTest = false;
+    Mode m_mode = Mode::Full;
+    QString m_hyprSocket;
     QString m_shortcut;
+    QString m_searchShortcut;
     QString m_query;
     QString m_error;
     QString m_modesDirectory;
     QString m_stationJournal;
-    QLocalSocket m_events;
-    QTimer m_refreshTimer;
-    QTimer m_eventReconnect;
-    bool m_refreshing = false;
-    QFileSystemWatcher m_modeWatcher;
+    QString m_stationConfig;
+    QString m_shellConfig;
+    QString m_shellToml;
+    QString m_themeColorsFile;
+    QString m_userThemesDir;
+    QString m_stockThemesDir;
+    QString m_packagedThemesDir;
+    QString m_userBackgroundsDir;
+    QString m_currentThemeNameFile;
+    QString m_currentBackgroundLink;
+    QString m_introsOffFile;
+    QString m_catalogCacheFile;
+    QByteArray m_catalogRawJson;
+    QVariantList m_catalogThemes;
+    bool m_catalogLoading = false;
+    QString m_catalogError;
+    QString m_omarchyMonitorSettings;
+    QString m_omarchyMonitorWorkspaces;
+    QHash<QString, int> m_omarchyBlocks;
     QJsonArray m_workspaceData;
+    QJsonArray m_monitorData;
     QVariantList m_workspaces;
+    QVariantList m_monitors;
+    QVariantList m_previousMonitors;
+    QVariantList m_pendingMonitors;
+    QVariantList m_themes;
+    QVariantList m_currentThemeBackgrounds;
+    QString m_currentTheme;
+    QString m_currentBackground;
+    QString m_themeBusySlug;
+    QString m_themeAnimationMode = QStringLiteral("all");
+    bool m_themeLoopActive = false;
+    QString m_displayMode = QStringLiteral("extend");
+    QString m_primaryMonitor;
+    QString m_activeBarId;
+    bool m_barsSynced = true;
+    int m_previewSeconds = 0;
     int m_activeWorkspace = 0;
+    bool m_stationActive = false;
+    QString m_stationMode;
     QVariantList m_entries;
     QVariantList m_results;
+    int m_totalFrameCount = 0;
     bool m_busy = false;
+    bool m_enabled = true;
+    bool m_restoreOmaseeBar = false;
     bool m_glass = true;
+    bool m_systemBlur = false;
+    int m_glassOpacity = 78;
+    int m_blurStrength = 50;
+    int m_accentTint = 15;
+    int m_blurVibrancy = 35;
+    int m_blurBrightness = 85;
+    int m_blurNoise = 1;
+    QString m_windowSize = QStringLiteral("standard");
+    bool m_animations = true;
+    bool m_showWorkspacesInSearch = true;
+    bool m_showAppSubtitle = true;
+    bool m_showFooterHints = true;
+    QString m_sortOrder = QStringLiteral("recent");
+    bool m_autoArrangeCompanions = true;
+    bool m_edgeTileOnDrag = true;
+    bool m_refreshing = false;
+    bool m_refreshAgain = false;
+    bool m_hadEventDisconnect = false;
+    bool m_pendingSettingsSave = false;
+    bool m_pendingBlurStrengthSave = false;
+    bool m_pendingLauncherSync = false;
+    int m_policyGeneration = 0;
+    QPointer<QProcess> m_policyProcess;
+    QPointer<QNetworkReply> m_catalogReply;
+    QNetworkAccessManager m_network;
+    QLocalSocket m_events;
+    QTimer m_refreshTimer;
+    QTimer m_stationDebounce;
+    QTimer m_modeDebounce;
+    QTimer m_themeDebounce;
+    QTimer m_eventReconnect;
+    QTimer m_previewTimer;
+    QTimer m_glassApplyTimer;
+    QTimer m_settingsFlushTimer;
+    QFileSystemWatcher m_modeWatcher;
+    QFileSystemWatcher m_stationWatcher;
+    QFileSystemWatcher m_themeWatcher;
 };

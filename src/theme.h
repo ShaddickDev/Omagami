@@ -15,6 +15,7 @@ class Theme : public QObject {
     Q_OBJECT
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
     Q_PROPERTY(QColor accentForeground READ accentForeground NOTIFY changed)
+    Q_PROPERTY(QColor accentText READ accentText NOTIFY changed)
     Q_PROPERTY(QColor background READ background NOTIFY changed)
     Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
@@ -24,14 +25,15 @@ class Theme : public QObject {
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
     explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr, const QString &hyprctl = {},
-                   const QString &hyprlandEvents = {});
+                   const QString &hyprlandEvents = {}, const QString &stationConfig = {});
     ~Theme() override;
 
     QColor accent() const { return color("accent"); }
-    QColor accentForeground() const;
+    QColor accentForeground() const { return m_accentForeground; }
+    QColor accentText() const { return m_accentText; }
     QColor background() const { return color("background"); }
     QColor foreground() const { return color("foreground"); }
-    QVariantMap colors() const;
+    QVariantMap colors() const { return m_colorsMap; }
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
 
@@ -43,17 +45,29 @@ public:
 
 signals:
     void changed();
+    void paletteChanged();
 
 private:
     QColor color(const QString &key) const;
+    void rebuildColorCache();
     void reload();
+    void watchStationConfig();
     void refreshRounding();
 
     QString m_directory;
+    QString m_stationConfig;
     QHash<QString, QColor> m_colors;
+    QVariantMap m_colorsMap;
+    QColor m_accentForeground;
+    QColor m_accentText;
     bool m_light = false;
+    qint64 m_stationMtime = -1;
+    qint64 m_stationSize = -1;
+    bool m_hadEventDisconnect = false;
     QFileSystemWatcher m_watcher;
+    QFileSystemWatcher m_stationWatcher;
     QTimer m_debounce;
+    QTimer m_stationDebounce;
     QString m_hyprctl;
     int m_radius = 0;
     bool m_roundingAgain = false;

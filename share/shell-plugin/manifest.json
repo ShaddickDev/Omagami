@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "luke.omasee",
+  "name": "OmaSee",
+  "version": "1.0.0",
+  "author": "Luke",
+  "license": "MIT",
+  "description": "Per-monitor Omarchy status bar with OmaSee workspace, display, and quick bar controls",
+  "kinds": [
+    "bar",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "bar": "Bar.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaSee",
+    "description": "Quick workspace/station strip, display mode controls, and per-display bar settings",
+    "category": "Workflow",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

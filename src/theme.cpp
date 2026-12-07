@@ -41,16 +41,54 @@ double luminance(const QColor &c) {
     return .2126 * linear(c.redF()) + .7152 * linear(c.greenF()) + .0722 * linear(c.blueF());
 }
 
+double contrastRatio(const QColor &a, const QColor &b) {
+    const double l1 = luminance(a);
+    const double l2 = luminance(b);
+    return (std::max(l1, l2) + 0.05) / (std::min(l1, l2) + 0.05);
+}
+
+QColor blendColors(const QColor &a, const QColor &b, double t) {
+    return QColor::fromRgbF(
+        a.redF() + (b.redF() - a.redF()) * t,
+        a.greenF() + (b.greenF() - a.greenF()) * t,
+        a.blueF() + (b.blueF() - a.blueF()) * t,
+        1.0);
+}
+
 } // namespace
 
-Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
+Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents,
+             const QString &stationConfig)
     : QObject(parent),
-      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory),
+      m_stationConfig(!stationConfig.isEmpty() ? stationConfig
+                      : directory.isEmpty()
+                          ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+                                + "/omarchy/station/config.json"
+                          : QString()) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_debounce.start(); });
     connect(&m_debounce, &QTimer::timeout, this, &Theme::reload);
+
+    // Station updates decoration:rounding live via hyprctl eval without emitting
+    // configreloaded, so follow its config file to refresh corners immediately.
+    m_stationDebounce.setSingleShot(true);
+    m_stationDebounce.setInterval(120);
+    connect(&m_stationWatcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_stationDebounce.start(); });
+    connect(&m_stationWatcher, &QFileSystemWatcher::fileChanged, this, [this] { m_stationDebounce.start(); });
+    connect(&m_stationDebounce, &QTimer::timeout, this, [this] {
+        watchStationConfig();
+        const QFileInfo info(m_stationConfig);
+        const qint64 mtime = info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
+        const qint64 size = info.exists() ? info.size() : -1;
+        if (mtime != m_stationMtime || size != m_stationSize) {
+            m_stationMtime = mtime;
+            m_stationSize = size;
+            refreshRounding();
+        }
+    });
 
     // Corners follow Hyprland's effective rounding, which themes and personal
     // overrides can both set, so ask hyprctl rather than reading its config.
@@ -87,16 +125,25 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
             if (m_events.readLine().startsWith("configreloaded>>"))
                 refreshRounding();
     });
-    // Asked again on every connection, since a reload may have come between.
+    // Asked again on reconnect, since a reload may have occurred while disconnected.
     connect(&m_events, &QLocalSocket::connected, this, [this] {
         m_reconnect.setInterval(1000);
-        refreshRounding();
+        if (m_hadEventDisconnect) {
+            m_hadEventDisconnect = false;
+            refreshRounding();
+        }
     });
     // A socket that can't be reached or drops is tried again, less often each time.
     m_reconnect.setSingleShot(true);
     m_reconnect.setInterval(1000);
-    connect(&m_events, &QLocalSocket::disconnected, &m_reconnect, qOverload<>(&QTimer::start));
-    connect(&m_events, &QLocalSocket::errorOccurred, &m_reconnect, qOverload<>(&QTimer::start));
+    connect(&m_events, &QLocalSocket::disconnected, this, [this] {
+        m_hadEventDisconnect = true;
+        m_reconnect.start();
+    });
+    connect(&m_events, &QLocalSocket::errorOccurred, this, [this] {
+        m_hadEventDisconnect = true;
+        m_reconnect.start();
+    });
     connect(&m_reconnect, &QTimer::timeout, this, [this, events] {
         m_reconnect.setInterval(std::min(m_reconnect.interval() * 2, 60000));
         m_events.abort();
@@ -104,6 +151,13 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
     });
     if (!events.isEmpty())
         m_events.connectToServer(events, QIODevice::ReadOnly);
+    if (!m_stationConfig.isEmpty()) {
+        const QFileInfo info(m_stationConfig);
+        m_stationMtime = info.exists() ? info.lastModified().toMSecsSinceEpoch() : -1;
+        m_stationSize = info.exists() ? info.size() : -1;
+    }
+    rebuildColorCache();
+    watchStationConfig();
     refreshRounding();
     reload();
 }
@@ -172,18 +226,56 @@ QColor Theme::color(const QString &key) const {
     return fallbackColors().value(key, fallbackColors().value("foreground"));
 }
 
-QVariantMap Theme::colors() const {
-    QVariantMap colors;
+void Theme::rebuildColorCache() {
+    m_colorsMap.clear();
     for (auto it = fallbackColors().begin(); it != fallbackColors().end(); ++it)
-        colors.insert(it.key(), it.value());
+        m_colorsMap.insert(it.key(), it.value());
     for (auto it = m_colors.begin(); it != m_colors.end(); ++it)
-        colors.insert(it.key(), it.value());
-    return colors;
+        m_colorsMap.insert(it.key(), it.value());
+
+    const QColor acc = accent();
+    const QColor bg = background();
+    m_accentForeground = luminance(acc) > .179 ? QColor("black") : QColor("white");
+
+    constexpr double minContrast = 6.5;
+    if (contrastRatio(acc, bg) >= minContrast) {
+        m_accentText = acc;
+        return;
+    }
+    const QColor fg = foreground();
+    const QColor extreme = luminance(bg) > .179 ? QColor("black") : QColor("white");
+    const QColor target = contrastRatio(fg, bg) >= minContrast ? fg : extreme;
+    if (contrastRatio(target, bg) <= contrastRatio(acc, bg)) {
+        m_accentText = acc;
+        return;
+    }
+    double lo = 0.0;
+    double hi = 1.0;
+    for (int i = 0; i < 16; ++i) {
+        const double mid = 0.5 * (lo + hi);
+        if (contrastRatio(blendColors(acc, target, mid), bg) >= minContrast)
+            hi = mid;
+        else
+            lo = mid;
+    }
+    m_accentText = blendColors(acc, target, hi);
 }
 
-// Black or white, whichever reads on the accent (WCAG relative luminance).
-QColor Theme::accentForeground() const {
-    return luminance(accent()) > .179 ? QColor("black") : QColor("white");
+void Theme::watchStationConfig() {
+    if (m_stationConfig.isEmpty())
+        return;
+    const auto paths = m_stationWatcher.files() + m_stationWatcher.directories();
+    if (!paths.isEmpty())
+        m_stationWatcher.removePaths(paths);
+
+    QString ancestor = m_stationConfig;
+    while (!QFileInfo::exists(ancestor) && ancestor != "/")
+        ancestor = QFileInfo(ancestor).absolutePath();
+    QStringList candidates{ancestor, QFileInfo(m_stationConfig).absolutePath(), m_stationConfig};
+    candidates.removeDuplicates();
+    for (const auto &path : candidates)
+        if (QFileInfo::exists(path))
+            m_stationWatcher.addPath(path);
 }
 
 void Theme::reload() {
@@ -209,6 +301,8 @@ void Theme::reload() {
     if (palette.colors != m_colors || light != m_light) {
         m_colors = palette.colors;
         m_light = light;
+        rebuildColorCache();
+        emit paletteChanged();
         emit changed();
     }
 }

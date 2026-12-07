@@ -1,26 +1,44 @@
-# OmaView
+# OmaSee
 
-![OmaView showing floating-window snap layouts](share/preview.png)
+![OmaSee](share/preview.png)
 
-OmaView is a native Qt Quick switcher and workspace manager for Omarchy. Its glass window opens in the center of the active monitor and follows the Omarchy theme and language.
+OmaSee is a native C++ / Qt Quick desktop switcher, workspace & display manager, theme browser, and Omarchy shell bar plugin for Hyprland on Omarchy. It follows your active Omarchy theme, blur, rounding, and language live.
+
+## Features
+
+- **`Super+Tab` Frosted-Glass HUD** — Ultra-minimal macOS `Cmd+Tab`-style Layer-Shell overlay (`omasee --hud-daemon`) showing all open windows across spaces and monitors in MRU order. Hold `Super`, tap `Tab` / `Shift+Tab` (or `Left` / `Right`), and release `Super` to switch immediately (`Escape` cancels).
+- **Unified Spaces & Frames** — Search all open frames and workspaces, switch per-space layout modes (`Tiling`, `Scrolling`, `Floating`), adjust per-space edge snapping & snap gaps, and arrange floating windows with interactive **Snap layouts** (halves, thirds, quarters, wide/narrow splits, auto-arranged companions, and live edge-tiling on drag via `omasee-hyprland.so`).
+- **Displays & Omarchy Bar Plugins** — Drag-and-drop multi-monitor arrangement, resolution/refresh/scale/rotation controls with 12-second safe preview & rollback, plus native Omarchy shell plugins (`luke.omasee` customizable per-display bar and `luke.omasee-widget` tray control for the default bar).
+- **Themes & Discover** — Browse installed Omarchy themes and wallpapers, control theme intro/loop animations (`Full`, `Boot only`, `Paused`), and browse/install community themes from `omarchytheme.com`.
+- **Settings & Kill Switch** — Record or type global shortcuts, tune frosted glass & blur parameters, configure behavior, and cleanly suspend or uninstall OmaSee across all workspaces via **Settings → Advanced** (**Kill OmaSee** / **Remove OmaSee**).
+
+## Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| Super+Tab | Open OmaView |
-| Up / Down | Move through search results |
-| Enter | Focus the selected window or workspace |
-| F1 | Show shortcuts |
-| F2 | Customize the global shortcut or glass |
-| F3 | Choose a workspace and change its layout |
-| F4 | Choose a snap zone for the selected window on a floating workspace |
-| Escape | Return to search or close |
+| `Super+Tab` / `Super+Shift+Tab` | Open the MRU glass switcher HUD and step forward / backward (release `Super` to focus) |
+| `Up` / `Down` | Move through search results |
+| `Enter` | Focus the selected frame or space |
+| `F1` | Toggle shortcuts help |
+| `F2` | Open Settings (`Shortcuts`, `Appearance`, `Behavior`, `Advanced`) |
+| `F3` | Focus the Spaces rail and switch layout modes (`1`/`2`/`3`) |
+| `F4` | Choose a snap zone for the selected floating frame |
+| `F5` | Open Displays & Bar settings |
+| `F6` | Open Themes & Discover |
+| `Ctrl+1` / `2` / `3` / `4` | Switch between sub-tabs |
+| `Escape` | Return to search, cancel shortcut recording, or close |
 
-In **Workspaces**, choose Tiling, Scrolling, or Floating. Floating workspaces have settings for edge and window snapping and the snap gap. **Snap layouts** offers halves, thirds, quarters, wide/narrow splits, and the full usable display. Choose the zone on the diagram to place the window.
+## Local Build & Install
 
-OmaView shares Omarchy’s per-workspace layout state and follows live Hyprland events. It reads Station’s committed display mapping to label workspace controls. Preferences are stored by Hyprland workspace ID. Wheely can discover the desktop entry as an app and see the same live compositor windows and workspaces when installed.
+```bash
+# Build and run the offscreen Qt test suite
+bin/test
 
-OmaView uses the internal ID `omaview-workspaces`, so it can be installed alongside Omarchy’s Omaview image viewer. Changing away from Super+Tab restores Omarchy’s Next workspace shortcut.
+# Install binary, Hyprland Lua/plugin, sync hook, and shell plugins for the current user
+cmake --install build --prefix ~/.local
+```
 
-## Local build
-
-Run `bin/test` to build and test offscreen. Run `cmake --install build --prefix ~/.local` to install for the current user. Load `~/.local/share/omaview-workspaces/hyprland.lua` from your Hyprland user bindings after Omarchy’s defaults, then reload Hyprland.
+Then:
+1. Load `~/.local/share/omasee/hyprland.lua` from `~/.config/hypr/bindings.lua` after Omarchy’s defaults and run `hyprctl reload`.
+2. Copy `~/.local/share/omasee/shell-plugin` to `~/.config/omarchy/plugins/luke.omasee` and `~/.local/share/omasee/shell-widget` to `~/.config/omarchy/plugins/luke.omasee-widget`.
+3. Optionally install `~/.local/share/omasee/omasee-sync-hook` into `~/.config/omarchy/hooks/theme-set.d/20-omasee-sync` and `~/.config/omarchy/hooks/post-boot.d/20-omasee-sync`.

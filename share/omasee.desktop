@@ -1,17 +1,20 @@
 [Desktop Entry]
 Type=Application
-Name=OmaView
+Name=OmaSee
+GenericName=Window & Workspace Switcher
+GenericName[da]=Vindues- og arbejdsområdeskifter
+GenericName[ar]=مبدّل النوافذ ومساحات العمل
 Comment=Switch between open windows and workspaces
 Comment[da]=Skift mellem åbne vinduer og arbejdsområder
 Comment[ar]=التبديل بين النوافذ المفتوحة ومساحات العمل
-Exec=omaview-workspaces
-Icon=omaview-workspaces
+Exec=omasee
+Icon=omasee
 Terminal=false
 Categories=Utility;
 Keywords=Workspace;Window;Station;Snap;Layout;
 Actions=WorkspaceLayouts;
-StartupWMClass=omaview-workspaces
+StartupWMClass=omasee
 
 [Desktop Action WorkspaceLayouts]
 Name=Workspace Layouts
-Exec=omaview-workspaces --workspaces
+Exec=omasee --workspaces

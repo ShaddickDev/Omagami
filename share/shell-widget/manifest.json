@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "luke.omasee-widget",
+  "name": "OmaSee Tray",
+  "version": "1.0.0",
+  "author": "Luke",
+  "license": "MIT",
+  "description": "OmaSee quick controls and bar switcher widget for the Omarchy tray",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "OmaSee",
+    "description": "OmaSee quick controls and bar switcher in the tray",
+    "category": "Workflow",
+    "allowMultiple": false,
+    "defaultSection": "tray"
+  }
+}

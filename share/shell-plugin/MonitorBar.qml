@@ -1,0 +1,1984 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Wayland
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+
+// Single-monitor bar surface hosted by OmaSee's Bar.qml.
+// Each connected display gets its own isolated instance with independent
+// position, width %, height, background (solid / blur / transparent), and style (default / pill).
+Item {
+  id: root
+
+  property var targetScreen: null
+  readonly property string targetScreenName: targetScreen ? String(targetScreen.name || "") : ""
+  property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property var barWidgetRegistry: null
+  property var pluginRegistry: null
+  property var omaseeWidgetComponent: null
+  property var shell: null
+  property var manifest: null
+  property var barConfig: ({})
+  property bool barHidden: false
+  property var joinedWidgets: null
+
+  signal popoutRequested()
+  signal backgroundCycleRequested()
+
+  readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
+  property int fullscreenRefreshSerial: 0
+  readonly property bool underFullscreen: {
+    var _tick = fullscreenRefreshSerial
+    if (!targetScreen) return false
+    var mon = Hyprland.monitorFor(targetScreen)
+    if (!mon || !mon.activeWorkspace) return false
+    // If a special workspace (e.g. Quake console) is open on this monitor, the bar is visible above fullscreen.
+    if (mon.lastIpcObject && mon.lastIpcObject.specialWorkspace && Number(mon.lastIpcObject.specialWorkspace.id) !== 0)
+      return false
+    var wsId = mon.activeWorkspace.id
+    var list = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    for (var i = 0; i < list.length; i++) {
+      var tl = list[i]
+      if (!tl || !tl.workspace || tl.workspace.id !== wsId) continue
+      if (tl.lastIpcObject && (Number(tl.lastIpcObject.fullscreen) & 2) !== 0)
+        return true
+    }
+    return false
+  }
+  readonly property string position: {
+    var pos = String(barConfig && barConfig.position || "top")
+    return ["top", "bottom", "left", "right"].indexOf(pos) !== -1 ? pos : "top"
+  }
+  readonly property bool vertical: position === "left" || position === "right"
+  readonly property string backgroundMode: {
+    var bg = String(barConfig && barConfig.background || "solid")
+    return ["solid", "blur", "transparent"].indexOf(bg) !== -1 ? bg : "solid"
+  }
+  readonly property string barStyle: String(barConfig && barConfig.style || "default") === "pill" ? "pill" : "default"
+  readonly property int widthPercent: {
+    var w = Number(barConfig && barConfig.widthPercent)
+    return isFinite(w) && w >= 15 && w <= 100 ? Math.round(w) : 100
+  }
+  readonly property int requestedHeight: {
+    var h = Number(barConfig && barConfig.height)
+    return isFinite(h) && h > 0 ? Math.round(h) : 0
+  }
+  readonly property int baseBarSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
+  readonly property int barSize: requestedHeight > 0 ? Math.max(baseBarSize, Math.min(80, requestedHeight)) : baseBarSize
+  readonly property int outerGap: (barStyle === "pill" || (backgroundMode !== "transparent" && widthPercent < 100))
+    ? Math.round(Style.space(8)) : 0
+  readonly property int panelThickness: barSize + outerGap
+  readonly property int reservedThickness: barHidden || !targetScreen ? 0 : panelThickness
+
+  property bool barReady: false
+  Component.onCompleted: {
+    syncLayoutFromConfig()
+    barReady = true
+  }
+
+  Timer {
+    id: barCompensateTimer
+    interval: 85
+    repeat: false
+    onTriggered: {
+      var mon = root.targetScreenName
+      if (!mon || !/^[A-Za-z0-9_.:-]+$/.test(mon)) return
+      Quickshell.execDetached([
+        "hyprctl", "eval",
+        "if o.omasee_compensate_bar then o.omasee_compensate_bar(\"" + mon + "\") end"
+      ])
+    }
+  }
+
+  function scheduleFrameCompensation() {
+    if (barReady && targetScreenName)
+      barCompensateTimer.restart()
+  }
+
+  onPositionChanged: scheduleFrameCompensation()
+  onReservedThicknessChanged: scheduleFrameCompensation()
+  onBarHiddenChanged: scheduleFrameCompensation()
+
+  readonly property string fontFamily: Style.font.family
+  readonly property int iconSize: Style.bar.iconSize
+  readonly property int iconSlot: Style.bar.iconSlot
+  readonly property int statusSlot: Style.bar.statusSlot
+  readonly property bool transparent: backgroundMode === "transparent"
+  readonly property bool glassy: backgroundMode === "blur"
+  readonly property bool foregroundAnimationEnabled: true
+  readonly property bool traySectionDragActive: !!dragSource && !dragSource.hostsTray && (dragSource.region === "tray" || dragNearTray)
+  readonly property bool traySectionPopoutOpen: {
+    if (!activePopout) return false
+    for (var i = 0; i < loadedWidgets.length; i++) {
+      var entry = loadedWidgets[i]
+      if (entry && entry.region === "tray" && entry.item === activePopout) return true
+    }
+    return false
+  }
+
+  readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
+  WatchedFile {
+    id: omaseeSettingsFile
+    path: root.configHome + "/omasee/settings.json"
+  }
+  WatchedFile {
+    id: omaseeGlassFile
+    path: root.configHome + "/omasee/glass"
+  }
+  readonly property var omaseeSettings: {
+    try {
+      var parsed = JSON.parse(String(omaseeSettingsFile.text || ""))
+      return parsed && typeof parsed === "object" ? parsed : ({})
+    } catch (e) {
+      return ({})
+    }
+  }
+  readonly property bool omaseeGlass: {
+    var raw = String(omaseeGlassFile.text || "").trim()
+    if (raw === "off") return false
+    if (omaseeSettings.glass === false) return false
+    return true
+  }
+  readonly property real omaseeGlassOpacity: {
+    var v = Number(omaseeSettings.glassOpacity)
+    return isFinite(v) ? Math.max(0.15, Math.min(1.0, v / 100.0)) : 0.78
+  }
+  readonly property int omaseeBlurStrength: {
+    var v = Number(omaseeSettings.blurStrength)
+    return isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 50
+  }
+  readonly property real omaseeAccentTint: {
+    var v = Number(omaseeSettings.accentTint)
+    return isFinite(v) ? Math.max(0.0, Math.min(0.5, v / 100.0)) : 0.15
+  }
+
+  property color foreground: Commons.Color.bar.text
+  property color barForeground: Commons.Color.bar.text
+  property color background: Commons.Color.bar.background
+  property color urgent: Commons.Color.bar.active
+  readonly property color accentColor: Commons.Color.accent
+  readonly property color glassBackground: {
+    var t = omaseeGlass ? omaseeAccentTint : 0.0
+    var r = background.r * (1.0 - t) + accentColor.r * t
+    var g = background.g * (1.0 - t) + accentColor.g * t
+    var b = background.b * (1.0 - t) + accentColor.b * t
+    var a = omaseeGlass ? omaseeGlassOpacity : 1.0
+    return Qt.rgba(r, g, b, a)
+  }
+  readonly property color surfaceColor: transparent ? "transparent" : (glassy ? glassBackground : background)
+
+  Behavior on barForeground { ColorAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
+  Behavior on background { ColorAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
+  Behavior on urgent { ColorAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
+
+  // Memoized per-section layout keyed by stable poolKey so appearance or edge
+  // changes never trigger Repeater teardown or widget remounts.
+  property string _layoutSignature: ""
+  property var layoutConfig: ({ left: [], centerBegin: [], center: [], centerEnd: [], right: [], tray: [] })
+  property var layoutKeys: ({ left: [], centerBegin: [], center: [], centerEnd: [], right: [], tray: [], _activeKeys: ({}) })
+  property var layoutEntries: ({})
+
+  function syncLayoutFromConfig() {
+    var src = barConfig && barConfig.layout && typeof barConfig.layout === "object"
+      ? barConfig.layout : ({})
+    var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
+    var out = ({})
+    var hasOmasee = false
+    for (var i = 0; i < sections.length; i++) {
+      var name = sections[i]
+      var arr = Array.isArray(src[name]) ? src[name].slice() : []
+      var cleaned = []
+      for (var j = 0; j < arr.length; j++) {
+        var id = entryId(arr[j])
+        if (!id || isHiddenBarId(id) || canonicalWidgetId(id) === "luke.omasee-widget") continue
+        if (canonicalWidgetId(id) === "luke.omasee") hasOmasee = true
+        cleaned.push(arr[j])
+      }
+      out[name] = cleaned
+    }
+    if (!hasOmasee) {
+      var left = out.left.slice()
+      var firstId = left.length > 0 ? entryId(left[0]) : ""
+      var insertAt = (firstId === "omarchy.menu" || firstId.endsWith(".menu")) ? 1 : 0
+      left.splice(insertAt, 0, { id: "luke.omasee" })
+      out.left = left
+    }
+
+    var sig = JSON.stringify(out)
+    if (sig === _layoutSignature) return
+    _layoutSignature = sig
+
+    var counts = ({})
+    var keys = ({})
+    var activeKeys = ({})
+    var allList = []
+    var entries = ({})
+    for (var s = 0; s < sections.length; s++) {
+      var secName = sections[s]
+      var list = out[secName]
+      var keyList = []
+      for (var k = 0; k < list.length; k++) {
+        var cid = canonicalWidgetId(entryId(list[k]))
+        if (!cid) continue
+        var occ = counts[cid] || 0
+        counts[cid] = occ + 1
+        var pKey = cid + "#" + occ
+        activeKeys[pKey] = true
+        allList.push(pKey)
+        entries[pKey] = list[k]
+        keyList.push(pKey)
+      }
+      keys[secName] = keyList
+    }
+    allList.sort()
+    keys._activeKeys = activeKeys
+    keys.allList = allList
+
+    if (dragSource) clearDrag()
+    layoutEntries = entries
+    layoutConfig = out
+    layoutKeys = keys
+  }
+
+  onBarConfigChanged: syncLayoutFromConfig()
+
+  readonly property bool allMainWidgetsReady: {
+    if (_layoutSignature === "") return false
+    var _rev = barWidgetRegistry ? barWidgetRegistry.revision : -1
+    var widgets = barWidgetRegistry ? barWidgetRegistry.widgets : null
+    var omaseeComp = omaseeWidgetComponent
+    var sections = ["left", "centerBegin", "center", "centerEnd", "right"]
+    for (var s = 0; s < sections.length; s++) {
+      var keys = layoutKeys[sections[s]] || []
+      for (var i = 0; i < keys.length; i++) {
+        var entry = layoutEntries[keys[i]]
+        var canon = canonicalWidgetId(entryId(entry))
+        if (!canon) continue
+        var hasComp = (widgets && widgets[canon] && widgets[canon].component)
+          || (canon === "luke.omasee" && !!omaseeComp)
+        if (!hasComp) return false
+      }
+    }
+    return true
+  }
+
+  property var activePopout: null
+  property var popoutCard: null
+  property var clickTargets: []
+  property var loadedWidgets: []
+  property var dragSlots: []
+  property var dragSource: null
+  property var dragTarget: null
+  property bool dragNearTray: false
+  property bool dragRemoveArmed: false
+  property url dragImageUrl: ""
+  property real dragSceneX: 0
+  property real dragSceneY: 0
+  property real dragScreenX: 0
+  property real dragScreenY: 0
+  property real dragOffsetX: 0
+  property real dragOffsetY: 0
+  property real dragGhostWidth: 0
+  property real dragGhostHeight: 0
+  readonly property real dragRemoveDistance: Style.space(48)
+  property var pluginBarApis: ({})
+  property var tooltipTarget: null
+  property string tooltipText: ""
+  property bool tooltipShown: false
+
+  readonly property var screenBarSizes: {
+    var map = ({})
+    if (targetScreenName) map[targetScreenName] = reservedThickness
+    return map
+  }
+
+  function barSizeFor(screenName) {
+    if (screenName && screenName === targetScreenName) return reservedThickness
+    return barSize
+  }
+
+  function entryId(entry) {
+    if (typeof entry === "string") return entry
+    if (entry && typeof entry === "object" && entry.id !== undefined) return String(entry.id)
+    return ""
+  }
+
+  function entrySettings(entry) {
+    if (!entry || typeof entry !== "object") return ({})
+    var copy = ({})
+    for (var k in entry) {
+      if (k !== "id") copy[k] = entry[k]
+    }
+    return copy
+  }
+
+  function canonicalWidgetId(id) {
+    var s = String(id || "")
+    if (!s) return ""
+    return s.indexOf(".") !== -1 ? s : ("omarchy." + s)
+  }
+
+  function resolveWidgetComponent(id) {
+    var canon = canonicalWidgetId(id)
+    var widgets = barWidgetRegistry ? barWidgetRegistry.widgets : null
+    if (widgets && widgets[canon] && widgets[canon].component)
+      return widgets[canon].component
+    if (canon === "luke.omasee" && root.omaseeWidgetComponent)
+      return root.omaseeWidgetComponent
+    return null
+  }
+
+  function isFirstParty(id) {
+    var canon = canonicalWidgetId(id)
+    if (!barWidgetRegistry || typeof barWidgetRegistry.metadataFor !== "function")
+      return canon.indexOf("omarchy.") === 0
+    var meta = barWidgetRegistry.metadataFor(canon)
+    return !!(meta && meta.firstParty === true)
+  }
+
+  Component {
+    id: pluginBarApiComponent
+    PluginBarApi {}
+  }
+
+  function pluginBarApiFor(pluginId, moduleName) {
+    var key = String(pluginId || moduleName || "")
+    var pluginShell = null
+    if (key === "luke.omasee")
+      pluginShell = root.shell
+    else if (root.shell && typeof root.shell.pluginShellForBarWidget === "function")
+      pluginShell = root.shell.pluginShellForBarWidget(key)
+    else if (root.shell && typeof root.shell.pluginShellForBarEntry === "function")
+      pluginShell = root.shell.pluginShellForBarEntry(key, moduleName)
+
+    if (pluginBarApis[key]) {
+      pluginBarApis[key].shell = pluginShell
+      return pluginBarApis[key]
+    }
+
+    var api = pluginBarApiComponent.createObject(root, {
+      pluginId: key,
+      moduleName: String(moduleName || ""),
+      shell: pluginShell,
+      _showTooltip: function(target, text) { root.showTooltip(target, text) },
+      _hideTooltip: function(target) { root.hideTooltip(target) },
+      _registerClickTarget: function(target) { root.registerClickTarget(target) },
+      _unregisterClickTarget: function(target) { root.unregisterClickTarget(target) },
+      _requestPopout: function(owner) { root.requestPopout(owner) },
+      _releasePopout: function(owner) { root.releasePopout(owner) },
+      _notePopoutCard: function(card) { root.notePopoutCard(card) },
+      _popoutCardFor: function(owner) { return root.popoutCardFor(owner) },
+      _switchPanelFrom: function(owner, dir) { return root.switchPanelFrom(owner, dir) },
+      _targetBelongsToWindow: function(target, win) { return root.targetBelongsToWindow(target, win) },
+      _moduleWidgets: function(id) { return root.moduleWidgets(id) },
+      _run: function(cmd) { root.run(cmd) }
+    })
+    api.foreground = Qt.binding(function() { return root.foreground })
+    api.barForeground = Qt.binding(function() { return root.barForeground })
+    api.background = Qt.binding(function() { return root.background })
+    api.urgent = Qt.binding(function() { return root.urgent })
+    api.fontFamily = Qt.binding(function() { return root.fontFamily })
+    api.position = Qt.binding(function() { return root.position })
+    api.vertical = Qt.binding(function() { return root.vertical })
+    api.barHidden = Qt.binding(function() { return root.barHidden })
+    api.sessionLocked = Qt.binding(function() { return root.sessionLocked })
+    api.barSize = Qt.binding(function() { return root.barSize })
+    api.transparent = Qt.binding(function() { return root.transparent })
+    api.foregroundAnimationEnabled = Qt.binding(function() { return root.foregroundAnimationEnabled })
+    api.traySectionDragActive = Qt.binding(function() { return root.traySectionDragActive })
+    api.traySectionPopoutOpen = Qt.binding(function() { return root.traySectionPopoutOpen })
+    api.layoutConfig = Qt.binding(function() { return JSON.parse(JSON.stringify(root.layoutConfig || {})) })
+    api.activePopout = Qt.binding(function() { return root.activePopout })
+    api.clickTargets = Qt.binding(function() { return root.clickTargets })
+    pluginBarApis[key] = api
+    return api
+  }
+
+  function registerWidget(entry) {
+    loadedWidgets = loadedWidgets.concat([entry])
+  }
+
+  function unregisterWidget(entry) {
+    loadedWidgets = loadedWidgets.filter(function(w) { return w !== entry })
+  }
+
+  function ownWidgets(pluginId) {
+    var canon = canonicalWidgetId(pluginId)
+    var out = []
+    for (var i = 0; i < loadedWidgets.length; i++) {
+      var w = loadedWidgets[i]
+      if (w && w.item && w.canonId === canon) out.push(w.item)
+    }
+    return out
+  }
+
+  function moduleWidgets(pluginId) {
+    if (typeof joinedWidgets === "function") return joinedWidgets(pluginId)
+    return ownWidgets(pluginId)
+  }
+
+  function showTooltip(target, text) {
+    var clean = String(text || "").trim()
+    if (!target || !clean) { hideTooltip(target); return }
+    tooltipTarget = target
+    tooltipText = clean
+    tooltipDelay.restart()
+  }
+
+  function hideTooltip(target) {
+    if (target && tooltipTarget && tooltipTarget !== target) return
+    tooltipDelay.stop()
+    tooltipShown = false
+    tooltipTarget = null
+    tooltipText = ""
+  }
+
+  Timer {
+    id: tooltipDelay
+    interval: 320
+    onTriggered: {
+      if (root.tooltipTarget && root.tooltipText !== "" && !root.activePopout)
+        root.tooltipShown = true
+    }
+  }
+
+  // Dismisses stranded tooltips if the hovered target hides or collapses under the pointer.
+  Timer {
+    id: tooltipWatchdog
+    interval: 150
+    repeat: true
+    running: root.tooltipShown && root.tooltipTarget !== null
+    onTriggered: {
+      var t = root.tooltipTarget
+      if (!t || !t.visible || t.opacity === 0
+          || ("tooltipHovered" in t && t.tooltipHovered === false)
+          || root.activePopout) {
+        root.hideTooltip(null)
+      }
+    }
+  }
+
+  function registerClickTarget(target) {
+    if (!target || clickTargets.indexOf(target) !== -1) return
+    clickTargets = clickTargets.concat([target])
+  }
+
+  function unregisterClickTarget(target) {
+    clickTargets = clickTargets.filter(function(t) { return t !== target })
+  }
+
+  function registerDragSlot(slot) {
+    if (!slot || dragSlots.indexOf(slot) !== -1) return
+    dragSlots = dragSlots.concat([slot])
+  }
+
+  function unregisterDragSlot(slot) {
+    dragSlots = dragSlots.filter(function(s) { return s !== slot })
+    if (dragSource === slot) clearDrag()
+  }
+
+  function moduleTargetClickable(target) {
+    return !!target && target.visible === true && target.enabled === true
+      && target.opacity > 0 && typeof target.triggerPress === "function"
+      && target.interactive !== false && target.pressable !== false
+      && target.concealed !== true
+  }
+
+  function moduleClickTargetAt(slot, localX, localY) {
+    for (var i = clickTargets.length - 1; i >= 0; i--) {
+      var target = clickTargets[i]
+      if (!moduleTargetClickable(target)) continue
+      if (Util.itemContainsPoint(target, slot, localX, localY)) return target
+    }
+    if (slot && moduleTargetClickable(slot.item)) return slot.item
+    return null
+  }
+
+  function pressModuleClickTarget(slot, button, localX, localY) {
+    var target = moduleClickTargetAt(slot, localX, localY)
+    if (!target) return false
+    target.triggerPress(button)
+    return true
+  }
+
+  function clearDrag() {
+    dragSource = null
+    dragTarget = null
+    dragNearTray = false
+    dragRemoveArmed = false
+    dragImageUrl = ""
+    dragSceneX = 0
+    dragSceneY = 0
+    dragScreenX = 0
+    dragScreenY = 0
+    dragOffsetX = 0
+    dragOffsetY = 0
+    dragGhostWidth = 0
+    dragGhostHeight = 0
+    barWindow.lockedLength = 0
+  }
+
+  function windowScreenPoint(scenePoint) {
+    var x = scenePoint ? scenePoint.x : 0
+    var y = scenePoint ? scenePoint.y : 0
+    if (!targetScreen) return { x: x, y: y }
+    if (position === "bottom") y += Math.max(0, targetScreen.height - barWindow.height)
+    else if (position === "right") x += Math.max(0, targetScreen.width - barWindow.width)
+    return { x: x, y: y }
+  }
+
+  function distanceOutsideBar(scenePoint) {
+    if (!scenePoint) return 0
+    var left = barSurface.x
+    var top = barSurface.y
+    var right = left + barSurface.width
+    var bottom = top + barSurface.height
+    var dx = scenePoint.x < left ? left - scenePoint.x : (scenePoint.x > right ? scenePoint.x - right : 0)
+    var dy = scenePoint.y < top ? top - scenePoint.y : (scenePoint.y > bottom ? scenePoint.y - bottom : 0)
+    return Math.hypot(dx, dy)
+  }
+
+  function beginDrag(sourceSlot, pressX, pressY) {
+    if (!sourceSlot) return
+    hideTooltip(null)
+    closeActivePopout()
+    var item = sourceSlot.item
+    if (item && (item.opened === true || item.panelOpen === true) && typeof item.close === "function")
+      item.close()
+    barWindow.lockedLength = Math.ceil(root.vertical ? barSurface.height : barSurface.width)
+    dragNearTray = (sourceSlot.region === "tray")
+    dragSource = sourceSlot
+    dragTarget = null
+    dragRemoveArmed = false
+    dragOffsetX = pressX
+    dragOffsetY = pressY
+    dragGhostWidth = Math.max(1, Math.ceil(sourceSlot.itemW))
+    dragGhostHeight = Math.max(1, Math.ceil(sourceSlot.itemH))
+    dragImageUrl = ""
+    if (item && typeof item.grabToImage === "function") {
+      item.grabToImage(function(result) {
+        if (root.dragSource !== sourceSlot || !result || !result.url) return
+        root.dragImageUrl = result.url
+      }, Qt.size(dragGhostWidth, dragGhostHeight))
+    }
+  }
+
+  function isHiddenBarId(id) {
+    var canon = canonicalWidgetId(id)
+    return canon === "yakumy.station" || canon === "omarchy.workspaces" || canon.endsWith(".workspaces")
+  }
+
+  function visibleToRawIndex(rawList, visualIndex) {
+    var seen = 0
+    for (var i = 0; i < rawList.length; i++) {
+      var id = entryId(rawList[i])
+      if (!id || isHiddenBarId(id)) continue
+      if (seen === visualIndex) return i
+      seen++
+    }
+    return rawList.length
+  }
+
+  function trayDrawerSceneRect(traySlot) {
+    if (!traySlot || !traySlot.hostsTray || !traySlot.item) return null
+    var shown = traySlot.traySectionNow()
+    try {
+      var pad = Style.space(6)
+      if (shown) {
+        var origin = traySlot.item.mapToItem(barWindow.contentItem, shown.x, shown.y)
+        return {
+          x: origin.x - pad,
+          y: origin.y - pad,
+          width: Math.max(Style.space(28), shown.width + pad * 2),
+          height: Math.max(Style.space(28), shown.height + pad * 2)
+        }
+      }
+      if (traySlot.item.drawerOpen === true) {
+        var fallbackOrigin = traySlot.item.mapToItem(barWindow.contentItem, 0, 0)
+        return {
+          x: fallbackOrigin.x,
+          y: fallbackOrigin.y,
+          width: Math.max(Style.space(28), traySlot.itemW),
+          height: Math.max(Style.space(28), traySlot.itemH)
+        }
+      }
+      return null
+    } catch (e) {
+      return null
+    }
+  }
+
+  function indicatorForSlot(slot, after) {
+    if (!slot) return null
+    try {
+      var pt = slot.mapToItem(barSurface, 0, 0)
+      if (root.vertical) {
+        var iy = after ? (pt.y + slot.height) : pt.y
+        return { x: Style.space(4), y: Math.max(Style.space(2), Math.min(barSurface.height - Style.space(4), iy - 1)), w: Math.max(Style.space(12), barSurface.width - Style.space(8)), h: 2 }
+      }
+      var ix = after ? (pt.x + slot.width) : pt.x
+      return { x: Math.max(Style.space(2), Math.min(barSurface.width - Style.space(4), ix - 1)), y: Style.space(4), w: 2, h: Math.max(Style.space(12), barSurface.height - Style.space(8)) }
+    } catch (e) {
+      return null
+    }
+  }
+
+  function indicatorForSceneRect(rect) {
+    if (!rect) return null
+    var bx = rect.x - barSurface.x
+    var by = rect.y - barSurface.y
+    if (root.vertical) {
+      return { x: Style.space(4), y: Math.max(Style.space(2), Math.min(barSurface.height - Style.space(4), by + rect.height / 2 - 1)), w: Math.max(Style.space(12), barSurface.width - Style.space(8)), h: 2 }
+    }
+    return { x: Math.max(Style.space(2), Math.min(barSurface.width - Style.space(4), bx + rect.width / 2 - 1)), y: Style.space(4), w: 2, h: Math.max(Style.space(12), barSurface.height - Style.space(8)) }
+  }
+
+  function computeDropTarget(scenePoint, sourceSlot) {
+    if (!scenePoint || !sourceSlot) return null
+    if (distanceOutsideBar(scenePoint) >= dragRemoveDistance) return null
+
+    var intoTray = !sourceSlot.hostsTray
+    var traySlot = null
+    var trayCandidates = []
+    var barCandidates = []
+
+    for (var i = 0; i < dragSlots.length; i++) {
+      var slot = dragSlots[i]
+      if (!slot || !slot.visible || !slot.activeOrientation || slot.itemW <= 0 || slot.itemH <= 0) continue
+      if (slot.region === "tray" && !intoTray) continue
+      if (intoTray && slot.hostsTray) traySlot = slot
+      var pt = null
+      try {
+        pt = slot.mapToItem(barWindow.contentItem, 0, 0)
+      } catch (e) {
+        continue
+      }
+      var row = { slot: slot, region: slot.region, x: pt.x, y: pt.y, w: slot.itemW, h: slot.itemH }
+      if (slot.region === "tray") trayCandidates.push(row)
+      else barCandidates.push(row)
+    }
+
+    var axis = root.vertical ? scenePoint.y : scenePoint.x
+
+    // 1. Check proximity to tray (only open the tray drawer when dragging near it,
+    //    so reordering buttons elsewhere never resizes a pill bar).
+    if (intoTray && traySlot && traySlot.item) {
+      var trayOpen = traySlot.item.drawerOpen === true
+      var trayPt = null
+      try { trayPt = traySlot.mapToItem(barWindow.contentItem, 0, 0) } catch (e) { trayPt = null }
+      if (sourceSlot.region === "tray") {
+        dragNearTray = true
+      } else if (trayPt) {
+        var tLeft = trayPt.x
+        var tTop = trayPt.y
+        var tRight = tLeft + traySlot.itemW
+        var tBottom = tTop + traySlot.itemH
+        var tdx = scenePoint.x < tLeft ? (tLeft - scenePoint.x) : (scenePoint.x > tRight ? (scenePoint.x - tRight) : 0)
+        var tdy = scenePoint.y < tTop ? (tTop - scenePoint.y) : (scenePoint.y > tBottom ? (scenePoint.y - tBottom) : 0)
+        var trayDist = Math.hypot(tdx, tdy)
+        if (trayDist <= Style.space(22)) dragNearTray = true
+        else if (trayDist >= Style.space(64)) dragNearTray = false
+      }
+
+      if (trayOpen) {
+        var trayRect = trayDrawerSceneRect(traySlot)
+        if (trayRect && scenePoint.x >= trayRect.x && scenePoint.x <= trayRect.x + trayRect.width
+            && scenePoint.y >= trayRect.y && scenePoint.y <= trayRect.y + trayRect.height) {
+          if (trayCandidates.length > 0) {
+            var bestTray = null
+            var bestTrayDist = 1e9
+            for (var t = 0; t < trayCandidates.length; t++) {
+              var tc = trayCandidates[t]
+              var tcMid = root.vertical ? (tc.y + tc.h / 2) : (tc.x + tc.w / 2)
+              var tDist = Math.abs(axis - tcMid)
+              if (tDist < bestTrayDist) { bestTrayDist = tDist; bestTray = tc }
+            }
+            if (bestTray) {
+              if (bestTray.slot === sourceSlot) {
+                return { region: "tray", index: sourceSlot.slotIndex, slot: sourceSlot, after: false, home: true, indicator: null }
+              }
+              var tMid = root.vertical ? (bestTray.y + bestTray.h / 2) : (bestTray.x + bestTray.w / 2)
+              var tAfter = (dragTarget && dragTarget.slot === bestTray.slot && Math.abs(axis - tMid) < Style.space(3))
+                ? dragTarget.after : (axis >= tMid)
+              return {
+                region: "tray",
+                index: tAfter ? bestTray.slot.slotIndex + 1 : bestTray.slot.slotIndex,
+                slot: bestTray.slot,
+                after: tAfter,
+                home: false,
+                indicator: indicatorForSlot(bestTray.slot, tAfter)
+              }
+            }
+          }
+          return {
+            region: "tray",
+            index: 0,
+            slot: null,
+            after: false,
+            home: false,
+            indicator: indicatorForSceneRect(trayRect)
+          }
+        }
+      }
+    }
+
+    // 2. Nearest non-tray slot along the bar axis.
+    if (barCandidates.length === 0) return null
+    var best = null
+    var bestDist = 1e9
+    for (var j = 0; j < barCandidates.length; j++) {
+      var c = barCandidates[j]
+      var start = root.vertical ? c.y : c.x
+      var end = start + (root.vertical ? c.h : c.w)
+      var dist = axis < start ? (start - axis) : (axis > end ? (axis - end) : 0)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = c
+      }
+    }
+    if (!best) return null
+    if (best.slot === sourceSlot) {
+      return {
+        region: sourceSlot.region,
+        index: sourceSlot.slotIndex,
+        slot: sourceSlot,
+        after: false,
+        home: true,
+        indicator: null
+      }
+    }
+    var mid = root.vertical ? (best.y + best.h / 2) : (best.x + best.w / 2)
+    var after = (dragTarget && dragTarget.slot === best.slot && Math.abs(axis - mid) < Style.space(3))
+      ? dragTarget.after : (axis >= mid)
+    return {
+      region: best.region,
+      index: after ? best.slot.slotIndex + 1 : best.slot.slotIndex,
+      slot: best.slot,
+      after: after,
+      home: false,
+      indicator: indicatorForSlot(best.slot, after)
+    }
+  }
+
+  function updateDrag(sourceSlot, localX, localY) {
+    if (!sourceSlot || dragSource !== sourceSlot) return
+    var scenePoint = sourceSlot.mapToItem(barWindow.contentItem, localX, localY)
+    var screenPoint = windowScreenPoint(scenePoint)
+    dragSceneX = scenePoint.x
+    dragSceneY = scenePoint.y
+    dragScreenX = screenPoint.x
+    dragScreenY = screenPoint.y
+    var drop = computeDropTarget(scenePoint, sourceSlot)
+    dragTarget = drop
+    dragRemoveArmed = !drop && distanceOutsideBar(scenePoint) >= dragRemoveDistance
+  }
+
+  function normalizeAllSections(config) {
+    if (!config.bar || typeof config.bar !== "object") config.bar = {}
+    if (!config.bar.layout || typeof config.bar.layout !== "object") config.bar.layout = {}
+    var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
+    for (var i = 0; i < sections.length; i++) {
+      var key = sections[i]
+      var src = Array.isArray(config.bar.layout[key]) ? config.bar.layout[key] : []
+      var clean = []
+      for (var j = 0; j < src.length; j++) {
+        var norm = Util.normalizeLayoutEntry(src[j])
+        if (norm) clean.push(norm)
+      }
+      config.bar.layout[key] = clean
+    }
+  }
+
+  function hasOmaseeInConfig(config) {
+    var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
+    for (var i = 0; i < sections.length; i++) {
+      var list = config.bar.layout[sections[i]]
+      for (var j = 0; j < list.length; j++) {
+        if (entryId(list[j]) === "luke.omasee") return true
+      }
+    }
+    return false
+  }
+
+  function materializeOmaseeIfNeeded(config) {
+    if (hasOmaseeInConfig(config)) return
+    var left = config.bar.layout.left
+    var insertAt = 0
+    for (var i = 0; i < left.length; i++) {
+      var id = entryId(left[i])
+      if (isHiddenBarId(id)) continue
+      if (id === "omarchy.menu" || id.endsWith(".menu")) insertAt = i + 1
+      break
+    }
+    left.splice(insertAt, 0, { id: "luke.omasee" })
+  }
+
+  function commitDrag() {
+    var source = dragSource
+    var target = dragTarget
+    var armed = dragRemoveArmed
+    clearDrag()
+    if (!source || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+
+    var fromRegion = source.region
+    var fromIndex = source.slotIndex
+    var sourceCanon = source.canonId
+
+    if (armed) {
+      root.shell.mutateShellConfig(function(config) {
+        normalizeAllSections(config)
+        materializeOmaseeIfNeeded(config)
+        var list = config.bar.layout[fromRegion]
+        var rawIdx = visibleToRawIndex(list, fromIndex)
+        if (rawIdx < 0 || rawIdx >= list.length) return
+        if (sourceCanon === "luke.omasee") {
+          // Tuck OmaSee into the tray rather than stranding bar controls.
+          if (fromRegion !== "tray") {
+            var moved = list.splice(rawIdx, 1)[0]
+            config.bar.layout.tray.push(moved)
+          }
+        } else {
+          list.splice(rawIdx, 1)
+        }
+      })
+      return
+    }
+
+    if (!target || !target.region || target.home === true) return
+    var toRegion = target.region
+    var toIndex = target.index
+    if (fromRegion === toRegion && (toIndex === fromIndex || toIndex === fromIndex + 1)) return
+
+    root.shell.mutateShellConfig(function(config) {
+      normalizeAllSections(config)
+      if (sourceCanon === "luke.omasee" || fromRegion === "left" || toRegion === "left")
+        materializeOmaseeIfNeeded(config)
+      var srcList = config.bar.layout[fromRegion]
+      var dstList = config.bar.layout[toRegion]
+      if (!Array.isArray(srcList) || !Array.isArray(dstList)) return
+      var fromRaw = visibleToRawIndex(srcList, fromIndex)
+      if (fromRaw < 0 || fromRaw >= srcList.length) return
+      var toRaw = visibleToRawIndex(dstList, toIndex)
+      var entry = srcList.splice(fromRaw, 1)[0]
+      if (fromRegion === toRegion && fromRaw < toRaw) toRaw--
+      toRaw = Math.max(0, Math.min(dstList.length, toRaw))
+      dstList.splice(toRaw, 0, entry)
+    })
+  }
+
+  function popoutSectionOf(owner) {
+    if (!owner) return ""
+    for (var i = 0; i < loadedWidgets.length; i++) {
+      var w = loadedWidgets[i]
+      if (w && w.item === owner) {
+        if (w.region === "centerBegin" || w.region === "center" || w.region === "centerEnd")
+          return "center"
+        if (w.region === "tray") return "right"
+        return w.region
+      }
+    }
+    return ""
+  }
+
+  function navigationRegions(region) {
+    if (region === "center" || region === "centerBegin" || region === "centerEnd")
+      return ["centerBegin", "center", "centerEnd"]
+    return [region]
+  }
+
+  function isPanelWidget(item) {
+    return !!item && typeof item.open === "function" && typeof item.close === "function"
+      && ("opened" in item || "panelOpen" in item)
+  }
+
+  function panelNavigationSlots(region) {
+    var regions = navigationRegions(String(region || ""))
+    var out = []
+    for (var r = 0; r < regions.length; r++) {
+      var entries = layoutConfig[regions[r]] || []
+      for (var i = 0; i < entries.length; i++) {
+        var id = canonicalWidgetId(entryId(entries[i]))
+        for (var j = 0; j < dragSlots.length; j++) {
+          var slot = dragSlots[j]
+          if (!slot || !slot.activeOrientation || slot.region !== regions[r] || slot.canonId !== id) continue
+          var item = slot.item
+          if (!item || !item.visible || !slot.visible || slot.itemW <= 0 || slot.itemH <= 0) continue
+          if (!isPanelWidget(item)) continue
+          out.push(slot)
+          break
+        }
+      }
+    }
+    return out
+  }
+
+  function requestPopout(owner) {
+    hideTooltip(null)
+    var prev = activePopout
+    activePopout = owner
+    if (prev && prev !== owner) {
+      if ("closeForPopoutSwitch" in prev && typeof prev.closeForPopoutSwitch === "function")
+        prev.closeForPopoutSwitch()
+      else if (typeof prev.close === "function")
+        prev.close()
+    }
+    popoutRequested()
+  }
+
+  function releasePopout(owner) {
+    if (activePopout === owner) {
+      activePopout = null
+    }
+  }
+
+  function closeActivePopout() {
+    if (activePopout && typeof activePopout.close === "function") activePopout.close()
+    activePopout = null
+    popoutCard = null
+  }
+
+  function notePopoutCard(card) {
+    popoutCard = card ? {
+      screen: String(card.screen || targetScreenName),
+      section: popoutSectionOf(activePopout),
+      x: Number(card.x) || 0, y: Number(card.y) || 0,
+      width: Number(card.width) || 0, height: Number(card.height) || 0
+    } : null
+  }
+
+  function popoutCardFor(owner) {
+    if (!popoutCard) return null
+    var sec = popoutSectionOf(owner)
+    if (popoutCard.section && sec && popoutCard.section !== sec) return null
+    return popoutCard
+  }
+
+  function switchPanelFrom(owner, direction) {
+    if (!owner) return false
+    var currentSlot = null
+    for (var i = 0; i < dragSlots.length; i++) {
+      var s = dragSlots[i]
+      if (s && s.activeOrientation && s.item === owner) {
+        currentSlot = s
+        break
+      }
+    }
+    if (!currentSlot) return false
+    var slots = panelNavigationSlots(currentSlot.region)
+    if (slots.length < 2) return false
+    var idx = slots.indexOf(currentSlot)
+    if (idx < 0) return false
+    var step = direction < 0 ? -1 : 1
+    var nextSlot = slots[(idx + step + slots.length) % slots.length]
+    if (!nextSlot || !nextSlot.item || nextSlot.item === owner) return false
+    nextSlot.item.open()
+    return true
+  }
+
+  function targetBelongsToWindow(target, win) {
+    if (!target || !win) return false
+    var itemWin = target.QsWindow ? target.QsWindow.window : null
+    return itemWin === win
+  }
+
+  function run(command) {
+    var cmd = String(command || "").trim()
+    if (!cmd) return
+    Quickshell.execDetached(["sh", "-c", cmd])
+  }
+
+  function summonBarWidget(pluginId) {
+    var items = ownWidgets(pluginId)
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i]
+      if (item && typeof item.open === "function") { item.open(); return true }
+      if (item && typeof item.toggle === "function") { item.toggle(); return true }
+    }
+    return false
+  }
+
+  function hideBarWidget(pluginId) {
+    var items = ownWidgets(pluginId)
+    var closed = false
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i]
+      if (item && typeof item.close === "function") { item.close(); closed = true }
+    }
+    return closed
+  }
+
+  function isBarWidgetOpen(pluginId) {
+    var items = ownWidgets(pluginId)
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i]
+      if (item && (item.opened === true || item.isOpen === true || item.panelOpen === true || item.expanded === true))
+        return true
+    }
+    return false
+  }
+
+  function panelWidgetIdAt(region, index) {
+    var slots = panelNavigationSlots(String(region || ""))
+    var zeroBased = Math.round(Number(index)) - 1
+    var slot = (zeroBased >= 0 && zeroBased < slots.length) ? slots[zeroBased] : null
+    return slot ? String(slot.canonId || "") : ""
+  }
+
+  function cycleBackground() {
+    backgroundCycleRequested()
+  }
+
+  function debugBarGeometry() {
+    if (!targetScreen || barHidden) return []
+    var out = []
+    for (var i = 0; i < dragSlots.length; i++) {
+      var slot = dragSlots[i]
+      if (!slot || !slot.activeOrientation) continue
+      var pt = { x: 0, y: 0 }
+      try { pt = slot.mapToItem(barWindow.contentItem, 0, 0) } catch (e) { }
+      out.push({
+        screen: targetScreenName,
+        id: slot.canonId,
+        section: slot.region,
+        x: Math.round(pt.x),
+        y: Math.round(pt.y),
+        width: Math.round(slot.width),
+        height: Math.round(slot.height),
+        visible: slot.itemW > 0 && slot.itemH > 0,
+        itemVisible: !!(slot.item && slot.item.visible),
+        itemWidth: Math.round(slot.itemW),
+        itemHeight: Math.round(slot.itemH)
+      })
+    }
+    return out
+  }
+
+  // One live widget instance per unique layout key, hosted inside barWindow's
+  // widgetPool and lent to whichever SlotHost currently displays it.
+  // Uses Qt's native Loader.sourceComponent (mirroring Omarchy's Bar.qml) so
+  // registry Component references always instantiate cleanly without JS createObject().
+  component WidgetHost: Item {
+    id: host
+    required property string modelData
+    property var pool: null
+    readonly property string poolKey: modelData
+    readonly property var entry: root.layoutEntries[poolKey] || null
+    property var owner: null
+    property bool placed: false
+    property string fixedEdge: "center"
+    property bool inTraySection: false
+    readonly property string moduleName: root.entryId(entry)
+    readonly property string canonId: root.canonicalWidgetId(moduleName)
+    readonly property var moduleSettings: root.entrySettings(entry)
+    readonly property bool firstParty: root.isFirstParty(moduleName)
+    readonly property var widgetComponent: {
+      var _rev = root.barWidgetRegistry ? root.barWidgetRegistry.revision : -1
+      var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
+      var omaseeComp = root.omaseeWidgetComponent
+      if (!canonId) return null
+      if (canonId === "luke.omasee" && omaseeComp)
+        return omaseeComp
+      if (widgets && widgets[canonId] && widgets[canonId].component)
+        return widgets[canonId].component
+      return null
+    }
+    readonly property var activeItem: widgetLoader.item
+    readonly property real itemW: activeItem && activeItem.visible ? (root.vertical ? root.barSize : Math.max(0, activeItem.implicitWidth)) : 0
+    readonly property real itemH: activeItem && activeItem.visible ? Math.max(0, activeItem.implicitHeight) : 0
+
+    parent: owner ? owner.widgetRoom : pool
+    width: itemW
+    height: itemH
+
+    Component.onCompleted: if (pool) pool.addHost(host)
+    Component.onDestruction: if (pool) pool.removeHost(host)
+
+    onOwnerChanged: {
+      if (!owner) {
+        unplacedTimer.restart()
+        return
+      }
+      unplacedTimer.stop()
+      fixedEdge = owner.fixedEdge
+      inTraySection = (owner.region === "tray")
+      placed = true
+    }
+
+    Timer {
+      id: unplacedTimer
+      interval: 0
+      onTriggered: if (!host.owner) host.placed = false
+    }
+
+    Connections {
+      target: host.owner
+      function onFixedEdgeChanged() { if (host.owner) host.fixedEdge = host.owner.fixedEdge }
+      function onRegionChanged() { if (host.owner) host.inTraySection = (host.owner.region === "tray") }
+    }
+
+    Loader {
+      id: widgetLoader
+      active: host.placed && host.widgetComponent !== null
+      sourceComponent: host.widgetComponent
+      width: host.itemW
+      height: host.itemH
+      onLoaded: host.injectProps()
+    }
+
+    function injectProps() {
+      if (typeof root === "undefined" || !root || typeof root.pluginBarApiFor !== "function") return
+      var target = activeItem
+      if (!target) return
+      if ("fixedEdge" in target) target.fixedEdge = host.fixedEdge
+      if ("inTraySection" in target) target.inTraySection = host.inTraySection
+      if ("underFullscreen" in target) target.underFullscreen = root.underFullscreen
+      if ("bar" in target) target.bar = host.firstParty
+        ? root : root.pluginBarApiFor(host.canonId, host.moduleName)
+      if ("moduleName" in target) target.moduleName = host.moduleName
+      if ("settings" in target) target.settings = host.moduleSettings
+    }
+
+    onActiveItemChanged: Qt.callLater(injectProps)
+    onFirstPartyChanged: injectProps()
+    onModuleSettingsChanged: injectProps()
+    onFixedEdgeChanged: injectProps()
+    onInTraySectionChanged: injectProps()
+
+    Connections {
+      target: root
+      function onUnderFullscreenChanged() {
+        if (host.activeItem && "underFullscreen" in host.activeItem)
+          host.activeItem.underFullscreen = root.underFullscreen
+      }
+    }
+  }
+
+  // Reusable widget slot for every section. Claims its persistent WidgetHost
+  // from barWindow's widgetPool so moving edges or reordering widgets never
+  // destroys or recreates live widget instances.
+  component SlotHost: Item {
+    id: slotHost
+    property string poolKey: ""
+    readonly property var entry: root.layoutEntries[poolKey] || null
+    property string region: ""
+    property string fixedEdge: "center"
+    property int slotIndex: 0
+    property bool activeOrientation: true
+    property var host: null
+    readonly property alias widgetRoom: widgetRoom
+
+    readonly property string moduleName: root.entryId(entry)
+    readonly property string canonId: root.canonicalWidgetId(moduleName)
+    readonly property var item: host ? host.activeItem : null
+    readonly property bool hostsTray: region !== "tray" && !!item && ("sectionHost" in item)
+    readonly property bool isDragSource: root.dragSource === slotHost
+
+    readonly property real itemW: host ? host.itemW : 0
+    readonly property real itemH: host ? host.itemH : 0
+    readonly property bool panelOpen: !!item && (item.opened === true || item.panelOpen === true)
+    property bool hasRevealed: false
+
+    visible: true
+    implicitWidth: itemW
+    implicitHeight: itemH
+    width: itemW
+    height: itemH
+    Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
+    Layout.preferredWidth: itemW
+    Layout.preferredHeight: itemH
+    Layout.minimumWidth: itemW
+    Layout.minimumHeight: itemH
+    opacity: isDragSource ? 0.28 : (hasRevealed ? 1 : 0)
+    clip: false
+
+    Behavior on opacity {
+      enabled: barWindow.initialRevealed && barWindow.settle === "" && !barWindow.resizeDue
+      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+    }
+
+    property var regRecord: ({ region: slotHost.region, canonId: slotHost.canonId, item: null })
+
+    function syncReg() {
+      regRecord.region = slotHost.region
+      regRecord.canonId = slotHost.canonId
+      regRecord.item = slotHost.item
+    }
+
+    function syncReveal() {
+      var ready = slotHost.itemW > 0 && slotHost.itemH > 0
+      if (slotHost.hasRevealed !== ready) slotHost.hasRevealed = ready
+    }
+
+    function traySectionNow() {
+      if (!hostsTray || !item || !("sectionShown" in item)) return null
+      var s = item.sectionShown
+      if (!s || s.width <= 0 || s.height <= 0) return null
+      return s
+    }
+
+    function traySectionContains(localX, localY) {
+      var s = traySectionNow()
+      if (!s) return false
+      return localX >= s.x && localX <= s.x + s.width && localY >= s.y && localY <= s.y + s.height
+    }
+
+    onItemChanged: syncReg()
+    onRegionChanged: syncReg()
+    onCanonIdChanged: syncReg()
+    onItemWChanged: syncReveal()
+    onItemHChanged: syncReveal()
+    onPoolKeyChanged: if (slotCompleted) widgetPool.claim(slotHost)
+
+    property bool slotCompleted: false
+
+    Component.onCompleted: {
+      slotCompleted = true
+      root.registerWidget(regRecord)
+      root.registerDragSlot(slotHost)
+      widgetPool.claim(slotHost)
+      syncReg()
+      syncReveal()
+    }
+    Component.onDestruction: {
+      widgetPool.release(slotHost)
+      root.unregisterDragSlot(slotHost)
+      root.unregisterWidget(regRecord)
+    }
+
+    Item {
+      id: widgetRoom
+      width: slotHost.itemW
+      height: slotHost.itemH
+    }
+
+    // Accent bar under the active open panel widget (anchors to openPanelIndicatorItem when exposed).
+    Rectangle {
+      id: openPanelIndicator
+      z: 20
+      readonly property int inset: Style.space(2)
+      readonly property Item anchorItem: slotHost.item && ("openPanelIndicatorItem" in slotHost.item) && slotHost.item.openPanelIndicatorItem
+        ? slotHost.item.openPanelIndicatorItem : slotHost
+      readonly property real anchorX: anchorItem === slotHost ? 0 : anchorItem.mapToItem(slotHost, 0, 0).x
+      readonly property real anchorY: anchorItem === slotHost ? 0 : anchorItem.mapToItem(slotHost, 0, 0).y
+      readonly property real anchorW: anchorItem === slotHost ? slotHost.width : anchorItem.width
+      readonly property real anchorH: anchorItem === slotHost ? slotHost.height : anchorItem.height
+      visible: opacity > 0
+      opacity: slotHost.panelOpen && !slotHost.isDragSource ? 0.9 : 0
+      color: Commons.Color.accent
+      radius: Math.min(width, height) / 2
+      width: root.vertical ? Style.space(2) : Math.max(Style.space(10), Math.min(anchorW - Style.space(6), Style.space(18)))
+      height: root.vertical ? Math.max(Style.space(10), Math.min(anchorH - Style.space(6), Style.space(18))) : Style.space(2)
+      x: root.vertical
+        ? (root.position === "left" ? slotHost.width - width - inset : inset)
+        : Math.round(anchorX + (anchorW - width) / 2)
+      y: root.vertical
+        ? Math.round(anchorY + (anchorH - height) / 2)
+        : (root.position === "top" ? slotHost.height - height - inset : inset)
+
+      Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    }
+
+    // Host `tray` section widgets (e.g. superwhisper.panel, luke.omasee) inside omarchy.tray's drawer.
+    Loader {
+      id: traySectionLoader
+      readonly property Item hostItem: slotHost.hostsTray ? slotHost.item.sectionHost : null
+      parent: hostItem || slotHost
+      active: !!hostItem
+      sourceComponent: traySectionComponent
+    }
+
+    HoverHandler {
+      id: slotHover
+    }
+
+    // Left-button drag overlay matching default Omarchy bar behavior:
+    // drags reorder across all sections & tray, dragging off the bar removes,
+    // and plain clicks pass through to WidgetButton targets or underlying MouseAreas.
+    MouseArea {
+      id: slotPointer
+      anchors.fill: parent
+      z: 10
+      acceptedButtons: Qt.LeftButton
+      enabled: slotHost.visible && slotHost.itemW > 0 && slotHost.itemH > 0
+      propagateComposedEvents: true
+      cursorShape: dragging ? Qt.ClosedHandCursor
+        : (slotHover.hovered && root.moduleClickTargetAt(slotHost, slotHover.point.position.x, slotHover.point.position.y)
+          ? Qt.PointingHandCursor : Qt.ArrowCursor)
+
+      property bool dragging: false
+      property bool suppressClick: false
+      property var heldTarget: null
+      property real pressedX: 0
+      property real pressedY: 0
+      readonly property bool canReorder: root.shell && typeof root.shell.mutateShellConfig === "function"
+      readonly property real dragThreshold: Style.space(4)
+
+      function hold(target, button) {
+        if (heldTarget && heldTarget !== target && "heldButtons" in heldTarget)
+          heldTarget.heldButtons = Qt.NoButton
+        heldTarget = target && "heldButtons" in target ? target : null
+        if (heldTarget) heldTarget.heldButtons = button
+      }
+
+      onPressed: function(mouse) {
+        if (slotHost.traySectionContains(mouse.x, mouse.y)) {
+          mouse.accepted = false
+          return
+        }
+        dragging = false
+        suppressClick = false
+        pressedX = mouse.x
+        pressedY = mouse.y
+        hold(root.moduleClickTargetAt(slotHost, mouse.x, mouse.y), mouse.button)
+        if (root.dragSource || root.dragTarget || root.dragRemoveArmed)
+          root.clearDrag()
+      }
+
+      onPositionChanged: function(mouse) {
+        if (!canReorder || !(mouse.buttons & Qt.LeftButton)) return
+        var distance = Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY)
+        if (distance >= dragThreshold) {
+          if (!dragging) root.beginDrag(slotHost, pressedX, pressedY)
+          dragging = true
+          hold(null, Qt.NoButton)
+          root.hideTooltip(slotHost.item)
+        }
+        if (dragging && root.dragSource === slotHost) {
+          root.updateDrag(slotHost, mouse.x, mouse.y)
+        }
+      }
+
+      onReleased: function(mouse) {
+        var wasDragging = dragging
+        hold(null, Qt.NoButton)
+        dragging = false
+        if (wasDragging) {
+          suppressClick = true
+          if (root.dragSource === slotHost) root.commitDrag()
+          mouse.accepted = true
+        } else {
+          root.clearDrag()
+          mouse.accepted = false
+        }
+      }
+
+      onCanceled: {
+        dragging = false
+        suppressClick = false
+        hold(null, Qt.NoButton)
+        if (root.dragSource === slotHost) root.clearDrag()
+      }
+
+      onClicked: function(mouse) {
+        if (suppressClick) {
+          suppressClick = false
+          mouse.accepted = true
+          return
+        }
+        if (!root.pressModuleClickTarget(slotHost, mouse.button, mouse.x, mouse.y))
+          mouse.accepted = false
+      }
+
+      onDoubleClicked: function(mouse) {
+        mouse.accepted = true
+      }
+    }
+  }
+
+  Component {
+    id: traySectionComponent
+    GridLayout {
+      flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+      rowSpacing: 0
+      columnSpacing: 0
+      Repeater {
+        model: ScriptModel { values: root.layoutKeys.tray || [] }
+        delegate: SlotHost {
+          required property int index
+          required property string modelData
+          slotIndex: index
+          poolKey: modelData
+          region: "tray"
+          fixedEdge: "end"
+          activeOrientation: true
+        }
+      }
+    }
+  }
+
+  // The actual per-monitor layer-shell bar window.
+  // Spans the full monitor edge so wlr-layer-shell exclusionZone always reserves
+  // clean space across the edge; barSurface renders centered at widthPercent and
+  // the input mask limits pointer hits strictly to barSurface.
+  PanelWindow {
+    id: barWindow
+    screen: root.targetScreen
+    visible: !!root.targetScreen && !root.barHidden
+    color: "transparent"
+    surfaceFormat.opaque: false
+
+    WlrLayershell.namespace: (root.glassy && root.omaseeGlass) ? "omasee-bar-blur" : "omasee-bar"
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
+    exclusiveZone: visible ? root.reservedThickness : 0
+
+    // Wayland surface resize settle state (mirrors Omarchy's Bar.qml):
+    // when changing orientation or thickness, clear the strip for 2 frames so
+    // Hyprland never stretches the old buffer across the new size, then reveal
+    // cleanly once a frame at the new size lands.
+    property string surfaceEdge: root.position
+    property int surfaceThickness: root.panelThickness
+    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
+    property bool presented: false
+    property bool initialRevealed: false
+    property string settle: ""
+    property int settleFrames: 0
+    readonly property bool resizeDue: presented && (root.vertical !== surfaceVertical || root.panelThickness !== surfaceThickness)
+    readonly property bool surfaceShown: initialRevealed && settle === "" && !resizeDue
+    readonly property bool canAnimateGeometry: initialRevealed && settle === "" && !resizeDue && !root.dragSource
+
+    function holdSurface() {
+      var changed = (surfaceEdge !== root.position) || (surfaceThickness !== root.panelThickness)
+      surfaceEdge = root.position
+      surfaceThickness = root.panelThickness
+      if (changed) root.scheduleFrameCompensation()
+    }
+
+    function finishSettle() {
+      settleWatchdog.stop()
+      holdSurface()
+      settle = ""
+    }
+
+    function requestFrame() {
+      var win = barSurface.Window.window
+      if (win) win.update()
+    }
+
+    function followSurface() {
+      if (!presented || settle !== "") return
+      if (resizeDue && visible && !root.barHidden && !root.underFullscreen && surfaceThickness > 0 && root.panelThickness > 0) {
+        settle = "clearing"
+        settleFrames = 0
+        settleWatchdog.restart()
+        requestFrame()
+      } else {
+        holdSurface()
+      }
+    }
+
+    function triggerInitialReveal() {
+      if (initialRevealed) return
+      initialRevealTimer.stop()
+      initialRevealWatchdog.stop()
+      holdSurface()
+      initialRevealed = true
+    }
+
+    Component.onCompleted: {
+      if (visible && !initialRevealed && root.allMainWidgetsReady)
+        initialRevealTimer.restart()
+    }
+    onVisibleChanged: {
+      if (visible && !initialRevealed && root.allMainWidgetsReady)
+        initialRevealTimer.restart()
+    }
+
+    Timer {
+      id: initialRevealTimer
+      interval: 32
+      repeat: false
+      onTriggered: barWindow.triggerInitialReveal()
+    }
+
+    Timer {
+      id: initialRevealWatchdog
+      interval: 420
+      repeat: false
+      running: barWindow.visible && !barWindow.initialRevealed
+      onTriggered: barWindow.triggerInitialReveal()
+    }
+
+    Timer {
+      id: followSurfaceTimer
+      interval: 0
+      repeat: false
+      onTriggered: barWindow.followSurface()
+    }
+
+    Timer {
+      id: settleWatchdog
+      interval: 500
+      repeat: false
+      onTriggered: if (barWindow.settle !== "") barWindow.finishSettle()
+    }
+
+    Connections {
+      target: root
+      function onPositionChanged() { followSurfaceTimer.restart() }
+      function onPanelThicknessChanged() { followSurfaceTimer.restart() }
+      function onBarHiddenChanged() { if (root.barHidden && barWindow.settle !== "") barWindow.finishSettle() }
+      function onAllMainWidgetsReadyChanged() {
+        if (barWindow.visible && !barWindow.initialRevealed && root.allMainWidgetsReady)
+          initialRevealTimer.restart()
+      }
+    }
+
+    Connections {
+      target: !barWindow.presented && barWindow.visible ? barSurface.Window.window : null
+      function onFrameSwapped() {
+        barWindow.holdSurface()
+        barWindow.presented = true
+      }
+    }
+
+    Connections {
+      target: barWindow.settle !== "" ? barSurface.Window.window : null
+      function onFrameSwapped() {
+        barWindow.settleFrames++
+        if (barWindow.settle === "clearing") {
+          if (barWindow.settleFrames >= 2) {
+            barWindow.holdSurface()
+            barWindow.settle = "revealing"
+            barWindow.settleFrames = 0
+          }
+        } else if (barWindow.resizeDue) {
+          barWindow.settle = "clearing"
+          barWindow.settleFrames = 0
+          settleWatchdog.restart()
+        } else {
+          var span = barWindow.surfaceVertical ? barWindow.width : barWindow.height
+          if (span === barWindow.surfaceThickness && barWindow.settleFrames >= 1) {
+            barWindow.finishSettle()
+            return
+          }
+        }
+        barWindow.requestFrame()
+      }
+    }
+
+    anchors {
+      top: barWindow.surfaceEdge === "top" || barWindow.surfaceVertical
+      bottom: barWindow.surfaceEdge === "bottom" || barWindow.surfaceVertical
+      left: barWindow.surfaceEdge === "left" || !barWindow.surfaceVertical
+      right: barWindow.surfaceEdge === "right" || !barWindow.surfaceVertical
+    }
+
+    implicitWidth: barWindow.surfaceVertical ? barWindow.surfaceThickness : (root.targetScreen ? root.targetScreen.width : 0)
+    implicitHeight: barWindow.surfaceVertical ? (root.targetScreen ? root.targetScreen.height : 0) : barWindow.surfaceThickness
+
+    readonly property int screenLength: root.targetScreen
+      ? (barWindow.surfaceVertical ? root.targetScreen.height : root.targetScreen.width) : 0
+    readonly property int edgeMargin: root.barStyle === "pill" ? Style.space(8) : Style.space(4)
+    readonly property int sectionGap: Style.space(10)
+    readonly property int centerClusterGap: Style.space(6)
+    readonly property real leftSpan: root.vertical ? leftSection.implicitHeight : leftSection.implicitWidth
+    readonly property real rightSpan: root.vertical ? rightSection.implicitHeight : rightSection.implicitWidth
+    readonly property real centerMainSpan: root.vertical ? centerSection.implicitHeight : centerSection.implicitWidth
+    readonly property real centerBeginRaw: root.vertical ? centerBeginSection.implicitHeight : centerBeginSection.implicitWidth
+    readonly property real centerEndRaw: root.vertical ? centerEndSection.implicitHeight : centerEndSection.implicitWidth
+    readonly property real centerBeginSpan: centerBeginRaw > 0 ? (centerBeginRaw + centerClusterGap) : 0
+    readonly property real centerEndSpan: centerEndRaw > 0 ? (centerEndRaw + centerClusterGap) : 0
+    readonly property real centerTotalSpan: centerBeginSpan + centerMainSpan + centerEndSpan
+    readonly property int minContentLength: Math.ceil(edgeMargin * 2
+      + leftSpan + rightSpan + centerTotalSpan
+      + (centerTotalSpan > 0 ? sectionGap * 2 : sectionGap))
+    readonly property int desiredLength: Math.max(minContentLength, Math.round(screenLength * root.widthPercent / 100))
+    property int lockedLength: 0
+    readonly property int effectiveLength: root.dragSource && lockedLength > 0
+      ? Math.max(lockedLength, desiredLength) : desiredLength
+
+    // In-window widget pool so every WidgetHost always keeps barWindow as its
+    // QsWindow.window and moves seamlessly between slots without recreation.
+    Item {
+      id: widgetPool
+      property var hosts: ({})
+      property var slots: ({})
+      width: 0
+      height: 0
+      clip: true
+
+      function claim(slot) {
+        var key = slot.poolKey
+        if (!key) return
+        var last = slots[key]
+        if (last && last !== slot) last.host = null
+        slots[key] = slot
+        var host = hosts[key] || null
+        slot.host = host
+        if (host) host.owner = slot
+      }
+
+      function release(slot) {
+        var key = slot.poolKey
+        if (!key || slots[key] !== slot) return
+        delete slots[key]
+        slot.host = null
+        if (hosts[key]) hosts[key].owner = null
+      }
+
+      function addHost(host) {
+        hosts[host.poolKey] = host
+        var slot = slots[host.poolKey] || null
+        host.owner = slot
+        if (slot) slot.host = host
+      }
+
+      function removeHost(host) {
+        if (hosts[host.poolKey] !== host) return
+        delete hosts[host.poolKey]
+        var slot = slots[host.poolKey]
+        if (slot) slot.host = null
+      }
+
+      Instantiator {
+        model: ScriptModel { values: root.layoutKeys.allList || [] }
+        delegate: WidgetHost { pool: widgetPool }
+      }
+    }
+
+    mask: Region {
+      x: (root.underFullscreen && !root.dragSource) ? 0 : barSurface.x
+      y: (root.underFullscreen && !root.dragSource) ? 0 : barSurface.y
+      width: (root.underFullscreen && !root.dragSource) ? 0 : barSurface.width
+      height: (root.underFullscreen && !root.dragSource) ? 0 : barSurface.height
+    }
+
+    Rectangle {
+      id: barSurface
+      x: barWindow.surfaceVertical
+        ? (barWindow.surfaceEdge === "left" ? root.outerGap : 0)
+        : Math.max(0, Math.round((parent.width - width) / 2))
+      y: barWindow.surfaceVertical
+        ? Math.max(0, Math.round((parent.height - height) / 2))
+        : (barWindow.surfaceEdge === "top" ? root.outerGap : 0)
+      width: barWindow.surfaceVertical ? root.barSize : Math.min(parent.width, barWindow.effectiveLength)
+      height: barWindow.surfaceVertical ? Math.min(parent.height, barWindow.effectiveLength) : root.barSize
+      opacity: barWindow.surfaceShown ? 1 : 0
+      color: root.surfaceColor
+      radius: root.barStyle === "pill" ? Math.round(root.barSize / 2)
+        : (root.widthPercent < 100 ? Math.min(Style.space(8), Style.cornerRadius) : 0)
+      border.width: (root.barStyle === "pill" || root.glassy || root.widthPercent < 100) && !root.transparent ? 1 : 0
+      border.color: root.glassy && root.omaseeGlass && root.omaseeAccentTint > 0
+        ? Util.alpha(root.accentColor, 0.22 + root.omaseeAccentTint * 0.45)
+        : Util.alpha(Commons.Color.bar.text, root.glassy ? 0.18 : 0.14)
+
+      Behavior on opacity {
+        enabled: barWindow.surfaceShown
+        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+      }
+      Behavior on width {
+        enabled: barWindow.canAnimateGeometry
+        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+      }
+      Behavior on height {
+        enabled: barWindow.canAnimateGeometry
+        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+      }
+      Behavior on radius {
+        enabled: barWindow.canAnimateGeometry
+        NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+      }
+      Behavior on color { ColorAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+
+      // Double-click empty bar space to cycle Solid -> Glassy -> Clear for this display.
+      MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        onDoubleClicked: root.backgroundCycleRequested()
+      }
+
+      // Unified orientation-adaptive bar layout: switching between top/bottom
+      // and left/right changes GridLayout.flow in place with zero SlotHost teardown.
+      Item {
+        id: contentArea
+        anchors.fill: parent
+        anchors.leftMargin: root.vertical ? 0 : barWindow.edgeMargin
+        anchors.rightMargin: root.vertical ? 0 : barWindow.edgeMargin
+        anchors.topMargin: root.vertical ? barWindow.edgeMargin : 0
+        anchors.bottomMargin: root.vertical ? barWindow.edgeMargin : 0
+
+        GridLayout {
+          id: leftSection
+          flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+          rowSpacing: 0
+          columnSpacing: 0
+          width: implicitWidth
+          height: implicitHeight
+          x: root.vertical ? Math.round((contentArea.width - width) / 2) : 0
+          y: root.vertical ? 0 : Math.round((contentArea.height - height) / 2)
+          Repeater {
+            model: ScriptModel { values: root.layoutKeys.left || [] }
+            delegate: SlotHost {
+              required property int index
+              required property string modelData
+              slotIndex: index
+              poolKey: modelData
+              region: "left"
+              fixedEdge: "start"
+              activeOrientation: true
+            }
+          }
+        }
+
+        GridLayout {
+          id: centerSection
+          flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+          rowSpacing: 0
+          columnSpacing: 0
+          width: implicitWidth
+          height: implicitHeight
+          x: {
+            if (root.vertical) return Math.round((contentArea.width - width) / 2)
+            var leftLimit = barWindow.leftSpan + (barWindow.leftSpan > 0 ? barWindow.sectionGap : 0) + barWindow.centerBeginSpan
+            var rightLimit = contentArea.width - barWindow.rightSpan - (barWindow.rightSpan > 0 ? barWindow.sectionGap : 0) - width - barWindow.centerEndSpan
+            var ideal = Math.round((contentArea.width - width) / 2)
+            if (leftLimit <= rightLimit)
+              return Math.max(Math.ceil(leftLimit), Math.min(Math.floor(rightLimit), ideal))
+            return Math.round((leftLimit + rightLimit) / 2)
+          }
+          y: {
+            if (!root.vertical) return Math.round((contentArea.height - height) / 2)
+            var topLimit = barWindow.leftSpan + (barWindow.leftSpan > 0 ? barWindow.sectionGap : 0) + barWindow.centerBeginSpan
+            var bottomLimit = contentArea.height - barWindow.rightSpan - (barWindow.rightSpan > 0 ? barWindow.sectionGap : 0) - height - barWindow.centerEndSpan
+            var ideal = Math.round((contentArea.height - height) / 2)
+            if (topLimit <= bottomLimit)
+              return Math.max(Math.ceil(topLimit), Math.min(Math.floor(bottomLimit), ideal))
+            return Math.round((topLimit + bottomLimit) / 2)
+          }
+          Repeater {
+            model: ScriptModel { values: root.layoutKeys.center || [] }
+            delegate: SlotHost {
+              required property int index
+              required property string modelData
+              slotIndex: index
+              poolKey: modelData
+              region: "center"
+              fixedEdge: "center"
+              activeOrientation: true
+            }
+          }
+        }
+
+        GridLayout {
+          id: centerBeginSection
+          flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+          rowSpacing: 0
+          columnSpacing: 0
+          width: implicitWidth
+          height: implicitHeight
+          x: root.vertical
+            ? Math.round((contentArea.width - width) / 2)
+            : Math.round(centerSection.x - width - barWindow.centerClusterGap)
+          y: root.vertical
+            ? Math.round(centerSection.y - height - barWindow.centerClusterGap)
+            : Math.round((contentArea.height - height) / 2)
+          Repeater {
+            model: ScriptModel { values: root.layoutKeys.centerBegin || [] }
+            delegate: SlotHost {
+              required property int index
+              required property string modelData
+              slotIndex: index
+              poolKey: modelData
+              region: "centerBegin"
+              fixedEdge: "end"
+              activeOrientation: true
+            }
+          }
+        }
+
+        GridLayout {
+          id: centerEndSection
+          flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+          rowSpacing: 0
+          columnSpacing: 0
+          width: implicitWidth
+          height: implicitHeight
+          x: root.vertical
+            ? Math.round((contentArea.width - width) / 2)
+            : Math.round(centerSection.x + centerSection.width + barWindow.centerClusterGap)
+          y: root.vertical
+            ? Math.round(centerSection.y + centerSection.height + barWindow.centerClusterGap)
+            : Math.round((contentArea.height - height) / 2)
+          Repeater {
+            model: ScriptModel { values: root.layoutKeys.centerEnd || [] }
+            delegate: SlotHost {
+              required property int index
+              required property string modelData
+              slotIndex: index
+              poolKey: modelData
+              region: "centerEnd"
+              fixedEdge: "start"
+              activeOrientation: true
+            }
+          }
+        }
+
+        GridLayout {
+          id: rightSection
+          flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+          rowSpacing: 0
+          columnSpacing: 0
+          width: implicitWidth
+          height: implicitHeight
+          x: root.vertical ? Math.round((contentArea.width - width) / 2) : Math.max(0, Math.round(contentArea.width - width))
+          y: root.vertical ? Math.max(0, Math.round(contentArea.height - height)) : Math.round((contentArea.height - height) / 2)
+          Repeater {
+            model: ScriptModel { values: root.layoutKeys.right || [] }
+            delegate: SlotHost {
+              required property int index
+              required property string modelData
+              slotIndex: index
+              poolKey: modelData
+              region: "right"
+              fixedEdge: "end"
+              activeOrientation: true
+            }
+          }
+        }
+      }
+
+      // Drop insertion indicator shown on the bar while dragging a button.
+      Rectangle {
+        id: dropIndicator
+        z: 30
+        readonly property var ind: root.dragSource && root.dragTarget && root.dragTarget.indicator
+          ? root.dragTarget.indicator : null
+        property bool animatePos: false
+        property real indX: 0
+        property real indY: 0
+        property real indW: 2
+        property bool hasShown: false
+        property real indH: 2
+
+        onIndChanged: {
+          if (!ind) {
+            animatePos = false
+            hasShown = false
+            return
+          }
+          var wasHidden = !hasShown
+          hasShown = true
+          if (wasHidden) animatePos = false
+          indX = Math.round(ind.x)
+          indY = Math.round(ind.y)
+          indW = Math.max(2, Math.round(ind.w))
+          indH = Math.max(2, Math.round(ind.h))
+          if (wasHidden) Qt.callLater(function() { if (dropIndicator.ind) dropIndicator.animatePos = true })
+        }
+
+        visible: !!ind && !root.dragRemoveArmed
+        x: indX
+        y: indY
+        width: indW
+        height: indH
+        radius: 1
+        color: Commons.Color.accent
+
+        Behavior on x { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(75); easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(75); easing.type: Easing.OutCubic } }
+      }
+    }
+
+    // Hover tooltip popup anchored to the hovered widget on this bar.
+    PopupWindow {
+      id: tooltipWindow
+      visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== ""
+        && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
+      color: "transparent"
+      mask: Region {}
+      implicitWidth: Math.ceil(tipBox.implicitWidth)
+      implicitHeight: Math.ceil(tipBox.implicitHeight)
+
+      anchor.window: barWindow
+      anchor.item: root.tooltipTarget
+      anchor.edges: root.position === "top" ? Edges.Bottom
+        : root.position === "bottom" ? Edges.Top
+        : root.position === "left" ? Edges.Right : Edges.Left
+      anchor.gravity: anchor.edges
+      anchor.adjustment: PopupAdjustment.Slide
+      anchor.margins.top: root.position === "top" ? Style.space(4) : 0
+      anchor.margins.bottom: root.position === "bottom" ? Style.space(4) : 0
+      anchor.margins.left: root.position === "left" ? Style.space(4) : 0
+      anchor.margins.right: root.position === "right" ? Style.space(4) : 0
+
+      Rectangle {
+        id: tipBox
+        implicitWidth: tipLabel.implicitWidth + Style.space(14)
+        implicitHeight: tipLabel.implicitHeight + Style.space(8)
+        radius: Math.min(Style.space(4), Style.cornerRadius)
+        color: Commons.Color.tooltip ? Commons.Color.tooltip.background : Commons.Color.popups.background
+        border.width: 1
+        border.color: Commons.Color.tooltip ? Commons.Color.tooltip.border : Commons.Color.popups.border
+
+        Text {
+          id: tipLabel
+          anchors.centerIn: parent
+          text: root.tooltipText
+          textFormat: Text.PlainText
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          color: Commons.Color.tooltip ? Commons.Color.tooltip.text : Commons.Color.popups.text
+        }
+      }
+    }
+  }
+
+  // Visual-only floating drag ghost that follows the pointer on this display.
+  PanelWindow {
+    id: dragGhostWindow
+    screen: root.targetScreen
+    visible: !!root.targetScreen && !!root.dragSource
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "omasee-bar-drag-ghost"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+
+    // Empty input mask so the ghost never steals the active pointer grab.
+    mask: Region {}
+
+    Item {
+      visible: !!root.dragSource
+      x: Math.round(root.dragScreenX - root.dragOffsetX)
+      y: Math.round(root.dragScreenY - root.dragOffsetY)
+      width: Math.max(Style.space(18), root.dragGhostWidth)
+      height: Math.max(Style.space(18), root.dragGhostHeight)
+      scale: root.dragRemoveArmed ? 0.82 : 1.0
+      opacity: root.dragRemoveArmed ? 0.52 : 0.94
+
+      Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+
+      Rectangle {
+        anchors.fill: parent
+        radius: Math.min(Style.space(6), Style.cornerRadius)
+        color: Util.alpha(Commons.Color.bar.background, root.transparent ? 0.55 : 0.88)
+        border.width: 1
+        border.color: root.dragRemoveArmed
+          ? Util.alpha(Commons.Color.urgent, 0.8)
+          : Util.alpha(Commons.Color.accent, 0.72)
+      }
+
+      Image {
+        anchors.fill: parent
+        source: root.dragImageUrl
+        fillMode: Image.Stretch
+        smooth: true
+        opacity: 0.9
+      }
+    }
+  }
+}
