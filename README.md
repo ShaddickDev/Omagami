@@ -1,6 +1,6 @@
 # Omagami
 
-![Omagami](preview.png)
+![The Omagami app open on its Bar page, frosted over a Tokyo Night wallpaper, with the Omagami bar along the top](preview.png)
 
 Omagami is a status bar and a desktop app for [Omarchy](https://omarchy.org) 4.5 and later. It takes its colours, blur, rounding and language from your Omarchy theme and changes with it as you switch.
 
