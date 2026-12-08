@@ -1,0 +1,128 @@
+#!/bin/bash
+# Builds the Omagami app from this checkout and installs it into ~/.local,
+# with its theme hooks and its Super+Tab / Super+Backspace bindings.
+#
+# The bar plugin runs this with --auto shortly after the shell starts. In
+# that mode it does nothing when this version is already installed, and it
+# never asks for a password: if packages are missing it sends a notification
+# whose Install button runs it again in a terminal.
+#
+# Opt out of automatic installs with: touch ~/.config/omagami/no-auto-install
+set -uo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+auto=0
+[[ ${1:-} == --auto ]] && auto=1
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omagami"
+prefix="$HOME/.local"
+share="$prefix/share/omagami"
+stamp="$share/installed-source"
+log="$cache/install.log"
+self="$root/bin/install-app"
+packages=(cmake gcc make pkgconf qt6-base qt6-declarative qt6-svg layer-shell-qt)
+
+notify() {
+  (( auto )) || return 0
+  omarchy-notification-send --app-name Omagami "$@" >/dev/null 2>&1 || true
+}
+say() { (( auto )) || echo "$*"; }
+
+if (( auto )); then
+  [[ -f $config/omagami/no-auto-install || -f $config/omagami/disabled ]] && exit 0
+  # A packaged Omagami (in /usr) is managed by pacman, not by this script.
+  existing="$(command -v omagami 2>/dev/null || true)"
+  [[ -n $existing && $existing != "$prefix/bin/omagami" ]] && exit 0
+fi
+
+mkdir -p "$cache" || exit 1
+exec 9>"$cache/install.lock"
+if ! flock -n 9; then
+  (( auto )) && exit 0
+  say "Another Omagami install is running; waiting for it."
+  flock 9
+fi
+
+# What is being installed: a fingerprint of the sources, so an updated
+# plugin rebuilds the app and an unchanged one costs nothing.
+source_id="$(cd "$root" && find CMakeLists.txt src share hyprland -type f -print0 2>/dev/null \
+  | sort -z | xargs -0 sha1sum | sha1sum | cut -c1-40)"
+if (( auto )) && [[ -x $prefix/bin/omagami && -f $stamp && $(<"$stamp") == "$source_id" ]]; then
+  exit 0
+fi
+
+mapfile -t missing < <(pacman -T "${packages[@]}" 2>/dev/null)
+if (( ${#missing[@]} )); then
+  if (( auto )); then
+    # Ask once per version, not on every start.
+    [[ -f $cache/asked-$source_id ]] && exit 0
+    touch "$cache/asked-$source_id"
+    notify "Install the Omagami app?" "It needs ${missing[*]} to build." \
+      --action "Install" omarchy-launch-floating-terminal-with-presentation "$self"
+    exit 0
+  fi
+  say "Installing the packages Omagami needs: ${missing[*]}"
+  omarchy-pkg-add "${missing[@]}" || exit 1
+fi
+
+first_install=1
+[[ -x $prefix/bin/omagami ]] && first_install=0
+if (( first_install )); then
+  notify -g "󰏗" "Installing the Omagami app" "It will open from the bar's Omagami mark when it's ready." --transient
+else
+  notify -g "󰏗" "Updating the Omagami app" "" --transient
+fi
+say "Building Omagami. This takes a minute or two."
+
+{
+  echo "== $(date) from $root"
+  nice -n 10 cmake -S "$root" -B "$cache/build" -DCMAKE_BUILD_TYPE=Release -DOMAGAMI_BUILD_TESTS=OFF \
+    && nice -n 10 cmake --build "$cache/build" -j"$(nproc)" \
+    && cmake --install "$cache/build" --prefix "$prefix"
+} >"$log" 2>&1
+status=$?
+if (( status != 0 )); then
+  (( auto )) || tail -n 30 "$log"
+  notify -u critical "The Omagami app couldn't be installed" "The build log is in $log." \
+    --action "Try again" omarchy-launch-floating-terminal-with-presentation "$self"
+  say "The build failed. The full log is in $log."
+  exit 1
+fi
+
+# Theme hooks: keep the glass in step with the theme and after boot.
+for hook in theme-set.d post-boot.d; do
+  mkdir -p "$config/omarchy/hooks/$hook" \
+    && install -m 755 "$share/omagami-sync-hook" "$config/omarchy/hooks/$hook/20-omagami-sync"
+done
+
+# Bindings: Super+Tab switcher and Super+Backspace glass toggle.
+bindings="$config/hypr/bindings.lua"
+reload=0
+if [[ -f $bindings ]] && ! grep -q 'omagami/hyprland.lua' "$bindings"; then
+  printf '\n-- Omagami: Super+Tab window switcher and Super+Backspace glass toggle\ndofile(os.getenv("HOME") .. "/.local/share/omagami/hyprland.lua")\n' >>"$bindings"
+  reload=1
+fi
+
+command -v update-desktop-database >/dev/null && update-desktop-database "$prefix/share/applications" >/dev/null 2>&1
+echo "$source_id" >"$stamp"
+
+# The install is done: let go of the lock so the app started below doesn't
+# inherit it and hold it for as long as it runs.
+exec 9>&-
+
+# Start the new build (or restart the old one) in the background.
+if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  pkill -x omagami 2>/dev/null && sleep 0.5
+  (( reload )) && hyprctl reload >/dev/null 2>&1
+  setsid -f "$prefix/bin/omagami" --hud-daemon >/dev/null 2>&1
+  setsid -f "$prefix/bin/omagami" --background >/dev/null 2>&1
+fi
+
+if (( first_install )); then
+  notify -g "󰄬" "The Omagami app is installed" "Click the Omagami mark on the bar, or find it in the app launcher." \
+    --action "Open" "$prefix/bin/omagami" --toggle
+else
+  notify -g "󰄬" "The Omagami app is up to date" "" --transient
+fi
+say "Omagami is installed. Open it from the bar's Omagami mark or the app launcher."

@@ -7,11 +7,29 @@ Omagami is a status bar and a desktop app for [Omarchy](https://omarchy.org) 4.5
 - **The bar** replaces Omarchy's bar on each display you choose. You shape it by dragging it.
 - **The app** controls your bar, themes, wallpapers, workspaces, window snapping, displays and frosted glass, and you can drive it entirely from the keyboard.
 
-You can use the bar on its own. The app is optional.
-
 ## Install
 
-### The bar
+```bash
+omarchy plugin add https://github.com/ShaddickDev/Omagami.git --enable
+```
+
+That installs both. A few seconds after the bar starts, it builds the app from the same download and installs it into your home folder. This takes about half a minute, and notifications tell you when it starts and when it's done. The install also:
+
+- adds the app to the app launcher;
+- sets up the `Super+Tab` window switcher and the `Super+Backspace` glass toggle;
+- keeps the frosted glass in step with your theme.
+
+You don't need `sudo` unless your system is missing something the build needs: CMake, a C++ compiler, Qt 6 or LayerShellQt. If it is, a notification asks first, and its Install button installs the missing packages in a terminal.
+
+When you update the plugin, the app is rebuilt to match. To use the bar without the app, run `mkdir -p ~/.config/omagami && touch ~/.config/omagami/no-auto-install` before you add the plugin.
+
+To install or reinstall the app by hand from a copy of this repository, run:
+
+```bash
+./bin/install-app
+```
+
+## The bar
 
 ```bash
 omarchy plugin add https://github.com/ShaddickDev/Omagami.git --enable
@@ -87,14 +105,20 @@ The rail on the left lists the pages. The open page's sections fold out beneath 
 omarchy plugin update omagami.bar
 ```
 
-For the app, pull the latest changes and run the two install commands again.
+The app updates itself to match the plugin.
 
 **Coming from 1.1 or earlier:** the bar's plugin ID has changed from `luke.omagami` to `omagami.bar`, and the tray widget's from `luke.omagami-widget` to `omagami.widget`.
 
 1. Update the bar under its old ID: `omarchy plugin update luke.omagami`.
-2. Start the updated app once. It switches your bar settings to the new IDs and renames the plugin folders. It doesn't change anything before the plugin itself is updated, so your bar never points at an ID that isn't installed.
+2. Install the new app from the updated plugin:
 
-If you don't use the app, remove the old plugin and add it again from the [Install](#install) section, then choose the Omagami bar again.
+   ```bash
+   ~/.config/omarchy/plugins/luke.omagami/bin/install-app && omarchy restart shell
+   ```
+
+   When the new app starts, it moves your bar settings to the new IDs and renames the plugin folders. It changes nothing until the plugin itself is updated, so your bar never points at an ID that isn't installed.
+
+If you don't want the app, remove the old plugin, add it again with `no-auto-install` set (see [Install](#install)), and choose the Omagami bar again.
 
 ## Uninstall
 

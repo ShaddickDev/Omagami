@@ -26,11 +26,15 @@ add_executable(omagami src/main.cpp src/resources.qrc)
 target_link_libraries(omagami PRIVATE omagami_core LayerShellQt::Interface)
 
 # The tests load the real Main.qml, so they carry the resources too.
-enable_testing()
-add_executable(omagami_tests tests/omagami_tests.cpp src/resources.qrc)
-target_link_libraries(omagami_tests PRIVATE omagami_core Qt6::Test)
-add_test(NAME omagami_tests COMMAND omagami_tests)
-set_tests_properties(omagami_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+# bin/install-app turns the tests off: they are for development, not installs.
+option(OMAGAMI_BUILD_TESTS "Build the test suite" ON)
+if(OMAGAMI_BUILD_TESTS)
+  enable_testing()
+  add_executable(omagami_tests tests/omagami_tests.cpp src/resources.qrc)
+  target_link_libraries(omagami_tests PRIVATE omagami_core Qt6::Test)
+  add_test(NAME omagami_tests COMMAND omagami_tests)
+  set_tests_properties(omagami_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+endif()
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.

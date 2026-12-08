@@ -308,7 +308,26 @@ BarWidget {
 
   // Left-click toggles the app. It stays warm in the background once
   // started, so showing and hiding it is instant.
-  readonly property string toggleAppCommand: "omagami --toggle"
+  // Installs the Omagami app from this plugin's own checkout, or updates it
+  // after the plugin is updated (bin/install-app does nothing when it is
+  // current). Waits a little so it never competes with the shell starting.
+  readonly property string appInstaller: {
+    var u = String(Qt.resolvedUrl("../../bin/install-app"))
+    return u.indexOf("file://") === 0 ? decodeURIComponent(u.slice(7)) : ""
+  }
+  Timer {
+    interval: 8000
+    running: !root.isOmagamiBarActive
+    onTriggered: if (root.appInstaller)
+      Quickshell.execDetached(["sh", "-c", '[ -x "$1" ] && exec "$1" --auto', "sh", root.appInstaller])
+  }
+
+  // Opens the app, or its installer in a terminal if it isn't installed yet.
+  readonly property string toggleAppCommand: {
+    var inst = appInstaller.replace(/'/g, "'\\''")
+    return "PATH=\"$HOME/.local/bin:$PATH\"; if command -v omagami >/dev/null 2>&1; then exec omagami --toggle; "
+      + "elif [ -x '" + inst + "' ]; then exec omarchy-launch-floating-terminal-with-presentation '" + inst + "'; fi"
+  }
 
   function runDetached(cmd) {
     if (bar && typeof bar.run === "function") {

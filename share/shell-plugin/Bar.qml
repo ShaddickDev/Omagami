@@ -137,6 +137,20 @@ Item {
     }
   }
 
+  // Installs the Omagami app from this plugin's own checkout, or updates it
+  // after the plugin is updated (bin/install-app does nothing when it is
+  // current). Waits a little so it never competes with the shell starting.
+  readonly property string appInstaller: {
+    var u = String(Qt.resolvedUrl("../../bin/install-app"))
+    return u.indexOf("file://") === 0 ? decodeURIComponent(u.slice(7)) : ""
+  }
+  Timer {
+    interval: 8000
+    running: true
+    onTriggered: if (parent.appInstaller)
+      Quickshell.execDetached(["sh", "-c", '[ -x "$1" ] && exec "$1" --auto', "sh", parent.appInstaller])
+  }
+
   Component.onCompleted: {
     compileOmagamiWidget()
     syncHidden()
