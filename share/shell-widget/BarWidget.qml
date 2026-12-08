@@ -61,6 +61,9 @@ BarWidget {
   readonly property color fg: bar ? bar.barForeground : Commons.Color.bar.text
   readonly property color accent: bar ? bar.urgent : Commons.Color.bar.active
   readonly property string monoFont: bar ? bar.fontFamily : Style.font.family
+  // The bar draws one tile per widget; this one holds two elements, the mark
+  // and the workspaces, so it draws a tile for each.
+  readonly property bool drawsOwnTiles: true
   readonly property int chipRadius: Math.min(Style.space(4), Style.cornerRadius)
 
   readonly property var hyprMonitor: {
@@ -788,6 +791,17 @@ BarWidget {
       bar: root.bar
       iconComponent: origamiIconComponent
       active: root.panelOpen
+
+      Rectangle {
+        z: -1
+        anchors.centerIn: parent
+        width: root.vertical ? Math.min(root.barSize - Style.space(2), Style.space(26)) : parent.width
+        height: root.vertical ? parent.height : Math.min(root.barSize - Style.space(2), Style.space(26))
+        radius: root.chipRadius + Style.space(2)
+        color: Util.alpha(root.fg, 0.05)
+        border.width: 1
+        border.color: Util.alpha(root.fg, 0.11)
+      }
       useActiveColor: false
       onPressed: function(button) {
         root.triggerFold()
@@ -803,8 +817,8 @@ BarWidget {
       id: spaceTray
       visible: root.showWorkspacePills && root.pillKeys.length > 0
       Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
-      Layout.leftMargin: root.vertical ? 0 : Style.space(7)
-      Layout.topMargin: root.vertical ? Style.space(7) : 0
+      Layout.leftMargin: root.vertical ? 0 : Style.space(2)
+      Layout.topMargin: root.vertical ? Style.space(2) : 0
       implicitWidth: root.vertical ? root.barSize : pillRow.implicitWidth + Style.space(4)
       implicitHeight: root.vertical ? pillRow.implicitHeight + Style.space(4) : root.barSize
       Layout.preferredWidth: implicitWidth

@@ -68,6 +68,12 @@ Item {
     return isFinite(h) && h > 0 ? Math.round(h) : 0
   }
   readonly property int baseBarSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
+  // Every element on the bar is its own tile: a faint plate per widget with a
+  // gap between, so nothing reads as part of its neighbour.
+  readonly property int tileGap: Style.space(4)
+  readonly property int tileRadius: Math.min(Style.space(4), Style.cornerRadius) + Style.space(2)
+  readonly property color tileFill: Qt.alpha(Commons.Color.bar.text, 0.05)
+  readonly property color tileEdge: Qt.alpha(Commons.Color.bar.text, 0.11)
   readonly property int barSize: requestedHeight > 0 ? Math.max(baseBarSize, Math.min(80, requestedHeight)) : baseBarSize
   readonly property int outerGap: (barStyle === "pill" || (backgroundMode !== "transparent" && widthPercent < 100))
     ? Math.round(Style.space(8)) : 0
@@ -1308,6 +1314,21 @@ Item {
       root.unregisterWidget(regRecord)
     }
 
+    // The tile behind this element. A widget that holds several elements
+    // (Omagami's mark and workspaces) draws one per element itself.
+    readonly property bool ownTiles: !!item && item.drawsOwnTiles === true
+    Rectangle {
+      z: -1
+      visible: region !== "tray" && !slotHost.ownTiles && slotHost.itemW > 0 && slotHost.itemH > 0
+      anchors.centerIn: parent
+      width: root.vertical ? Math.min(slotHost.width, Math.max(0, root.barSize - Style.space(2))) : slotHost.width
+      height: root.vertical ? slotHost.height : Math.min(slotHost.height, Math.max(0, root.barSize - Style.space(2)), Style.space(26))
+      radius: root.tileRadius
+      color: root.tileFill
+      border.width: 1
+      border.color: root.tileEdge
+    }
+
     Item {
       id: widgetRoom
       width: slotHost.itemW
@@ -1840,8 +1861,8 @@ Item {
         GridLayout {
           id: leftSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: 0
-          columnSpacing: 0
+          rowSpacing: root.tileGap
+          columnSpacing: root.tileGap
           width: implicitWidth
           height: implicitHeight
           x: root.vertical ? Math.round((contentArea.width - width) / 2) : 0
@@ -1863,8 +1884,8 @@ Item {
         GridLayout {
           id: centerSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: 0
-          columnSpacing: 0
+          rowSpacing: root.tileGap
+          columnSpacing: root.tileGap
           width: implicitWidth
           height: implicitHeight
           x: {
@@ -1902,8 +1923,8 @@ Item {
         GridLayout {
           id: centerBeginSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: 0
-          columnSpacing: 0
+          rowSpacing: root.tileGap
+          columnSpacing: root.tileGap
           width: implicitWidth
           height: implicitHeight
           x: root.vertical
@@ -1929,8 +1950,8 @@ Item {
         GridLayout {
           id: centerEndSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: 0
-          columnSpacing: 0
+          rowSpacing: root.tileGap
+          columnSpacing: root.tileGap
           width: implicitWidth
           height: implicitHeight
           x: root.vertical
@@ -1956,8 +1977,8 @@ Item {
         GridLayout {
           id: rightSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: 0
-          columnSpacing: 0
+          rowSpacing: root.tileGap
+          columnSpacing: root.tileGap
           width: implicitWidth
           height: implicitHeight
           x: root.vertical ? Math.round((contentArea.width - width) / 2) : Math.max(0, Math.round(contentArea.width - width))
