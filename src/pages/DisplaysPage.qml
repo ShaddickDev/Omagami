@@ -151,15 +151,15 @@ ColumnLayout {
 
         Item { Layout.fillWidth: true }
 
-        SegmentedBar {
+        SpecimenPicker {
+            name: qsTr("Display mode")
             Layout.preferredWidth: 230
-            compact: true
             enabled: !backend.busy && !backend.previewActive
             currentId: window.draftDisplayMode
             items: [
-                { key: "extend", label: qsTr("Extend") },
-                { key: "mirror", label: qsTr("Mirror") },
-                { key: "single", label: qsTr("Single") }
+                { key: "extend", label: qsTr("Extend"), glyph: "display-extend" },
+                { key: "mirror", label: qsTr("Mirror"), glyph: "display-mirror" },
+                { key: "single", label: qsTr("Single"), glyph: "display-single" }
             ]
             onPicked: function(value) { window.setDraftDisplayMode(value) }
         }

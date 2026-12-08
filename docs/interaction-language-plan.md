@@ -215,3 +215,17 @@ Note: the live plugin in `~/.config/omarchy/plugins` had newer work (whole-bar d
 - GOV.UK: [Design principles](https://www.gov.uk/guidance/government-design-principles) · [Focus states](https://design-system.service.gov.uk/get-started/focus-states/)
 - [Laws of UX](https://lawsofux.com/)
 - Material 3 and Apple HIG were tried, but their pages only load in a browser, so nothing from them is used here.
+
+## 9. Control language v4: one archetype per kind of choice
+
+Tabs had become the answer to every question. Each kind of choice now has its own control:
+
+| Choice | Control | Where |
+|---|---|---|
+| Where am I (pages and their sections) | **Folio rail** (`FolioRail`): one rail on the left, the open page's sections fold out beneath it, and a single accent crease slides to whatever is open. Shows each page's F-key. | Main window; replaces the header dock and the Settings and Themes tab bars |
+| A choice you can picture | **Specimen picker** (`SpecimenPicker` + `SpecimenGlyph`): small drawings of the result in theme ink; the chosen one gets a dog-ear fold in the accent | Bar position, background, style, bar mode, display, density, window layout, display mode |
+| A graded level | **Detent** (`DetentPicker`): notches on a track; the knob clicks between them; clamps at the ends | Motion, theme animations |
+| One from a long list | **Fold menu** (`FoldMenu`): a quiet button naming the choice; the list folds down from it | Sort orders, time range, minimum size, aspect ratio |
+| Filters you can stack | Chips (`SegmentedBar` pills / toggles) | Theme filters, wallpaper categories |
+
+All four keep the contract: one Tab stop per group, arrows move within it (mirrored for RTL), Accessible names and roles, FocusRing, and tokenised motion that respects Full/Reduced/Off.

@@ -12,25 +12,10 @@ ColumnLayout {
     property alias searchShortcutEditor: searchShortcutEditor
     spacing: window.cardSpacing
 
-    SegmentedBar {
-        Layout.fillWidth: true
-        variant: "tabs"
-        currentId: ["shortcuts", "appearance", "behavior", "advanced"][window.settingsTab]
-        items: [
-            { key: "shortcuts", label: qsTr("Shortcuts"), objectName: "settingsTabShortcuts" },
-            { key: "appearance", label: qsTr("Appearance"), objectName: "settingsTabAppearance" },
-            { key: "behavior", label: qsTr("Behavior"), objectName: "settingsTabBehavior" },
-            { key: "advanced", label: qsTr("Advanced"), objectName: "settingsTabAdvanced" }
-        ]
-        onPicked: function(value) {
-            window.stopRecording()
-            backend.clearError()
-            window.confirmRemoveOmagami = false
-            window.settingsTab = value === "shortcuts" ? 0
-                : value === "appearance" ? 1
-                : value === "behavior" ? 2 : 3
-            settingsFlick.contentY = 0
-        }
+    // A new section starts at its top.
+    Connections {
+        target: window
+        function onSettingsTabChanged() { settingsFlick.contentY = 0 }
     }
 
     Flickable {
@@ -553,14 +538,14 @@ ColumnLayout {
                             font.pixelSize: 13
                             font.weight: Font.Medium
                         }
-                        SegmentedBar {
+                        SpecimenPicker {
+                            name: qsTr("Layout density")
                             Layout.fillWidth: true
-                            compact: true
                             currentId: backend.windowSize
                             items: [
-                                { key: "compact", label: qsTr("Compact") },
-                                { key: "standard", label: qsTr("Standard") },
-                                { key: "spacious", label: qsTr("Spacious") }
+                                { key: "compact", label: qsTr("Compact"), glyph: "density-compact" },
+                                { key: "standard", label: qsTr("Standard"), glyph: "density-standard" },
+                                { key: "spacious", label: qsTr("Spacious"), glyph: "density-spacious" }
                             ]
                             onPicked: function(value) { backend.windowSize = value }
                         }
@@ -573,10 +558,10 @@ ColumnLayout {
                             font.pixelSize: 13
                             font.weight: Font.Medium
                         }
-                        SegmentedBar {
+                        DetentPicker {
+                            name: qsTr("Motion")
                             objectName: "motionSelector"
                             Layout.fillWidth: true
-                            compact: true
                             currentId: backend.motion
                             items: [
                                 { key: "full", label: qsTr("Full") },
@@ -610,9 +595,9 @@ ColumnLayout {
                             color: window.subtleForeground
                             wrapMode: Text.WordWrap
                         }
-                        SegmentedBar {
+                        DetentPicker {
+                            name: qsTr("Theme animations")
                             Layout.fillWidth: true
-                            compact: true
                             currentId: backend.themeAnimationMode
                             items: [
                                 { key: "all", label: qsTr("Full") },
@@ -649,9 +634,9 @@ ColumnLayout {
                             font.pixelSize: 13
                             font.weight: Font.Medium
                         }
-                        SegmentedBar {
+                        FoldMenu {
+                            name: qsTr("Sort order")
                             Layout.fillWidth: true
-                            compact: true
                             currentId: backend.sortOrder
                             items: [
                                 { key: "recent", label: qsTr("Recent") },

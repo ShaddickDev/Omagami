@@ -931,7 +931,7 @@ private slots:
         auto *appearanceTab = item(window->contentItem(), "settingsTabAppearance");
         auto *behaviorTab = item(window->contentItem(), "settingsTabBehavior");
         QVERIFY(appearanceTab && behaviorTab);
-        QTRY_VERIFY(appearanceTab->x() > 0 && behaviorTab->x() > appearanceTab->x());
+        QTRY_VERIFY(appearanceTab->isVisible() && behaviorTab->y() > appearanceTab->y());
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           appearanceTab->mapToScene({appearanceTab->width() / 2, appearanceTab->height() / 2}).toPoint());
         QCOMPARE(window->property("settingsTab").toInt(), 1);
@@ -1185,29 +1185,21 @@ private slots:
         run("finishUndo(true)");
         QCOMPARE(backend.windowSize(), QString("compact"));
 
-        // Arrow keys move the choice within a segmented group.
+        // Motion is a detent: one Tab stop, arrows step along the scale and stop at its ends.
         QTest::keyClick(window, Qt::Key_F2);
         QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, 1));
         QTest::qWait(50);
         auto *selector = item(window->contentItem(), "motionSelector");
         QVERIFY(selector);
-        QQuickItem *full = nullptr;
-        std::function<void(QQuickItem *)> find = [&](QQuickItem *node) {
-            for (auto *child : node->childItems()) {
-                if (child->property("selected").toBool() && child->property("modelData").isValid())
-                    full = child;
-                find(child);
-            }
-        };
-        find(selector);
-        QVERIFY(full);
-        full->forceActiveFocus(Qt::TabFocusReason);
+        selector->forceActiveFocus(Qt::TabFocusReason);
         QCOMPARE(backend.motion(), QString("full"));
         QTest::keyClick(window, Qt::Key_Right);
         QCOMPARE(backend.motion(), QString("reduced"));
         QTest::keyClick(window, Qt::Key_End);
         QCOMPARE(backend.motion(), QString("off"));
         QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(backend.motion(), QString("off"));
+        QTest::keyClick(window, Qt::Key_Home);
         QCOMPARE(backend.motion(), QString("full"));
     }
 

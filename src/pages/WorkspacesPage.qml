@@ -661,15 +661,15 @@ Item {
                                 onClicked: backend.focusWorkspace(window.workspaceSettings.id)
                             }
 
-                            SegmentedBar {
-                                compact: true
+                            SpecimenPicker {
+                                name: qsTr("Layout")
                                 implicitWidth: 218
                                 enabled: !backend.busy && !!window.workspaceSettings
                                 currentId: window.workspaceSettings ? (window.workspaceSettings.mode || "dwindle") : "dwindle"
                                 items: [
-                                    { key: "dwindle", label: qsTr("Tiling") },
-                                    { key: "scrolling", label: qsTr("Scrolling") },
-                                    { key: "floating", label: qsTr("Floating") }
+                                    { key: "dwindle", label: qsTr("Tiling"), glyph: "layout-tiling" },
+                                    { key: "scrolling", label: qsTr("Scrolling"), glyph: "layout-scrolling" },
+                                    { key: "floating", label: qsTr("Floating"), glyph: "layout-floating" }
                                 ]
                                 onPicked: function(value) {
                                     if (window.workspaceSettings && value !== window.workspaceSettings.mode)

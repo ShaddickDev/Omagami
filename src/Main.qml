@@ -308,6 +308,28 @@ ApplicationWindow {
         showSettingsTab(0)
     }
 
+    // A section picked on the folio rail.
+    function openSection(page, key) {
+        if (page === "settings") {
+            const index = ["shortcuts", "appearance", "behavior", "advanced"].indexOf(key)
+            confirmRemoveOmagami = false
+            if (pages.currentIndex !== 1)
+                showSettingsTab(index)
+            else {
+                stopRecording()
+                backend.clearError()
+                settingsTab = Math.max(0, index)
+            }
+        } else if (page === "themes") {
+            if (pages.currentIndex !== 4)
+                showThemes()
+            if (key === "bar") openThemeBar()
+            else if (key === "installed") openInstalledThemes()
+            else if (key === "discover") openDiscoverThemes()
+            else openWallhaven()
+        }
+    }
+
     function showSettingsTab(tabIndex) {
         stopRecording()
         cycling = false
@@ -1409,30 +1431,6 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
 
-                SegmentedBar {
-                    visible: pages.currentIndex !== 2
-                    variant: "nav"
-                    currentId: pages.currentIndex === 0 ? "spaces"
-                             : pages.currentIndex === 3 ? "displays"
-                             : pages.currentIndex === 4 ? "themes" : "settings"
-                    items: [
-                        { key: "spaces", label: qsTr("Spaces") },
-                        { key: "displays", label: qsTr("Displays") },
-                        { key: "themes", label: qsTr("Themes") },
-                        { key: "settings", label: qsTr("Settings") }
-                    ]
-                    onPicked: function(value) {
-                        if (value === "spaces")
-                            window.openSearch()
-                        else if (value === "displays")
-                            window.showDisplays()
-                        else if (value === "themes")
-                            window.showThemes()
-                        else
-                            window.showSettings()
-                    }
-                }
-
                 ActionButton {
                     visible: pages.currentIndex !== 2
                     text: "?"
@@ -1455,6 +1453,55 @@ ApplicationWindow {
                 visible: !window.hudMode
                 Layout.fillWidth: true
                 implicitHeight: 1
+                color: window.hairline
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: window.sectionSpacing
+
+            FolioRail {
+                id: folio
+                objectName: "folio"
+                visible: !window.hudMode && !window.titlebarPopup && pages.currentIndex !== 2
+                Layout.fillHeight: true
+                Layout.topMargin: window.sectionSpacing
+                currentPage: pages.currentIndex === 0 ? "spaces"
+                           : pages.currentIndex === 3 ? "displays"
+                           : pages.currentIndex === 4 ? "themes" : "settings"
+                currentSection: pages.currentIndex === 1 ? ["shortcuts", "appearance", "behavior", "advanced"][window.settingsTab]
+                              : pages.currentIndex === 4 ? ["bar", "installed", "discover", "wallhaven"][window.themesTab] : ""
+                pages: [
+                    { key: "spaces", label: qsTr("Spaces"), keys: "F3" },
+                    { key: "displays", label: qsTr("Displays"), keys: "F5" },
+                    { key: "themes", label: qsTr("Themes"), keys: "F6", sectionsObjectName: "themesTabBar", sections: [
+                        { key: "bar", label: qsTr("Bar"), objectName: "themesSectionBar" },
+                        { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length), objectName: "themesSectionInstalled" },
+                        { key: "discover", label: qsTr("Discover"), description: "omarchytheme.com", objectName: "themesSectionDiscover" },
+                        { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers" }
+                    ] },
+                    { key: "settings", label: qsTr("Settings"), keys: "F2", sectionsObjectName: "settingsSections", sections: [
+                        { key: "shortcuts", label: qsTr("Shortcuts"), objectName: "settingsTabShortcuts" },
+                        { key: "appearance", label: qsTr("Appearance"), objectName: "settingsTabAppearance" },
+                        { key: "behavior", label: qsTr("Behavior"), objectName: "settingsTabBehavior" },
+                        { key: "advanced", label: qsTr("Advanced"), objectName: "settingsTabAdvanced" }
+                    ] }
+                ]
+                onPagePicked: function(key) {
+                    if (key === "spaces") window.openSearch()
+                    else if (key === "displays") window.showDisplays()
+                    else if (key === "themes") window.showThemes()
+                    else window.showSettings()
+                }
+                onSectionPicked: function(page, key) { window.openSection(page, key) }
+            }
+
+            // Hairline between the folio and the page.
+            Rectangle {
+                visible: folio.visible
+                Layout.fillHeight: true
+                implicitWidth: 1
                 color: window.hairline
             }
 
@@ -1519,6 +1566,7 @@ ApplicationWindow {
                 DisplaysPage { id: displaysPage }
 
                 ThemesPage { id: themesPage }
+            }
             }
 
             // Error banner

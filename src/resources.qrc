@@ -4,6 +4,11 @@
         <file alias="Hud.qml">Hud.qml</file>
         <file alias="components/ActionButton.qml">components/ActionButton.qml</file>
         <file alias="components/ChordPreview.qml">components/ChordPreview.qml</file>
+        <file alias="components/DetentPicker.qml">components/DetentPicker.qml</file>
+        <file alias="components/FoldMenu.qml">components/FoldMenu.qml</file>
+        <file alias="components/FolioRail.qml">components/FolioRail.qml</file>
+        <file alias="components/SpecimenGlyph.qml">components/SpecimenGlyph.qml</file>
+        <file alias="components/SpecimenPicker.qml">components/SpecimenPicker.qml</file>
         <file alias="components/FocusRing.qml">components/FocusRing.qml</file>
         <file alias="components/Keycap.qml">components/Keycap.qml</file>
         <file alias="components/Pressable.qml">components/Pressable.qml</file>

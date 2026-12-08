@@ -31,6 +31,8 @@ Item {
     readonly property bool keyboardFocus: activeFocus
     signal activated()
     signal secondaryActivated()
+    // A key the control itself doesn't use, for the group around it to handle.
+    signal unhandledKey(var event)
 
     anchors.centerIn: parent
     width: Math.max(parent ? parent.width : 0, Ix.minTarget)
@@ -66,6 +68,8 @@ Item {
             event.accepted = true
             p.secondaryActivated()
         }
+        if (!event.accepted)
+            p.unhandledKey(event)
     }
 
     MouseArea {

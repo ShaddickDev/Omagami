@@ -17,33 +17,6 @@ ColumnLayout {
     readonly property var selectedLive: window.selectedLiveMonitor()
     readonly property var selectedBar: selectedLive ? selectedLive.bar : null
 
-    // Bar vs Installed vs Discover (omarchytheme.com) section tabs
-    SegmentedBar {
-        objectName: "themesTabBar"
-        Layout.fillWidth: true
-        variant: "tabs"
-        currentId: window.themesTab === 0 ? "bar"
-                 : window.themesTab === 1 ? "installed"
-                 : window.themesTab === 2 ? "discover" : "wallhaven"
-        items: [
-            { key: "bar", label: qsTr("Bar") },
-            { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length) },
-            { key: "discover", label: qsTr("Discover · omarchytheme.com") },
-            { key: "wallhaven", label: qsTr("Wallpapers · wallhaven.cc") }
-        ]
-        onPicked: function(value) {
-            if (value === "bar") {
-                window.openThemeBar()
-            } else if (value === "wallhaven") {
-                window.openWallhaven()
-            } else if (value === "discover") {
-                window.openDiscoverThemes()
-            } else {
-                window.openInstalledThemes()
-            }
-        }
-    }
-
     // A theme install runs in the background; it shows here, on every tab,
     // with a way out (plan §4.5).
     Rectangle {
@@ -149,14 +122,14 @@ ColumnLayout {
                                 color: window.subtleForeground
                             }
                         }
-                        SegmentedBar {
+                        SpecimenPicker {
+                            name: qsTr("Status bar")
                             objectName: "barModeSelector"
                             Layout.fillWidth: true
-                            compact: true
                             currentId: backend.activeBarId === "luke.omagami" ? "omagami" : "default"
                             items: [
-                                { key: "omagami", label: qsTr("Omagami bar") },
-                                { key: "default", label: qsTr("Default bar") }
+                                { key: "omagami", label: qsTr("Omagami bar"), glyph: "bar-omagami" },
+                                { key: "default", label: qsTr("Default bar"), glyph: "bar-default" }
                             ]
                             onPicked: function(value) {
                                 const before = backend.activeBarId === "luke.omagami" ? "omagami" : "default"
@@ -211,12 +184,12 @@ ColumnLayout {
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
                             }
-                            SegmentedBar {
+                            SpecimenPicker {
+                                name: qsTr("Display")
                                 objectName: "barDisplaySelector"
                                 Layout.fillWidth: true
-                                compact: true
                                 currentId: themesPage.selectedLive ? themesPage.selectedLive.name : ""
-                                items: backend.monitors.map(m => ({ key: m.name, label: m.name }))
+                                items: backend.monitors.map(m => ({ key: m.name, label: m.name, glyph: "monitor" }))
                                 onPicked: function(value) { window.selectedMonitorName = value }
                             }
                         }
@@ -255,15 +228,15 @@ ColumnLayout {
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
                             }
-                            SegmentedBar {
+                            SpecimenPicker {
+                                name: qsTr("Bar position")
                                 Layout.fillWidth: true
-                                compact: true
                                 currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
                                 items: [
-                                    { key: "top", label: qsTr("Top") },
-                                    { key: "bottom", label: qsTr("Bottom") },
-                                    { key: "left", label: qsTr("Left") },
-                                    { key: "right", label: qsTr("Right") }
+                                    { key: "top", label: qsTr("Top"), glyph: "edge-top" },
+                                    { key: "bottom", label: qsTr("Bottom"), glyph: "edge-bottom" },
+                                    { key: "left", label: qsTr("Left"), glyph: "edge-left" },
+                                    { key: "right", label: qsTr("Right"), glyph: "edge-right" }
                                 ]
                                 onPicked: function(value) {
                                     if (!themesPage.selectedLive)
@@ -293,14 +266,14 @@ ColumnLayout {
                                     font.pixelSize: 12
                                     font.weight: Font.Medium
                                 }
-                                SegmentedBar {
+                                SpecimenPicker {
+                                    name: qsTr("Background")
                                     Layout.fillWidth: true
-                                    compact: true
                                     currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
                                     items: [
-                                        { key: "solid", label: qsTr("Solid") },
-                                        { key: "blur", label: qsTr("Glassy") },
-                                        { key: "transparent", label: qsTr("Clear") }
+                                        { key: "solid", label: qsTr("Solid"), glyph: "surface-solid" },
+                                        { key: "blur", label: qsTr("Glassy"), glyph: "surface-blur" },
+                                        { key: "transparent", label: qsTr("Clear"), glyph: "surface-transparent" }
                                     ]
                                     onPicked: function(value) {
                                         if (themesPage.selectedLive)
@@ -318,13 +291,13 @@ ColumnLayout {
                                     font.pixelSize: 12
                                     font.weight: Font.Medium
                                 }
-                                SegmentedBar {
+                                SpecimenPicker {
+                                    name: qsTr("Style")
                                     Layout.fillWidth: true
-                                    compact: true
                                     currentId: themesPage.selectedBar ? (themesPage.selectedBar.style || "default") : "default"
                                     items: [
-                                        { key: "default", label: qsTr("Default") },
-                                        { key: "pill", label: qsTr("Pill") }
+                                        { key: "default", label: qsTr("Default"), glyph: "style-default" },
+                                        { key: "pill", label: qsTr("Pill"), glyph: "style-pill" }
                                     ]
                                     onPicked: function(value) {
                                         if (themesPage.selectedLive)
@@ -433,9 +406,9 @@ ColumnLayout {
                             }
                         }
 
-                        SegmentedBar {
+                        DetentPicker {
+                            name: qsTr("Theme animations")
                             objectName: "themeAnimModeBar"
-                            compact: true
                             implicitWidth: 252
                             currentId: backend.themeAnimationMode
                             items: [
@@ -1233,8 +1206,8 @@ ColumnLayout {
                     color: window.hairline
                 }
 
-                SegmentedBar {
-                    compact: true
+                FoldMenu {
+                    name: qsTr("Sort order")
                     Layout.alignment: Qt.AlignVCenter
                     implicitWidth: 204
                     currentId: window.discoverSort
@@ -1645,6 +1618,7 @@ ColumnLayout {
                 }
 
                 SegmentedBar {
+                    variant: "pills"
                     objectName: "wallhavenViewBar"
                     implicitWidth: 236
                     Layout.alignment: Qt.AlignVCenter
@@ -1684,9 +1658,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 10
 
-                SegmentedBar {
+                FoldMenu {
+                    name: qsTr("Sort order")
                     objectName: "wallhavenSortBar"
-                    variant: "pills"
                     Layout.alignment: Qt.AlignVCenter
                     currentId: window.wallhavenSorting
                     items: [
@@ -1746,9 +1720,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
-                SegmentedBar {
+                FoldMenu {
+                    name: qsTr("Time range")
                     visible: window.wallhavenSorting === "toplist"
-                    variant: "pills"
                     currentId: window.wallhavenRange
                     items: [
                         { key: "1d", label: qsTr("Day") },
@@ -1779,8 +1753,8 @@ ColumnLayout {
                     }
                 }
 
-                SegmentedBar {
-                    variant: "pills"
+                FoldMenu {
+                    name: qsTr("Minimum size")
                     currentId: window.wallhavenAtleast
                     items: [
                         { key: "", label: qsTr("Any size") },
@@ -1794,8 +1768,8 @@ ColumnLayout {
                     }
                 }
 
-                SegmentedBar {
-                    variant: "pills"
+                FoldMenu {
+                    name: qsTr("Aspect ratio")
                     currentId: window.wallhavenRatio
                     items: [
                         { key: "", label: qsTr("Any ratio") },
@@ -1885,9 +1859,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 10
 
-                SegmentedBar {
+                FoldMenu {
+                    name: qsTr("Sort order")
                     objectName: "wallhavenLibrarySortBar"
-                    variant: "pills"
                     Layout.alignment: Qt.AlignVCenter
                     currentId: window.wallhavenLibrarySort
                     items: [
