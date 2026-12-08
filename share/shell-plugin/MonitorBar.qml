@@ -59,13 +59,56 @@ Item {
     return ["solid", "blur", "transparent"].indexOf(bg) !== -1 ? bg : "solid"
   }
   readonly property string barStyle: String(barConfig && barConfig.style || "default") === "pill" ? "pill" : "default"
+  // While an edge is dragged these hold the size being shown; on release it
+  // is written to the config and they go back to -1.
+  property int liveWidthPercent: -1
+  property int liveHeight: -1
+  readonly property bool resizing: liveWidthPercent >= 0 || liveHeight >= 0
   readonly property int widthPercent: {
+    if (liveWidthPercent >= 0) return liveWidthPercent
     var w = Number(barConfig && barConfig.widthPercent)
     return isFinite(w) && w >= 15 && w <= 100 ? Math.round(w) : 100
   }
   readonly property int requestedHeight: {
+    if (liveHeight >= 0) return liveHeight
     var h = Number(barConfig && barConfig.height)
     return isFinite(h) && h > 0 ? Math.round(h) : 0
+  }
+
+  // Writes a size dragged out on the bar's edges. Displays that shared this
+  // bar's size before the drag keep sharing it.
+  function commitResize(widthPercent, height) {
+    liveWidthPercent = -1
+    liveHeight = -1
+    if (widthPercent < 0 && height < 0) return
+    if (!targetScreenName || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var name = targetScreenName
+    root.shell.mutateShellConfig(function(config) {
+      if (!config.bar || typeof config.bar !== "object") config.bar = {}
+      if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}
+      var rows = config.bar.monitors
+      var mine = rows[name] && typeof rows[name] === "object" ? rows[name] : null
+      var oldW = mine ? Number(mine.width) || 100 : 100
+      var oldH = mine ? Number(mine.height) || 0 : 0
+      var targets = [name]
+      for (var i = 0; i < Quickshell.screens.length; i++) {
+        var other = String(Quickshell.screens[i].name || "")
+        if (!other || other === name) continue
+        var row = rows[other]
+        if (row && typeof row === "object" && (Number(row.width) || 100) === oldW && (Number(row.height) || 0) === oldH)
+          targets.push(other)
+      }
+      for (var j = 0; j < targets.length; j++) {
+        var r = rows[targets[j]]
+        if (!r || typeof r !== "object") r = {
+          enabled: true, position: root.position, background: root.backgroundMode,
+          style: root.barStyle, contentSize: 0
+        }
+        if (widthPercent >= 0) r.width = widthPercent
+        if (height >= 0) r.height = height
+        rows[targets[j]] = r
+      }
+    })
   }
   readonly property int baseBarSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
   readonly property int barSize: requestedHeight > 0 ? Math.max(baseBarSize, Math.min(80, requestedHeight)) : baseBarSize
@@ -1245,6 +1288,54 @@ Item {
     }
   }
 
+  // A grip on one of the bar's edges (see the bar surface).
+  component EdgeGrip: MouseArea {
+    id: grip
+    // "length" for the ends, "thickness" for the inner edge
+    property string axis: "length"
+    // +1 when dragging away from the bar's centre grows it, -1 otherwise
+    property int sign: 1
+    readonly property real grab: axis === "length" ? Style.space(5) : Style.space(3)
+    z: 50
+    hoverEnabled: true
+    acceptedButtons: Qt.LeftButton
+    preventStealing: true
+    cursorShape: (axis === "length") !== root.vertical ? Qt.SizeHorCursor : Qt.SizeVerCursor
+    property real startPos: 0
+    property real startLength: 0
+    property real startThickness: 0
+    function along(mouse) {
+      var p = grip.mapToItem(null, mouse.x, mouse.y)
+      var horizontalMotion = (axis === "length") !== root.vertical
+      return horizontalMotion ? p.x : p.y
+    }
+    onPressed: function(mouse) {
+      root.hideTooltip(null)
+      root.closeActivePopout()
+      startPos = along(mouse)
+      startLength = barWindow.effectiveLength
+      startThickness = root.barSize
+    }
+    onPositionChanged: function(mouse) {
+      if (!pressed) return
+      var delta = (along(mouse) - startPos) * sign
+      if (axis === "length") {
+        var screenLen = Math.max(1, barWindow.screenLength)
+        var pct = Math.round((startLength + delta * 2) / screenLen * 100)
+        root.liveWidthPercent = Math.max(15, Math.min(100, pct))
+      } else {
+        var h = Math.round(startThickness + delta)
+        root.liveHeight = Math.max(root.baseBarSize, Math.min(80, h))
+      }
+    }
+    onReleased: {
+      if (axis === "length") root.commitResize(root.liveWidthPercent, -1)
+      else root.commitResize(-1, root.liveHeight === root.baseBarSize ? 0 : root.liveHeight)
+    }
+    onCanceled: { root.liveWidthPercent = -1; root.liveHeight = -1 }
+    onDoubleClicked: root.commitResize(axis === "length" ? 100 : -1, axis === "length" ? -1 : 0)
+  }
+
   // Reusable widget slot for every section. Claims its persistent WidgetHost
   // from barWindow's widgetPool so moving edges or reordering widgets never
   // destroys or recreates live widget instances.
@@ -1549,7 +1640,7 @@ Item {
     property int settleFrames: 0
     readonly property bool resizeDue: presented && (root.position !== surfaceEdge || root.panelThickness > surfaceThickness)
     readonly property bool surfaceShown: initialRevealed && settle === "" && !resizeDue
-    readonly property bool canAnimateGeometry: initialRevealed && settle === "" && !resizeDue && !root.dragSource
+    readonly property bool canAnimateGeometry: initialRevealed && settle === "" && !resizeDue && !root.dragSource && !root.resizing
 
     function holdSurface() {
       var thick = Math.max(root.maxPanelThickness, root.panelThickness)
@@ -1854,6 +1945,34 @@ Item {
         onReleased: if (root.barDragActive) root.commitBarDrag()
         onCanceled: { root.barDragActive = false; root.barDragEdge = "" }
         onDoubleClicked: root.backgroundCycleRequested()
+      }
+
+      // Resize by dragging the bar's edges: either end sets its length (the
+      // bar stays centred, so both ends move), the edge facing the screen
+      // sets its thickness. Thin strips over the very edges, above the
+      // widgets, so they never cover a button.
+      // The two ends.
+      EdgeGrip {
+        axis: "length"; sign: -1
+        x: 0; y: 0
+        width: root.vertical ? parent.width : grab
+        height: root.vertical ? grab : parent.height
+      }
+      EdgeGrip {
+        axis: "length"; sign: 1
+        x: root.vertical ? 0 : parent.width - grab
+        y: root.vertical ? parent.height - grab : 0
+        width: root.vertical ? parent.width : grab
+        height: root.vertical ? grab : parent.height
+      }
+      // The edge facing the screen.
+      EdgeGrip {
+        axis: "thickness"
+        sign: root.position === "top" || root.position === "left" ? 1 : -1
+        x: root.position === "left" ? parent.width - grab : 0
+        y: root.position === "top" ? parent.height - grab : 0
+        width: root.vertical ? grab : parent.width
+        height: root.vertical ? parent.height : grab
       }
 
       // Unified orientation-adaptive bar layout: switching between top/bottom
