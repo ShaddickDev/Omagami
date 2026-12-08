@@ -6,7 +6,6 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Interaction.js" as Ix
-import "Prism.js" as Prism
 
 BarWidget {
   id: root
@@ -102,12 +101,6 @@ BarWidget {
     id: shellConfigFile
     path: root.configHome + "/omarchy/shell.json"
   }
-  // The mark's colors, taken from the wallpaper by the Omagami app (see Prism.js)
-  WatchedFile {
-    id: markColorsFile
-    path: root.stateHome + "/omagami/mark-colors.toml"
-  }
-  readonly property var prismPal: Prism.palette(Prism.parseToml(markColorsFile.text))
   WatchedFile {
     id: monitorWorkspacesFile
     path: root.stateHome + "/omarchy/monitors/workspaces"
@@ -563,7 +556,7 @@ BarWidget {
   implicitWidth: root.vertical ? root.barSize : stripLayout.implicitWidth
   implicitHeight: root.vertical ? stripLayout.implicitHeight : root.barSize
 
-  // Continuously rotating origami prism diamond emblem (side view): dark glass, white light in, a spectrum out (Prism.js).
+  // Continuously rotating iridescent origami prism diamond emblem (side view) with rigid 3D facets & glossy reflection.
   Component {
     id: origamiIconComponent
     Item {
@@ -580,9 +573,7 @@ BarWidget {
       readonly property real sheen: root.sheenPhase
       readonly property real flash: root.flashBoost
       readonly property bool active: root.panelOpen
-      readonly property var pal: root.prismPal
 
-      onPalChanged: origamiCanvas.requestPaint()
       onInkColorChanged: origamiCanvas.requestPaint()
       onRotChanged: origamiCanvas.requestPaint()
       onActiveChanged: origamiCanvas.requestPaint()
@@ -601,6 +592,7 @@ BarWidget {
           var ctx = getContext("2d")
           ctx.clearRect(0, 0, width, height)
           var s = Math.min(width, height) / 20.0
+          var ink = origamiWrap.inkColor
           var step = Math.PI / 3.0
           var rot = ((origamiWrap.rot % step) + step) % step
           var tShift = origamiWrap.colorShift
@@ -608,17 +600,39 @@ BarWidget {
           var flash = origamiWrap.flash
           var liftScale = 1.0 + flash * 0.055
 
-          var pal = origamiWrap.pal
-          var facetU = 0.0
-          function bandColor(tVal, lightShift, alpha) {
-            return Prism.spectrum(pal, tVal, lightShift, alpha)
+          var iridStops = [
+            [174, 0.86, 0.72],
+            [198, 0.90, 0.70],
+            [228, 0.86, 0.68],
+            [268, 0.84, 0.70],
+            [318, 0.86, 0.72],
+            [350, 0.84, 0.76],
+            [38,  0.86, 0.74],
+            [174, 0.86, 0.72]
+          ]
+          function iridColor(tVal, lightShift, alpha) {
+            var t = ((tVal % 1.0) + 1.0) % 1.0
+            var pos = t * (iridStops.length - 1)
+            var idx = Math.floor(pos)
+            var frac = pos - idx
+            var a = iridStops[idx]
+            var b = iridStops[idx + 1]
+            var dh = b[0] - a[0]
+            if (dh > 180) dh -= 360
+            if (dh < -180) dh += 360
+            var h = (((a[0] + dh * frac) % 360.0) + 360.0) % 360.0
+            var sat = a[1] + (b[1] - a[1]) * frac
+            var light = Math.max(0.28, Math.min(0.92, a[2] + (b[2] - a[2]) * frac + lightShift))
+            return Qt.hsla(h / 360.0, sat, light, alpha)
           }
 
           function fillTri(x0, y0, x1, y1, x2, y2, tA, tB, lit, depth) {
             var grad = ctx.createLinearGradient(x0, y0, x2, y2)
+            var shiftTop = (lit - 0.45) * 0.24 - depth * 0.16 + 0.05 + flash * 0.05
+            var shiftBot = (lit - 0.45) * 0.20 - depth * 0.22 - 0.04
             var alpha = origamiWrap.active ? 0.98 : (0.90 + flash * 0.08)
-            grad.addColorStop(0.0, Prism.facet(pal, tA, lit, depth, facetU, flash, alpha))
-            grad.addColorStop(1.0, Prism.facet(pal, tB, lit * 0.7, depth + 0.1, facetU, flash, alpha))
+            grad.addColorStop(0.0, iridColor(tA, shiftTop, alpha))
+            grad.addColorStop(1.0, iridColor(tB, shiftBot, alpha))
             ctx.beginPath()
             ctx.moveTo(x0, y0)
             ctx.lineTo(x1, y1)
@@ -688,7 +702,6 @@ BarWidget {
             var litL = Math.max(0.0, Math.cos(clampedMidA + 0.62))
             var litR = Math.max(0.0, Math.cos(clampedMidA + 0.08))
             var baseT = (uMid + 1.0) * 0.32 + tShift
-            facetU = uMid
 
             fillTri(tx0, crownY, tx1, crownY, cmx, midCrownY, baseT - 0.06, baseT + 0.08, Math.min(1.0, lit + 0.30), 0.0)
             fillTri(tx0, crownY, cmx, midCrownY, gx0, girdleY, baseT + 0.08, baseT + 0.24, Math.min(1.0, litL + 0.14), 0.10)
@@ -711,21 +724,17 @@ BarWidget {
             }
           }
 
-          // The prism's light: a white beam in, a spectrum out
-          var prismGeom = { cx: cx, crownY: crownY, girdleY: girdleY, culetY: culetY, girdleHalfW: girdleHalfW }
-          Prism.fan(ctx, pal, prismGeom, origamiWrap.rot, flash, origamiWrap.active)
-
           // Continuous sweeping mirror reflection sheen
           var sweepX = -6.0 + sheen * 32.0
           var refl = ctx.createLinearGradient(sweepX - 5.2, 2.0, sweepX + 5.2, 16.0)
           refl.addColorStop(0.0, "transparent")
-          refl.addColorStop(0.5, Prism.light(pal, (0.58 + flash * 0.28) * 0.32))
+          refl.addColorStop(0.5, Qt.rgba(1, 1, 1, 0.58 + flash * 0.28))
           refl.addColorStop(1.0, "transparent")
           ctx.fillStyle = refl
           ctx.fillRect(0, 0, 20, 20)
 
           // Internal origami fold creases
-          ctx.strokeStyle = Prism.light(pal, 0.30)
+          ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.54)
           ctx.lineWidth = 0.55
           ctx.beginPath()
           ctx.moveTo(cx - girdleHalfW, girdleY)
@@ -745,10 +754,8 @@ BarWidget {
 
           ctx.restore() // end diamond clip
 
-          Prism.beamIn(ctx, pal, prismGeom, 0.0, flash, origamiWrap.active)
-
           // Crisp outer side-view diamond contour
-          ctx.strokeStyle = Prism.light(pal, 0.88)
+          ctx.strokeStyle = Qt.rgba(ink.r, ink.g, ink.b, 0.88)
           ctx.lineWidth = 1.05
           ctx.beginPath()
           ctx.moveTo(cx - crownHalfW, crownY)
@@ -768,7 +775,7 @@ BarWidget {
               var sy = girdleY
               var arm = (1.1 + 1.5 * spark) * (1.0 + flash * 0.30)
               var waist = arm * 0.24
-              ctx.fillStyle = Prism.light(pal, Math.min(1.0, spark * 0.95))
+              ctx.fillStyle = Qt.rgba(1, 1, 1, Math.min(1.0, spark * 0.95))
               ctx.beginPath()
               ctx.moveTo(sx, sy - arm)
               ctx.lineTo(sx + waist, sy - waist)

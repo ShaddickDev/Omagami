@@ -96,14 +96,6 @@ for hook in theme-set.d post-boot.d; do
     && install -m 755 "$share/omagami-sync-hook" "$config/omarchy/hooks/$hook/20-omagami-sync"
 done
 
-# The mark in Omarchy's icon sets, drawn in the theme's colors by whichever set
-# is in use. Remove Omagami takes them out again.
-for set in papercraft arcade; do
-  mkdir -p "$config/omarchy/icons/$set" \
-    && install -m 644 "$share/icons/$set/omagami.svg.tpl" "$config/omarchy/icons/$set/omagami.svg.tpl"
-done
-command -v omarchy-theme-set-icons >/dev/null && omarchy-theme-set-icons >/dev/null 2>&1 &
-
 # Bindings: Super+Tab switcher and Super+Backspace glass toggle.
 bindings="$config/hypr/bindings.lua"
 reload=0

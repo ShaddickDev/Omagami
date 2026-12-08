@@ -798,56 +798,6 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
-    void markReflectsTheWallpaperOnly() {
-        // The mark's colors come from the wallpaper: its darkest tone for the
-        // glass, its brightest for the light, its hues for the bands. A theme
-        // can't override them, and a colorless wallpaper splits into greys.
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        QImage colorful(64, 32, QImage::Format_RGB32);
-        colorful.fill(QColor("#05060a"));
-        for (int x = 0; x < 64; ++x)
-            for (int y = 16; y < 32; ++y)
-                colorful.setPixelColor(x, y, x < 21 ? QColor("#e03030") : x < 42 ? QColor("#30c040") : QColor("#3050e0"));
-        colorful.setPixelColor(0, 0, QColor("#ffffff"));
-        const QString colorPath = dir.filePath("color.png");
-        QVERIFY(colorful.save(colorPath));
-
-        const auto marks = Theme::markColors(colorPath);
-        QVERIFY(marks.value("omagami_glass").lightnessF() <= 0.12);
-        QVERIFY(marks.value("omagami_beam").lightnessF() >= 0.79);
-        QCOMPARE(marks.contains("omagami_spectrum_3"), true);
-        QCOMPARE(marks.contains("omagami_spectrum_4"), false);
-        // Warm to cool: red, then green, then blue.
-        QVERIFY(marks.value("omagami_spectrum_1").red() > marks.value("omagami_spectrum_1").blue());
-        QVERIFY(marks.value("omagami_spectrum_3").blue() > marks.value("omagami_spectrum_3").red());
-
-        QImage grey(32, 32, QImage::Format_RGB32);
-        for (int y = 0; y < 32; ++y)
-            for (int x = 0; x < 32; ++x)
-                grey.setPixelColor(x, y, QColor::fromRgb(x * 8, x * 8, x * 8));
-        const QString greyPath = dir.filePath("grey.png");
-        QVERIFY(grey.save(greyPath));
-        const auto greys = Theme::markColors(greyPath);
-        QCOMPARE(greys.contains("omagami_spectrum_6"), true);
-        for (int i = 1; i <= 6; ++i)
-            QVERIFY(greys.value(QString("omagami_spectrum_%1").arg(i)).hsvSaturationF() < 0.05);
-
-        QVERIFY(Theme::markColors(dir.filePath("missing.mp4")).isEmpty());
-
-        // In the live theme, the wallpaper wins over any omagami_* key a theme sets.
-        QDir root(dir.path());
-        QVERIFY(root.mkpath("current/theme"));
-        QFile colors(dir.filePath("current/theme/colors.toml"));
-        QVERIFY(colors.open(QIODevice::WriteOnly));
-        colors.write("background = \"#000000\"\nforeground = \"#ffffff\"\nomagami_glass = \"#ff00ff\"\n");
-        colors.close();
-        QVERIFY(QFile::link(colorPath, dir.filePath("current/background")));
-        Theme theme(dir.filePath("current"));
-        QTRY_VERIFY(theme.colors().contains("omagami_spectrum_1"));
-        QCOMPARE(theme.colors().value("omagami_glass").value<QColor>(), marks.value("omagami_glass"));
-    }
-
     void barPluginSharesTheInteractionLanguage() {
         // Phase 5: the bar plugin and the tray widget ship a copy of the app's
         // tokens (a plugin can't import from the app), time everything through
@@ -862,11 +812,6 @@ private slots:
         QVERIFY(!tokens.isEmpty());
         QCOMPARE(read(root + "/share/shell-plugin/Interaction.js"), tokens);
         QCOMPARE(read(root + "/share/shell-widget/Interaction.js"), tokens);
-        // The mark's prism look (Prism.js) is shared the same way.
-        const QString prism = read(root + "/src/Prism.js");
-        QVERIFY(!prism.isEmpty());
-        QCOMPARE(read(root + "/share/shell-plugin/Prism.js"), prism);
-        QCOMPARE(read(root + "/share/shell-widget/Prism.js"), prism);
 
         QString widget = read(root + "/share/shell-widget/BarWidget.qml");
         widget.replace("moduleName: \"omagami.widget\"", "moduleName: \"omagami.bar\"");

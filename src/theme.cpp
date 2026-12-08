@@ -1,10 +1,6 @@
 // Theme watching follows Omacut (MIT, David Heinemeier Hansson).
 #include "theme.h"
 
-#include <QImageReader>
-#include <QSaveFile>
-#include <algorithm>
-
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -73,11 +69,7 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
       m_omagamiSettings(directory.isEmpty()
                             ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
                                   + "/omagami/settings.json"
-                            : QString()),
-      m_markFile(directory.isEmpty()
-                     ? qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state")
-                           + "/omagami/mark-colors.toml"
-                     : QString()) {
+                            : QString()) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -374,151 +366,6 @@ void Theme::watchStationConfig() {
             m_stationWatcher.addPath(path);
 }
 
-namespace {
-
-struct MarkPixel {
-    QColor color;
-    double luma;
-};
-
-double markLuma(const QColor &c) { return 0.2126 * c.redF() + 0.7152 * c.greenF() + 0.0722 * c.blueF(); }
-
-QColor averageOf(const QList<MarkPixel> &pixels, qsizetype from, qsizetype to) {
-    double r = 0, g = 0, b = 0;
-    const qsizetype n = std::max<qsizetype>(1, to - from);
-    for (qsizetype i = from; i < to && i < pixels.size(); ++i) {
-        r += pixels[i].color.redF();
-        g += pixels[i].color.greenF();
-        b += pixels[i].color.blueF();
-    }
-    return QColor::fromRgbF(float(r / n), float(g / n), float(b / n));
-}
-
-// The same color, its HSL lightness held between lo and hi.
-QColor withLightness(const QColor &c, double lo, double hi) {
-    float h, s, l, a;
-    c.getHslF(&h, &s, &l, &a);
-    return QColor::fromHslF(h < 0 ? 0 : h, s, float(std::clamp<double>(l, lo, hi)));
-}
-
-} // namespace
-
-QHash<QString, QColor> Theme::markColors(const QString &imagePath) {
-    QImageReader reader(imagePath);
-    reader.setAutoTransform(true);
-    const QSize size = reader.size();
-    if (size.isValid() && size.width() > 0)
-        reader.setScaledSize(size.scaled(72, 72, Qt::KeepAspectRatio));
-    const QImage image = reader.read().convertToFormat(QImage::Format_RGB32);
-    if (image.isNull())
-        return {};
-
-    QList<MarkPixel> pixels;
-    pixels.reserve(image.width() * image.height());
-    for (int y = 0; y < image.height(); ++y)
-        for (int x = 0; x < image.width(); ++x) {
-            const QColor c = QColor::fromRgb(image.pixel(x, y));
-            pixels.append({c, markLuma(c)});
-        }
-    if (pixels.isEmpty())
-        return {};
-    std::sort(pixels.begin(), pixels.end(), [](const MarkPixel &a, const MarkPixel &b) { return a.luma < b.luma; });
-    const qsizetype n = pixels.size();
-
-    QHash<QString, QColor> out;
-    // The glass is the wallpaper's darkest tone, kept dark enough to be glass;
-    // the beam is its brightest light, kept bright enough to be light.
-    out.insert("omagami_glass", withLightness(averageOf(pixels, 0, std::max<qsizetype>(1, n / 5)), 0.02, 0.11));
-    out.insert("omagami_beam", withLightness(averageOf(pixels, n - std::max<qsizetype>(1, n / 25), n), 0.80, 0.96));
-
-    // The bands are the wallpaper's strongest hues, in 15 degree buckets,
-    // weighted by how vivid and how common each one is.
-    constexpr int buckets = 24;
-    double weight[buckets] = {}, r[buckets] = {}, g[buckets] = {}, b[buckets] = {};
-    for (const MarkPixel &p : pixels) {
-        float h, s, v, a;
-        p.color.getHsvF(&h, &s, &v, &a);
-        if (h < 0 || s < 0.18f || v < 0.22f)
-            continue;
-        const int k = std::min(buckets - 1, int(h * buckets));
-        const double w = double(s) * double(v);
-        weight[k] += w;
-        r[k] += p.color.redF() * w;
-        g[k] += p.color.greenF() * w;
-        b[k] += p.color.blueF() * w;
-    }
-    QList<int> order;
-    for (int k = 0; k < buckets; ++k)
-        if (weight[k] > 0)
-            order.append(k);
-    std::sort(order.begin(), order.end(), [&](int x, int y) { return weight[x] > weight[y]; });
-    QList<int> picked;
-    const double floor = order.isEmpty() ? 0 : weight[order.first()] * 0.03;
-    for (int k : order) {
-        if (picked.size() == 6 || weight[k] < floor || weight[k] < n * 0.0015)
-            break;
-        bool near = false;
-        for (int q : picked) {
-            const int d = std::abs(k - q);
-            near = near || std::min(d, buckets - d) < 2;
-        }
-        if (!near)
-            picked.append(k);
-    }
-
-    QList<QColor> bands;
-    if (picked.size() >= 2) {
-        // Warm to cool, as light splits: from magenta-red round to violet.
-        std::sort(picked.begin(), picked.end(), [](int x, int y) { return (x + 2) % buckets < (y + 2) % buckets; });
-        for (int k : picked)
-            bands.append(withLightness(QColor::fromRgbF(float(r[k] / weight[k]), float(g[k] / weight[k]),
-                                                        float(b[k] / weight[k])),
-                                       0.48, 0.74));
-    } else {
-        // A wallpaper without color of its own splits into its own greys,
-        // from the part of it that's lit (a moon on black is its moon).
-        qsizetype lit = 0;
-        while (lit < n && pixels[lit].luma < 0.10)
-            ++lit;
-        if (n - lit < n / 20)
-            lit = 0;
-        const qsizetype span = n - lit;
-        for (const double q : {0.97, 0.86, 0.72, 0.56, 0.38, 0.18}) {
-            const qsizetype at = lit + std::clamp<qsizetype>(qsizetype(q * span), 0, span - 1);
-            bands.append(averageOf(pixels, std::max<qsizetype>(lit, at - span / 40), at + 1));
-        }
-    }
-    // Bands too close to the one before say nothing new.
-    for (int i = bands.size() - 1; i > 0; --i) {
-        const QColor &a = bands[i], &b = bands[i - 1];
-        if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) < 24)
-            bands.removeAt(i);
-    }
-    for (int i = 0; i < bands.size(); ++i)
-        out.insert(QString("omagami_spectrum_%1").arg(i + 1), bands[i]);
-    return out;
-}
-
-void Theme::writeMarkFile() {
-    if (m_markFile.isEmpty())
-        return;
-    QString text = "# The Omagami mark's colors, taken from the current wallpaper (src/theme.cpp).\n";
-    QStringList keys = m_markColors.keys();
-    std::sort(keys.begin(), keys.end());
-    for (const QString &key : keys)
-        text += key + " = \"" + m_markColors.value(key).name() + "\"\n";
-    QFile existing(m_markFile);
-    if (existing.open(QIODevice::ReadOnly) && QString::fromUtf8(existing.readAll()) == text)
-        return;
-    existing.close();
-    QDir().mkpath(QFileInfo(m_markFile).absolutePath());
-    QSaveFile file(m_markFile);
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(text.toUtf8());
-        file.commit();
-    }
-}
-
 void Theme::reload() {
     const auto paths = m_watcher.files() + m_watcher.directories();
     if (!paths.isEmpty())
@@ -537,24 +384,7 @@ void Theme::reload() {
         if (QFileInfo::exists(path))
             m_watcher.addPath(path);
 
-    // The mark reflects the wallpaper and nothing else, so its colors come
-    // from the current background, never from the theme.
-    const QFileInfo background(m_directory + "/background");
-    const QString target = background.canonicalFilePath();
-    const QString signature = target.isEmpty()
-        ? QString()
-        : target + '|' + QString::number(QFileInfo(target).lastModified().toMSecsSinceEpoch());
-    if (signature != m_backgroundSignature) {
-        m_backgroundSignature = signature;
-        m_markColors = target.isEmpty() ? QHash<QString, QColor>() : markColors(target);
-        writeMarkFile();
-    }
-
-    Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
-    for (auto it = palette.colors.begin(); it != palette.colors.end();)
-        it = it.key().startsWith("omagami_") ? palette.colors.erase(it) : std::next(it);
-    for (auto it = m_markColors.cbegin(); it != m_markColors.cend(); ++it)
-        palette.colors.insert(it.key(), it.value());
+    const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;
     if (palette.colors != m_colors || light != m_light) {
         m_colors = palette.colors;
