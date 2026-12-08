@@ -837,12 +837,34 @@ ApplicationWindow {
         }
     }
 
-    Shortcut { sequence: "F1"; enabled: !window.titlebarPopup && !window.recordingShortcut; onActivated: { if (help.opened) { help.close(); return } if (window.hudMode) window.openSearch(); help.open() } }
+    // The F-keys follow the folio rail, top to bottom: F1 Spaces, F2 Displays,
+    // F3 Themes, F4 Settings. Pressing the open page's key again goes back.
+    Shortcut {
+        sequence: "F1"
+        enabled: !window.titlebarPopup && !help.opened && !window.recordingShortcut
+        onActivated: pages.currentIndex === 0 && workspacePicker.activeFocus ? window.showSearch() : window.showWorkspaces()
+    }
     Shortcut {
         sequence: "F2"
         enabled: !window.titlebarPopup && !help.opened && !window.recordingShortcut
+        onActivated: pages.currentIndex === 3 ? window.showSearch() : window.showDisplays()
+    }
+    Shortcut {
+        sequence: "F3"
+        enabled: !window.titlebarPopup && !help.opened && !window.recordingShortcut
+        onActivated: pages.currentIndex === 4 ? window.showSearch() : window.showThemes()
+    }
+    Shortcut {
+        sequence: "F4"
+        enabled: !window.titlebarPopup && !help.opened && !window.recordingShortcut
         onActivated: pages.currentIndex === 1 ? window.showSearch() : window.showSettings()
     }
+    Shortcut {
+        sequence: "F5"
+        enabled: !window.titlebarPopup && !help.opened && pages.currentIndex === 0 && window.canSnap && !window.recordingShortcut
+        onActivated: window.showSnap(results.currentIndex)
+    }
+    Shortcut { sequence: "F6"; enabled: !window.titlebarPopup && !window.recordingShortcut; onActivated: { if (help.opened) { help.close(); return } if (window.hudMode) window.openSearch(); help.open() } }
     Shortcut {
         sequence: "Escape"
         enabled: !help.opened && !window.recordingShortcut
@@ -865,26 +887,6 @@ ApplicationWindow {
                 window.showSearch()
             }
         }
-    }
-    Shortcut {
-        sequence: "F3"
-        enabled: !window.titlebarPopup && !help.opened && !window.recordingShortcut
-        onActivated: pages.currentIndex === 0 && workspacePicker.activeFocus ? window.showSearch() : window.showWorkspaces()
-    }
-    Shortcut {
-        sequence: "F4"
-        enabled: !window.titlebarPopup && !help.opened && pages.currentIndex === 0 && window.canSnap && !window.recordingShortcut
-        onActivated: window.showSnap(results.currentIndex)
-    }
-    Shortcut {
-        sequence: "F5"
-        enabled: !window.titlebarPopup && !help.opened && !window.recordingShortcut
-        onActivated: pages.currentIndex === 3 ? window.showSearch() : window.showDisplays()
-    }
-    Shortcut {
-        sequence: "F6"
-        enabled: !window.titlebarPopup && !help.opened && !window.recordingShortcut
-        onActivated: pages.currentIndex === 4 ? window.showSearch() : window.showThemes()
     }
     Shortcut { sequence: "Ctrl+Q"; enabled: !window.recordingShortcut; onActivated: window.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !window.recordingShortcut; onActivated: window.close() }
@@ -1473,15 +1475,15 @@ ApplicationWindow {
                 currentSection: pages.currentIndex === 1 ? ["shortcuts", "appearance", "behavior", "advanced"][window.settingsTab]
                               : pages.currentIndex === 4 ? ["bar", "installed", "discover", "wallhaven"][window.themesTab] : ""
                 pages: [
-                    { key: "spaces", label: qsTr("Spaces"), keys: "F3" },
-                    { key: "displays", label: qsTr("Displays"), keys: "F5" },
-                    { key: "themes", label: qsTr("Themes"), keys: "F6", sectionsObjectName: "themesTabBar", sections: [
+                    { key: "spaces", label: qsTr("Spaces"), keys: "F1" },
+                    { key: "displays", label: qsTr("Displays"), keys: "F2" },
+                    { key: "themes", label: qsTr("Themes"), keys: "F3", sectionsObjectName: "themesTabBar", sections: [
                         { key: "bar", label: qsTr("Bar"), objectName: "themesSectionBar" },
                         { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length), objectName: "themesSectionInstalled" },
                         { key: "discover", label: qsTr("Discover"), description: "omarchytheme.com", objectName: "themesSectionDiscover" },
                         { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers" }
                     ] },
-                    { key: "settings", label: qsTr("Settings"), keys: "F2", sectionsObjectName: "settingsSections", sections: [
+                    { key: "settings", label: qsTr("Settings"), keys: "F4", sectionsObjectName: "settingsSections", sections: [
                         { key: "shortcuts", label: qsTr("Shortcuts"), objectName: "settingsTabShortcuts" },
                         { key: "appearance", label: qsTr("Appearance"), objectName: "settingsTabAppearance" },
                         { key: "behavior", label: qsTr("Behavior"), objectName: "settingsTabBehavior" },
@@ -1642,7 +1644,7 @@ ApplicationWindow {
                         Row {
                             visible: window.canSnap
                             spacing: 4
-                            Keycap { label: "F4"; compact: true; accented: true }
+                            Keycap { label: "F5"; compact: true; accented: true }
                             RelayLabel { text: qsTr("Snap"); font.pixelSize: 11; color: theme.accentText; anchors.verticalCenter: parent.verticalCenter }
                         }
                     }
@@ -1878,11 +1880,12 @@ ApplicationWindow {
                 model: [
                     { keys: backend.shortcutParts(backend.shortcut), desc: qsTr("Open frame switcher"), chord: true },
                     { keys: backend.searchShortcut.length > 0 ? backend.shortcutParts(backend.searchShortcut) : [], desc: qsTr("Quick search shortcut"), chord: true },
-                    { keys: ["F2"], desc: qsTr("Settings"), chord: false },
-                    { keys: ["F3"], desc: qsTr("Spaces"), chord: false },
-                    { keys: ["F4"], desc: qsTr("Snap layouts"), chord: false },
-                    { keys: ["F5"], desc: qsTr("Displays"), chord: false },
-                    { keys: ["F6"], desc: qsTr("Themes"), chord: false },
+                    { keys: ["F1"], desc: qsTr("Spaces"), chord: false },
+                    { keys: ["F2"], desc: qsTr("Displays"), chord: false },
+                    { keys: ["F3"], desc: qsTr("Themes"), chord: false },
+                    { keys: ["F4"], desc: qsTr("Settings"), chord: false },
+                    { keys: ["F5"], desc: qsTr("Snap layouts"), chord: false },
+                    { keys: ["F6"], desc: qsTr("Help"), chord: false },
                     { keys: ["←", "→"], desc: qsTr("Switch space in cycle mode"), chord: false },
                     { keys: ["↑", "↓"], desc: qsTr("Move selection"), chord: false },
                     { keys: ["Esc"], desc: qsTr("Back or close"), chord: false }

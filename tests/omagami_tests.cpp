@@ -901,7 +901,7 @@ private slots:
         QCOMPARE(results->property("currentIndex").toInt(), 1);
         QTest::keyClick(window, Qt::Key_2);
         QCOMPARE(results->property("count").toInt(), 2);
-        QTest::keyClick(window, Qt::Key_F2);
+        QTest::keyClick(window, Qt::Key_F4);
         QCOMPARE(pages->property("currentIndex").toInt(), 1);
         auto *shortcut = item(window->contentItem(), "shortcutField");
         QVERIFY(shortcut);
@@ -942,7 +942,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QCOMPARE(pages->property("currentIndex").toInt(), 0);
         QVERIFY(search->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_F3);
+        QTest::keyClick(window, Qt::Key_F1);
         QCOMPARE(pages->property("currentIndex").toInt(), 0);
         auto *workspacePicker = item(window->contentItem(), "workspacePicker");
         QVERIFY(workspacePicker);
@@ -954,7 +954,7 @@ private slots:
 
         auto *help = window->findChild<QObject *>("help");
         QVERIFY(help);
-        QTest::keyClick(window, Qt::Key_F1);
+        QTest::keyClick(window, Qt::Key_F6);
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
@@ -1091,7 +1091,7 @@ private slots:
             total += stops;
         };
         walk("Spaces");
-        QTest::keyClick(window, Qt::Key_F2);
+        QTest::keyClick(window, Qt::Key_F4);
         for (int tab = 0; tab < 4; ++tab) {
             QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, tab));
             walk(QString("Settings tab %1").arg(tab));
@@ -1186,7 +1186,7 @@ private slots:
         QCOMPARE(backend.windowSize(), QString("compact"));
 
         // Motion is a detent: one Tab stop, arrows step along the scale and stop at its ends.
-        QTest::keyClick(window, Qt::Key_F2);
+        QTest::keyClick(window, Qt::Key_F4);
         QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, 1));
         QTest::qWait(50);
         auto *selector = item(window->contentItem(), "motionSelector");
