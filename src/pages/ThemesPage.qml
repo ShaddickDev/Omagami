@@ -2069,7 +2069,8 @@ ColumnLayout {
 
                     footer: Item {
                         width: wallhavenGrid.width
-                        height: backend.wallhavenLoading && wallhavenGrid.count > 0 ? 36 : 0
+                        // From the model, not the view: the view recounts while laying out this footer.
+                        height: backend.wallhavenLoading && backend.wallhavenResults.length > 0 ? 36 : 0
                         RelayLabel {
                             anchors.centerIn: parent
                             visible: parent.height > 0
