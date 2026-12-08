@@ -342,6 +342,23 @@ Item {
     return sizes
   }
 
+  readonly property var screenBarRects: {
+    var rects = ({})
+    for (var i = 0; i < instances.length; i++) {
+      var inst = instances[i]
+      if (inst && inst.targetScreenName) rects[inst.targetScreenName] = inst.barRect
+    }
+    return rects
+  }
+
+  function barRectFor(screenName) {
+    return screenBarRects[String(screenName || "")] || null
+  }
+
+  function positionFor(screenName) {
+    return validPosition(monitorEntry(screenName).position || defaultPosition())
+  }
+
   function barSizeFor(screenName) {
     if (screenName && screenBarSizes[screenName] !== undefined)
       return screenBarSizes[screenName]

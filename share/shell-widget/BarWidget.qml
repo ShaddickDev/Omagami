@@ -297,6 +297,10 @@ BarWidget {
     return map
   }
 
+  // Left-click toggles the app. It stays warm in the background once
+  // started, so showing and hiding it is instant.
+  readonly property string toggleAppCommand: "omagami --toggle"
+
   function runDetached(cmd) {
     if (bar && typeof bar.run === "function") {
       bar.run(cmd)
@@ -786,7 +790,7 @@ BarWidget {
       useActiveColor: false
       onPressed: function(button) {
         root.triggerFold()
-        if (button === Qt.LeftButton) root.runDetached("omagami")
+        if (button === Qt.LeftButton) root.runDetached(root.toggleAppCommand)
         else if (button === Qt.MiddleButton) root.runDetached("omagami --displays")
         else root.toggle()
       }

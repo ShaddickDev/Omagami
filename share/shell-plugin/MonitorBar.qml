@@ -71,6 +71,10 @@ Item {
   readonly property int outerGap: (barStyle === "pill" || (backgroundMode !== "transparent" && widthPercent < 100))
     ? Math.round(Style.space(8)) : 0
   readonly property int panelThickness: barSize + outerGap
+  // The layer surface is always this thick (the bar is drawn inside it and
+  // the rest is transparent and click-through), so changing the bar's height
+  // or style animates in place instead of resizing the surface.
+  readonly property int maxPanelThickness: 80 + Math.round(Style.space(8))
   readonly property int reservedThickness: barHidden || !targetScreen ? 0 : panelThickness
 
   property bool barReady: false
@@ -288,6 +292,15 @@ Item {
   property var tooltipTarget: null
   property string tooltipText: ""
   property bool tooltipShown: false
+
+  // The drawn bar in this display's coordinates (follows its animations).
+  readonly property var barRect: {
+    if (!targetScreen || barHidden) return null
+    var ox = barWindow.surfaceEdge === "right" ? Math.max(0, targetScreen.width - barWindow.width) : 0
+    var oy = barWindow.surfaceEdge === "bottom" ? Math.max(0, targetScreen.height - barWindow.height) : 0
+    return { x: ox + barSurface.x, y: oy + barSurface.y, w: barSurface.width, h: barSurface.height,
+             edge: barWindow.surfaceEdge }
+  }
 
   readonly property var screenBarSizes: {
     var map = ({})
@@ -519,6 +532,52 @@ Item {
     dragGhostWidth = 0
     dragGhostHeight = 0
     barWindow.lockedLength = 0
+  }
+
+  // ---- Whole-bar drag: grab empty bar space and drop toward any edge.
+  property bool barDragActive: false
+  property string barDragEdge: ""
+  property real barDragScreenX: 0
+  property real barDragScreenY: 0
+
+  function nearestEdge(px, py) {
+    if (!targetScreen) return position
+    var w = targetScreen.width, h = targetScreen.height
+    // Measured as a share of the screen, so the long sides of a wide display
+    // do not win every drop.
+    var d = { top: py / h, bottom: (h - py) / h, left: px / w, right: (w - px) / w }
+    var best = "top"
+    for (var k in d) if (d[k] < d[best]) best = k
+    return best
+  }
+
+  function updateBarDrag(scenePoint) {
+    var pt = windowScreenPoint(scenePoint)
+    barDragScreenX = pt.x
+    barDragScreenY = pt.y
+    barDragEdge = nearestEdge(pt.x, pt.y)
+  }
+
+  function commitBarDrag() {
+    var edge = barDragEdge
+    barDragActive = false
+    barDragEdge = ""
+    if (!edge || edge === position || !targetScreenName) return
+    if (!root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var name = targetScreenName
+    root.shell.mutateShellConfig(function(config) {
+      if (!config.bar || typeof config.bar !== "object") config.bar = {}
+      if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}
+      var row = config.bar.monitors[name]
+      if (!row || typeof row !== "object") row = {
+        enabled: true, width: 100, height: 0, background: root.backgroundMode,
+        style: root.barStyle, contentSize: 0
+      }
+      row.position = edge
+      config.bar.monitors[name] = row
+      // One display: keep the host's own bar edge in step too.
+      if (Quickshell.screens.length <= 1) config.bar.position = edge
+    })
   }
 
   function windowScreenPoint(scenePoint) {
@@ -1416,11 +1475,31 @@ Item {
   PanelWindow {
     id: barWindow
     screen: root.targetScreen
-    visible: !!root.targetScreen && !root.barHidden
+    visible: !!root.targetScreen && !root.barHidden && !remapping
     color: "transparent"
     surfaceFormat.opaque: false
 
-    WlrLayershell.namespace: (root.glassy && root.omagamiGlass) ? "omagami-bar-blur" : "omagami-bar"
+    // A layer surface keeps the namespace it was created with, and Hyprland's
+    // blur rule keys on it. When glass is turned on or off (or the settings
+    // land after the surface was made at startup) the surface is remade once.
+    readonly property string wantedNamespace: (root.glassy && root.omagamiGlass) ? "omagami-bar-blur" : "omagami-bar"
+    property bool remapping: false
+    // The namespace the current surface was made with.
+    property string madeWith: ""
+    function checkNamespace() {
+      if (visible && madeWith !== "" && madeWith !== wantedNamespace) remapTimer.restart()
+    }
+    onWantedNamespaceChanged: checkNamespace()
+    onPresentedChanged: checkNamespace()
+    Timer {
+      id: remapTimer
+      interval: 60
+      onTriggered: {
+        barWindow.remapping = true
+        Qt.callLater(function() { barWindow.remapping = false })
+      }
+    }
+    WlrLayershell.namespace: wantedNamespace
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
@@ -1432,20 +1511,21 @@ Item {
     // Hyprland never stretches the old buffer across the new size, then reveal
     // cleanly once a frame at the new size lands.
     property string surfaceEdge: root.position
-    property int surfaceThickness: root.panelThickness
+    property int surfaceThickness: Math.max(root.maxPanelThickness, root.panelThickness)
     readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
     property bool presented: false
     property bool initialRevealed: false
     property string settle: ""
     property int settleFrames: 0
-    readonly property bool resizeDue: presented && (root.vertical !== surfaceVertical || root.panelThickness !== surfaceThickness)
+    readonly property bool resizeDue: presented && (root.position !== surfaceEdge || root.panelThickness > surfaceThickness)
     readonly property bool surfaceShown: initialRevealed && settle === "" && !resizeDue
     readonly property bool canAnimateGeometry: initialRevealed && settle === "" && !resizeDue && !root.dragSource
 
     function holdSurface() {
-      var changed = (surfaceEdge !== root.position) || (surfaceThickness !== root.panelThickness)
+      var thick = Math.max(root.maxPanelThickness, root.panelThickness)
+      var changed = (surfaceEdge !== root.position) || (surfaceThickness !== thick)
       surfaceEdge = root.position
-      surfaceThickness = root.panelThickness
+      surfaceThickness = thick
       if (changed) root.scheduleFrameCompensation()
     }
 
@@ -1463,10 +1543,11 @@ Item {
     function followSurface() {
       if (!presented || settle !== "") return
       if (resizeDue && visible && !root.barHidden && !root.underFullscreen && surfaceThickness > 0 && root.panelThickness > 0) {
-        settle = "clearing"
+        // Fade the old bar out first, then resize the hidden surface.
+        settle = "fading"
         settleFrames = 0
         settleWatchdog.restart()
-        requestFrame()
+        fadeOutTimer.restart()
       } else {
         holdSurface()
       }
@@ -1481,10 +1562,12 @@ Item {
     }
 
     Component.onCompleted: {
+      if (visible) madeWith = wantedNamespace
       if (visible && !initialRevealed && root.allMainWidgetsReady)
         initialRevealTimer.restart()
     }
     onVisibleChanged: {
+      if (visible) { madeWith = wantedNamespace; checkNamespace() }
       if (visible && !initialRevealed && root.allMainWidgetsReady)
         initialRevealTimer.restart()
     }
@@ -1511,10 +1594,27 @@ Item {
       onTriggered: barWindow.followSurface()
     }
 
+    // Shown amount (0..1), eased, so every reveal and hide is a smooth fade.
+    property real reveal: surfaceShown ? 1 : 0
+    Behavior on reveal { NumberAnimation { duration: Style.duration(170); easing.type: Easing.OutCubic } }
+
+    Timer {
+      id: fadeOutTimer
+      interval: Style.duration(185)
+      repeat: false
+      onTriggered: {
+        if (barWindow.settle !== "fading") return
+        barWindow.settle = "clearing"
+        barWindow.settleFrames = 0
+        settleWatchdog.restart()
+        barWindow.requestFrame()
+      }
+    }
+
     Timer {
       id: settleWatchdog
-      interval: 500
       repeat: false
+      interval: 700
       onTriggered: if (barWindow.settle !== "") barWindow.finishSettle()
     }
 
@@ -1540,6 +1640,7 @@ Item {
     Connections {
       target: barWindow.settle !== "" ? barSurface.Window.window : null
       function onFrameSwapped() {
+        if (barWindow.settle === "fading") return
         barWindow.settleFrames++
         if (barWindow.settle === "clearing") {
           if (barWindow.settleFrames >= 2) {
@@ -1652,14 +1753,20 @@ Item {
     Rectangle {
       id: barSurface
       x: barWindow.surfaceVertical
-        ? (barWindow.surfaceEdge === "left" ? root.outerGap : 0)
+        ? (barWindow.surfaceEdge === "left" ? root.outerGap : parent.width - root.outerGap - width)
         : Math.max(0, Math.round((parent.width - width) / 2))
       y: barWindow.surfaceVertical
         ? Math.max(0, Math.round((parent.height - height) / 2))
-        : (barWindow.surfaceEdge === "top" ? root.outerGap : 0)
+        : (barWindow.surfaceEdge === "top" ? root.outerGap : parent.height - root.outerGap - height)
       width: barWindow.surfaceVertical ? root.barSize : Math.min(parent.width, barWindow.effectiveLength)
       height: barWindow.surfaceVertical ? Math.min(parent.height, barWindow.effectiveLength) : root.barSize
-      opacity: barWindow.surfaceShown ? 1 : 0
+      opacity: barWindow.reveal
+      // Slides a little toward its edge as it fades out, and back as it fades in.
+      transform: Translate {
+        readonly property real off: (1 - barWindow.reveal) * Style.space(10)
+        x: barWindow.surfaceEdge === "left" ? -off : (barWindow.surfaceEdge === "right" ? off : 0)
+        y: barWindow.surfaceEdge === "top" ? -off : (barWindow.surfaceEdge === "bottom" ? off : 0)
+      }
       color: root.surfaceColor
       radius: root.barStyle === "pill" ? Math.round(root.barSize / 2)
         : (root.widthPercent < 100 ? Math.min(Style.space(8), Style.cornerRadius) : 0)
@@ -1668,15 +1775,19 @@ Item {
         ? Util.alpha(root.accentColor, 0.22 + root.omagamiAccentTint * 0.45)
         : Util.alpha(Commons.Color.bar.text, root.glassy ? 0.18 : 0.14)
 
-      Behavior on opacity {
-        enabled: barWindow.surfaceShown
-        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
-      }
       Behavior on width {
         enabled: barWindow.canAnimateGeometry
         NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
       }
       Behavior on height {
+        enabled: barWindow.canAnimateGeometry
+        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+      }
+      Behavior on x {
+        enabled: barWindow.canAnimateGeometry
+        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+      }
+      Behavior on y {
         enabled: barWindow.canAnimateGeometry
         NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
       }
@@ -1687,9 +1798,31 @@ Item {
       Behavior on color { ColorAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
 
       // Double-click empty bar space to cycle Solid -> Glassy -> Clear for this display.
+      // Drag empty bar space toward any screen edge to move the bar there.
       MouseArea {
+        id: barDragArea
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton
+        cursorShape: root.barDragActive ? Qt.ClosedHandCursor : Qt.ArrowCursor
+        property real pressedX: 0
+        property real pressedY: 0
+        readonly property real dragThreshold: Style.space(10)
+        onPressed: function(mouse) {
+          pressedX = mouse.x
+          pressedY = mouse.y
+        }
+        onPositionChanged: function(mouse) {
+          if (!(mouse.buttons & Qt.LeftButton)) return
+          if (!root.barDragActive && Math.hypot(mouse.x - pressedX, mouse.y - pressedY) < dragThreshold) return
+          if (!root.barDragActive) {
+            root.hideTooltip(null)
+            root.closeActivePopout()
+            root.barDragActive = true
+          }
+          root.updateBarDrag(barDragArea.mapToItem(null, mouse.x, mouse.y))
+        }
+        onReleased: if (root.barDragActive) root.commitBarDrag()
+        onCanceled: { root.barDragActive = false; root.barDragEdge = "" }
         onDoubleClicked: root.backgroundCycleRequested()
       }
 
@@ -1935,7 +2068,7 @@ Item {
   PanelWindow {
     id: dragGhostWindow
     screen: root.targetScreen
-    visible: !!root.targetScreen && !!root.dragSource
+    visible: !!root.targetScreen && (!!root.dragSource || root.barDragActive)
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "omagami-bar-drag-ghost"
@@ -1951,6 +2084,27 @@ Item {
 
     // Empty input mask so the ghost never steals the active pointer grab.
     mask: Region {}
+
+    // Where the bar lands when the whole bar is being dragged.
+    Rectangle {
+      id: edgePreview
+      visible: root.barDragActive && root.barDragEdge !== ""
+      readonly property bool vert: root.barDragEdge === "left" || root.barDragEdge === "right"
+      readonly property int thick: root.barSize
+      readonly property int inset: Style.space(6)
+      x: root.barDragEdge === "right" ? parent.width - thick - inset : inset
+      y: root.barDragEdge === "bottom" ? parent.height - thick - inset : inset
+      width: vert ? thick : parent.width - inset * 2
+      height: vert ? parent.height - inset * 2 : thick
+      radius: Math.min(Style.space(8), Style.cornerRadius)
+      color: Util.alpha(Commons.Color.accent, 0.16)
+      border.width: 2
+      border.color: Util.alpha(Commons.Color.accent, 0.8)
+      Behavior on x { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      Behavior on y { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+    }
 
     Item {
       visible: !!root.dragSource
