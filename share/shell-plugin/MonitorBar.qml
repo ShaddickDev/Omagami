@@ -283,8 +283,8 @@ Item {
       var cleaned = []
       for (var j = 0; j < arr.length; j++) {
         var id = entryId(arr[j])
-        if (!id || isHiddenBarId(id) || canonicalWidgetId(id) === "luke.omagami-widget") continue
-        if (canonicalWidgetId(id) === "luke.omagami") hasOmagami = true
+        if (!id || isHiddenBarId(id) || canonicalWidgetId(id) === "omagami.widget") continue
+        if (canonicalWidgetId(id) === "omagami.bar") hasOmagami = true
         cleaned.push(arr[j])
       }
       out[name] = cleaned
@@ -293,7 +293,7 @@ Item {
       var left = out.left.slice()
       var firstId = left.length > 0 ? entryId(left[0]) : ""
       var insertAt = (firstId === "omarchy.menu" || firstId.endsWith(".menu")) ? 1 : 0
-      left.splice(insertAt, 0, { id: "luke.omagami" })
+      left.splice(insertAt, 0, { id: "omagami.bar" })
       out.left = left
     }
 
@@ -348,7 +348,7 @@ Item {
         var canon = canonicalWidgetId(entryId(entry))
         if (!canon) continue
         var hasComp = (widgets && widgets[canon] && widgets[canon].component)
-          || ((canon === "luke.omagami" || isWorkspacesId(canon)) && !!omagamiComp)
+          || ((canon === "omagami.bar" || isWorkspacesId(canon)) && !!omagamiComp)
         if (!hasComp) return false
       }
     }
@@ -425,7 +425,7 @@ Item {
     var widgets = barWidgetRegistry ? barWidgetRegistry.widgets : null
     if (widgets && widgets[canon] && widgets[canon].component)
       return widgets[canon].component
-    if ((canon === "luke.omagami" || isWorkspacesId(canon)) && root.omagamiWidgetComponent)
+    if ((canon === "omagami.bar" || isWorkspacesId(canon)) && root.omagamiWidgetComponent)
       return root.omagamiWidgetComponent
     return null
   }
@@ -446,7 +446,7 @@ Item {
   function pluginBarApiFor(pluginId, moduleName) {
     var key = String(pluginId || moduleName || "")
     var pluginShell = null
-    if (key === "luke.omagami")
+    if (key === "omagami.bar")
       pluginShell = root.shell
     else if (root.shell && typeof root.shell.pluginShellForBarWidget === "function")
       pluginShell = root.shell.pluginShellForBarWidget(key)
@@ -733,7 +733,7 @@ Item {
   }
   function omagamiPartFor(canon) {
     if (isWorkspacesId(canon)) return "spaces"
-    if (canon === "luke.omagami") return hasWorkspacesEntry ? "mark" : "both"
+    if (canon === "omagami.bar") return hasWorkspacesEntry ? "mark" : "both"
     return ""
   }
 
@@ -963,7 +963,7 @@ Item {
     for (var i = 0; i < sections.length; i++) {
       var list = config.bar.layout[sections[i]]
       for (var j = 0; j < list.length; j++) {
-        if (entryId(list[j]) === "luke.omagami") return true
+        if (entryId(list[j]) === "omagami.bar") return true
       }
     }
     return false
@@ -979,7 +979,7 @@ Item {
       if (id === "omarchy.menu" || id.endsWith(".menu")) insertAt = i + 1
       break
     }
-    left.splice(insertAt, 0, { id: "luke.omagami" })
+    left.splice(insertAt, 0, { id: "omagami.bar" })
   }
 
   function commitDrag() {
@@ -1000,7 +1000,7 @@ Item {
         var list = config.bar.layout[fromRegion]
         var rawIdx = visibleToRawIndex(list, fromIndex)
         if (rawIdx < 0 || rawIdx >= list.length) return
-        if (sourceCanon === "luke.omagami" || isWorkspacesId(sourceCanon)) {
+        if (sourceCanon === "omagami.bar" || isWorkspacesId(sourceCanon)) {
           // Tuck Omagami (or its workspaces) into the tray rather than
           // stranding bar controls.
           if (fromRegion !== "tray") {
@@ -1021,7 +1021,7 @@ Item {
 
     root.shell.mutateShellConfig(function(config) {
       normalizeAllSections(config)
-      if (sourceCanon === "luke.omagami" || fromRegion === "left" || toRegion === "left")
+      if (sourceCanon === "omagami.bar" || fromRegion === "left" || toRegion === "left")
         materializeOmagamiIfNeeded(config)
       var srcList = config.bar.layout[fromRegion]
       var dstList = config.bar.layout[toRegion]
@@ -1248,7 +1248,7 @@ Item {
       var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
       var omagamiComp = root.omagamiWidgetComponent
       if (!canonId) return null
-      if ((canonId === "luke.omagami" || root.isWorkspacesId(canonId)) && omagamiComp)
+      if ((canonId === "omagami.bar" || root.isWorkspacesId(canonId)) && omagamiComp)
         return omagamiComp
       if (widgets && widgets[canonId] && widgets[canonId].component)
         return widgets[canonId].component
@@ -1308,7 +1308,7 @@ Item {
       if ("part" in target && part) target.part = part
       // The workspaces strip is Omagami's, so it talks to the bar as Omagami.
       if ("bar" in target) target.bar = part === "spaces"
-        ? root.pluginBarApiFor("luke.omagami", "luke.omagami")
+        ? root.pluginBarApiFor("omagami.bar", "omagami.bar")
         : host.firstParty ? root : root.pluginBarApiFor(host.canonId, host.moduleName)
       if ("moduleName" in target && part !== "spaces") target.moduleName = host.moduleName
       if ("settings" in target) target.settings = host.moduleSettings
@@ -1505,7 +1505,7 @@ Item {
       Behavior on opacity { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
     }
 
-    // Host `tray` section widgets (e.g. superwhisper.panel, luke.omagami) inside omarchy.tray's drawer.
+    // Host `tray` section widgets (e.g. superwhisper.panel, omagami.bar) inside omarchy.tray's drawer.
     Loader {
       id: traySectionLoader
       readonly property Item hostItem: slotHost.hostsTray ? slotHost.item.sectionHost : null

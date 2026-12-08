@@ -9,7 +9,7 @@ import "Interaction.js" as Ix
 
 BarWidget {
   id: root
-  moduleName: "luke.omagami-widget"
+  moduleName: "omagami.widget"
 
   property bool panelOpen: false
   readonly property bool isOpen: panelOpen
@@ -62,7 +62,7 @@ BarWidget {
   readonly property color accent: bar ? bar.urgent : Commons.Color.bar.active
   readonly property string monoFont: bar ? bar.fontFamily : Style.font.family
   // Which part of Omagami this instance draws. On the Omagami bar the mark
-  // (luke.omagami) and the workspaces (the omarchy.workspaces slot) are two
+  // (omagami.bar) and the workspaces (the omarchy.workspaces slot) are two
   // bar elements, each moved on its own; "both" is the one-piece widget for
   // a bar that has no workspaces element of its own.
   property string part: "both"
@@ -120,7 +120,7 @@ BarWidget {
     var b = shellConfigDoc && shellConfigDoc.bar ? shellConfigDoc.bar : null
     return b && typeof b.id === "string" ? b.id : ""
   }
-  readonly property bool isOmagamiBarActive: activeBarOwner === "luke.omagami"
+  readonly property bool isOmagamiBarActive: activeBarOwner === "omagami.bar"
   readonly property bool showWorkspacePills: !root.inTraySection && root.isOmagamiBarActive
   readonly property var monitorBlocks: {
     var map = ({})
@@ -373,7 +373,7 @@ BarWidget {
         if (target === "default") {
           config.bar.id = "omarchy.bar"
           if (!hadLayout) {
-            config.bar.layout = { tray: [{ id: "luke.omagami-widget" }] }
+            config.bar.layout = { tray: [{ id: "omagami.widget" }] }
             return
           }
           var mainSections = ["left", "centerBegin", "center", "centerEnd", "right"]
@@ -386,18 +386,18 @@ BarWidget {
               var id = entryIdOf(e)
               if (id === "omarchy.workspaces" || id === "workspaces" || id.endsWith(".workspaces")) hasWorkspaces = true
               if (id === "omarchy.tray" || id === "tray" || id.endsWith(".tray")) hasTrayWidget = true
-              return id !== "luke.omagami" && id !== "luke.omagami-widget"
+              return id !== "omagami.bar" && id !== "omagami.widget"
             })
           }
           if (hasTrayWidget) {
             var tray = Array.isArray(config.bar.layout.tray)
-              ? config.bar.layout.tray.filter(function(e) { return entryIdOf(e) !== "luke.omagami" })
+              ? config.bar.layout.tray.filter(function(e) { return entryIdOf(e) !== "omagami.bar" })
               : []
-            var hasOmagamiInTray = tray.some(function(e) { return entryIdOf(e) === "luke.omagami-widget" })
-            if (!hasOmagamiInTray) tray.push({ id: "luke.omagami-widget" })
+            var hasOmagamiInTray = tray.some(function(e) { return entryIdOf(e) === "omagami.widget" })
+            if (!hasOmagamiInTray) tray.push({ id: "omagami.widget" })
             config.bar.layout.tray = tray
           } else {
-            config.bar.layout.right.unshift({ id: "luke.omagami-widget" })
+            config.bar.layout.right.unshift({ id: "omagami.widget" })
           }
           if (!hasWorkspaces) {
             var left = config.bar.layout.left
@@ -406,7 +406,7 @@ BarWidget {
             left.splice(at, 0, { id: "omarchy.workspaces" })
           }
         } else {
-          config.bar.id = "luke.omagami"
+          config.bar.id = "omagami.bar"
           if (!hadLayout) return
           var allSections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
           for (var s = 0; s < allSections.length; s++) {
@@ -414,7 +414,7 @@ BarWidget {
             if (!Array.isArray(config.bar.layout[secName])) continue
             config.bar.layout[secName] = config.bar.layout[secName].filter(function(e) {
               var id = entryIdOf(e)
-              return id !== "luke.omagami" && id !== "luke.omagami-widget"
+              return id !== "omagami.bar" && id !== "omagami.widget"
             })
           }
         }
@@ -432,7 +432,7 @@ BarWidget {
     if (bar && bar.shell && typeof bar.shell.mutateShellConfig === "function") {
       bar.shell.mutateShellConfig(function(config) {
         if (!config.bar || typeof config.bar !== "object") config.bar = {}
-        config.bar.id = "luke.omagami"
+        config.bar.id = "omagami.bar"
         if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}
         var targets = []
         if (applyAll) {
@@ -472,7 +472,7 @@ BarWidget {
       var src = currentMonitorBar
       bar.shell.mutateShellConfig(function(config) {
         if (!config.bar || typeof config.bar !== "object") config.bar = {}
-        config.bar.id = "luke.omagami"
+        config.bar.id = "omagami.bar"
         config.bar.position = src.position
         config.bar.background = hostBackground(src.background)
         if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}

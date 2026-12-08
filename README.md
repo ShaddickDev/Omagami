@@ -4,7 +4,7 @@
 
 > **TL;DR** — A per-monitor status bar plugin for Omarchy, plus an optional desktop app to control your bar, themes, spaces, window snapping, displays, and frosted glass. Everything follows your active Omarchy theme and language live.
 
-Omagami is a customizable per-monitor status bar (`luke.omagami`) and a native Qt Quick desktop app for Hyprland on **Omarchy 4.5+**. It picks up your theme's blur, rounding and language as you change them.
+Omagami is a customizable per-monitor status bar (`omagami.bar`) and a native Qt Quick desktop app for Hyprland on **Omarchy 4.5+**. It picks up your theme's blur, rounding and language as you change them.
 
 ## Shell Plugin
 
@@ -53,7 +53,7 @@ To get the `Super+Tab` and `Super+Backspace` bindings:
 **Shell plugin:**
 
 ```bash
-omarchy plugin disable luke.omagami && omarchy plugin remove luke.omagami
+omarchy plugin disable omagami.bar && omarchy plugin remove omagami.bar
 ```
 
 **App:**

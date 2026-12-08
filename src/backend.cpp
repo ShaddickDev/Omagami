@@ -29,7 +29,7 @@
 
 namespace {
 constexpr auto defaultShortcut = "Super+Tab";
-constexpr auto omagamiBarId = "luke.omagami";
+constexpr auto omagamiBarId = "omagami.bar";
 const QStringList modifiers{"Super", "Ctrl", "Alt", "Shift"};
 const QList<int> modifierMasks{64, 4, 8, 1};
 
@@ -514,6 +514,7 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
                                               : configDirectory + "/shell.json";
     m_shellToml = configDirectory.isEmpty() ? omarchyConfig + "/shell.toml"
                                             : configDirectory + "/shell.toml";
+    m_pluginsDir = configDirectory.isEmpty() ? omarchyConfig + "/plugins" : configDirectory + "/plugins";
     m_themeColorsFile = configDirectory.isEmpty() ? state + "/current/theme/colors.toml"
                                                   : configDirectory + "/colors.toml";
     m_themeDir = configDirectory.isEmpty() ? state + "/current/theme"
@@ -534,6 +535,8 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
     m_currentBackgroundLink = configDirectory.isEmpty() ? state + "/current/background" : configDirectory + "/background";
     m_introsOffFile = configDirectory.isEmpty() ? state + "/toggles/background-intros-off"
                                                 : configDirectory + "/toggles/background-intros-off";
+    if (configDirectory.isEmpty() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
+        migrateLegacyPluginIds();
     const auto cacheRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     m_catalogCacheFile = configDirectory.isEmpty()
                              ? (cacheRoot.isEmpty() ? (QDir::homePath() + "/.cache/omagami") : cacheRoot)
@@ -1499,6 +1502,89 @@ void Backend::scheduleGlassApply() {
     m_glassApplyTimer.start();
 }
 
+namespace {
+const QList<QPair<QString, QString>> &legacyPluginIds() {
+    static const QList<QPair<QString, QString>> ids = {
+        {QStringLiteral("luke.omagami-widget"), QStringLiteral("omagami.widget")},
+        {QStringLiteral("luke.omagami"), QStringLiteral("omagami.bar")},
+    };
+    return ids;
+}
+
+QString manifestIdIn(const QString &dir) {
+    QFile file(dir + QStringLiteral("/manifest.json"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.read(1 << 16)).object().value(QStringLiteral("id")).toString();
+}
+
+QJsonValue renameIds(const QJsonValue &value, const QHash<QString, QString> &map, bool *changed) {
+    if (value.isString()) {
+        const auto it = map.constFind(value.toString());
+        if (it == map.constEnd())
+            return value;
+        *changed = true;
+        return *it;
+    }
+    if (value.isArray()) {
+        QJsonArray out;
+        for (const QJsonValue &item : value.toArray())
+            out.append(renameIds(item, map, changed));
+        return out;
+    }
+    if (value.isObject()) {
+        const QJsonObject in = value.toObject();
+        QJsonObject out;
+        for (auto it = in.constBegin(); it != in.constEnd(); ++it) {
+            QString key = it.key();
+            const auto renamed = map.constFind(key);
+            if (renamed != map.constEnd() && !in.contains(*renamed)) {
+                key = *renamed;
+                *changed = true;
+            }
+            out.insert(key, renameIds(it.value(), map, changed));
+        }
+        return out;
+    }
+    return value;
+}
+} // namespace
+
+bool Backend::migrateLegacyPluginIds() {
+    if (m_pluginsDir.isEmpty())
+        return false;
+    // Which new ids are installed, and whether the old folders now hold them.
+    QHash<QString, QString> map;
+    QDir plugins(m_pluginsDir);
+    const QStringList folders = plugins.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const auto &[oldId, newId] : legacyPluginIds()) {
+        bool installed = false;
+        for (const QString &folder : folders) {
+            if (manifestIdIn(m_pluginsDir + QLatin1Char('/') + folder) == newId) {
+                installed = true;
+                break;
+            }
+        }
+        if (!installed)
+            continue;
+        map.insert(oldId, newId);
+        // `omarchy plugin update` keeps the old folder name; give it the new one.
+        const QString oldDir = m_pluginsDir + QLatin1Char('/') + oldId;
+        const QString newDir = m_pluginsDir + QLatin1Char('/') + newId;
+        if (manifestIdIn(oldDir) == newId && !QFileInfo::exists(newDir))
+            plugins.rename(oldId, newId);
+    }
+    if (map.isEmpty())
+        return false;
+    bool parseError = false;
+    const QJsonObject config = readShellConfig(&parseError);
+    if (parseError || config.isEmpty())
+        return false;
+    bool changed = false;
+    const QJsonObject migrated = renameIds(config, map, &changed).toObject();
+    return changed && writeShellConfig(migrated);
+}
+
 void Backend::stripOmagamiFromBar() {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
@@ -1508,7 +1594,7 @@ void Backend::stripOmagamiFromBar() {
     if (bar.isEmpty())
         return;
     const QString omagamiId = QString::fromLatin1(omagamiBarId);
-    const QString omagamiTrayId = QStringLiteral("luke.omagami-widget");
+    const QString omagamiTrayId = QStringLiteral("omagami.widget");
     if (bar.value(QStringLiteral("id")).toString() == omagamiId)
         bar.insert(QStringLiteral("id"), QStringLiteral("omarchy.bar"));
     QJsonObject layout = bar.value(QStringLiteral("layout")).toObject();
@@ -1694,6 +1780,8 @@ bool Backend::removeOmagami() {
         QFile::remove(path);
 
     const QStringList dirsToRemove = {
+        configRoot + QStringLiteral("/omarchy/plugins/omagami.bar"),
+        configRoot + QStringLiteral("/omarchy/plugins/omagami.widget"),
         configRoot + QStringLiteral("/omarchy/plugins/luke.omagami"),
         configRoot + QStringLiteral("/omarchy/plugins/luke.omagami-widget"),
         localShare + QStringLiteral("/omagami"),
@@ -3671,7 +3759,7 @@ void Backend::activateOmagamiBar() {
     QJsonObject bar = config.value("bar").toObject();
     bar.insert("id", QString::fromLatin1(omagamiBarId));
     removeFromTray(bar, QString::fromLatin1(omagamiBarId));
-    removeFromTray(bar, QStringLiteral("luke.omagami-widget"));
+    removeFromTray(bar, QStringLiteral("omagami.widget"));
     config.insert("bar", bar);
     if (!writeShellConfig(config)) {
         setError(tr("Couldn't switch to the Omagami bar. Check that the Omarchy shell is running and try again."));
@@ -3697,7 +3785,7 @@ void Backend::activateDefaultBar() {
     QJsonObject layout = bar.value(QStringLiteral("layout")).toObject();
     const bool hadLayout = !layout.isEmpty();
     const QString omagamiId = QString::fromLatin1(omagamiBarId);
-    const QString omagamiTrayId = QStringLiteral("luke.omagami-widget");
+    const QString omagamiTrayId = QStringLiteral("omagami.widget");
     const QStringList mainSections = {
         QStringLiteral("left"),
         QStringLiteral("centerBegin"),

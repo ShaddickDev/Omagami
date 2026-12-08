@@ -91,6 +91,10 @@ public:
 
     explicit Backend(const QString &configDirectory = {}, QObject *parent = nullptr, Mode mode = Mode::Full);
     ~Backend() override;
+    // Moves shell.json off the plugin ids Omagami used to ship under
+    // (luke.omagami, luke.omagami-widget) once the installed plugin carries
+    // the new ones. Returns whether anything changed.
+    bool migrateLegacyPluginIds();
     QVariantList results() const { return m_results; }
     int totalFrameCount() const { return m_totalFrameCount; }
     QString shortcut() const { return m_shortcut; }
@@ -303,6 +307,7 @@ private:
     bool writePreference(const QString &name, const QByteArray &data);
     void applyEnabledState(bool enabled, bool synchronous);
     void stripOmagamiFromBar();
+    QString m_pluginsDir;
     void scheduleGlassApply();
     void syncAppGlassFiles();
     void rebuildGlassAppEntries();

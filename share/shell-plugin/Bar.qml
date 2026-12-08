@@ -226,7 +226,7 @@ Item {
     var syncAll = allMonitorsShareBarSettings()
     root.shell.mutateShellConfig(function(config) {
       if (!config.bar || typeof config.bar !== "object") config.bar = {}
-      config.bar.id = "luke.omagami"
+      config.bar.id = "omagami.bar"
       if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}
       var targets = []
       if (syncAll) {

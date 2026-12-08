@@ -281,6 +281,46 @@ private slots:
         QCOMPARE(Backend::shortcutParts("Super+Shift+Tab"), (QStringList{"Super", "Shift", "Tab"}));
     }
 
+    void legacyPluginIdsMigrateOnceTheNewPluginIsInstalled() {
+        QTemporaryDir dir;
+        auto write = [&](const QString &rel, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(dir.path() + "/" + rel).absolutePath());
+            QFile f(dir.path() + "/" + rel);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        const QByteArray legacy = R"({"bar":{"id":"luke.omagami","layout":{"left":["luke.menu","luke.omagami"],
+            "tray":["luke.omagami-widget"]}},"plugins":{"luke.omagami":{"x":1}}})";
+        write("shell.json", legacy);
+        // Plugin not updated yet: the config must keep pointing at what is installed.
+        write("plugins/luke.omagami/manifest.json", R"({"id":"luke.omagami"})");
+        Backend backend(dir.path());
+        QVERIFY(!backend.migrateLegacyPluginIds());
+        QFile same(dir.path() + "/shell.json");
+        QVERIFY(same.open(QIODevice::ReadOnly));
+        QCOMPARE(same.readAll(), legacy);
+        same.close();
+
+        // `omarchy plugin update` brought the new manifest into the old folder.
+        write("plugins/luke.omagami/manifest.json", R"({"id":"omagami.bar"})");
+        write("plugins/luke.omagami-widget/manifest.json", R"({"id":"omagami.widget"})");
+        QVERIFY(backend.migrateLegacyPluginIds());
+        QVERIFY(QFileInfo::exists(dir.path() + "/plugins/omagami.bar/manifest.json"));
+        QVERIFY(QFileInfo::exists(dir.path() + "/plugins/omagami.widget/manifest.json"));
+        QVERIFY(!QFileInfo::exists(dir.path() + "/plugins/luke.omagami"));
+        QFile out(dir.path() + "/shell.json");
+        QVERIFY(out.open(QIODevice::ReadOnly));
+        const QJsonObject cfg = QJsonDocument::fromJson(out.readAll()).object();
+        const QJsonObject bar = cfg.value("bar").toObject();
+        QCOMPARE(bar.value("id").toString(), QString("omagami.bar"));
+        QCOMPARE(bar.value("layout").toObject().value("left").toArray().at(0).toString(), QString("luke.menu"));
+        QCOMPARE(bar.value("layout").toObject().value("left").toArray().at(1).toString(), QString("omagami.bar"));
+        QCOMPARE(bar.value("layout").toObject().value("tray").toArray().at(0).toString(), QString("omagami.widget"));
+        QVERIFY(cfg.value("plugins").toObject().contains("omagami.bar"));
+        QVERIFY(!QString::fromUtf8(QJsonDocument(cfg).toJson()).contains("luke.omagami"));
+        QVERIFY(!backend.migrateLegacyPluginIds());
+    }
+
     void settingsPersistAndAffectSearchAndSnap() {
         QTemporaryDir dir;
         {
@@ -774,7 +814,7 @@ private slots:
         QCOMPARE(read(root + "/share/shell-widget/Interaction.js"), tokens);
 
         QString widget = read(root + "/share/shell-widget/BarWidget.qml");
-        widget.replace("moduleName: \"luke.omagami-widget\"", "moduleName: \"luke.omagami\"");
+        widget.replace("moduleName: \"omagami.widget\"", "moduleName: \"omagami.bar\"");
         QCOMPARE(widget, read(root + "/share/shell-plugin/BarWidget.qml"));
 
         const QRegularExpression raw(R"(Style\.duration\((?!1\)|Ix\.)|duration:\s*\d|Easing\.(In[A-Z]|OutBack))");
@@ -1241,15 +1281,15 @@ private slots:
         QVERIFY(lua.contains("scale = 1.25"));
         QVERIFY(lua.contains("output = \"DP-4\""));
 
-        // Editing a per-monitor bar setting switches ownership to luke.omagami and preserves dock/idle/layout.
+        // Editing a per-monitor bar setting switches ownership to omagami.bar and preserves dock/idle/layout.
         backend.setMonitorBarSetting("DP-4", "background", "blur");
-        QCOMPARE(backend.activeBarId(), QString("luke.omagami"));
+        QCOMPARE(backend.activeBarId(), QString("omagami.bar"));
         QCOMPARE(backend.monitors().at(0).toMap().value("bar").toMap().value("background").toString(), QString("blur"));
 
         QFile shellFile(dir.path() + "/shell.json");
         QVERIFY(shellFile.open(QIODevice::ReadOnly));
         const auto saved = QJsonDocument::fromJson(shellFile.readAll()).object();
-        QCOMPARE(saved.value("bar").toObject().value("id").toString(), QString("luke.omagami"));
+        QCOMPARE(saved.value("bar").toObject().value("id").toString(), QString("omagami.bar"));
         QCOMPARE(saved.value("dock").toObject().value("pinned").toArray().at(0).toString(), QString("folio"));
         QCOMPARE(saved.value("idle").toObject().value("lock").toInt(), 300);
 
@@ -1287,24 +1327,24 @@ private slots:
             const auto tray = barObj.value("layout").toObject().value("tray").toArray();
             bool foundOmagami = false;
             for (const auto &item : tray) {
-                if (item.toObject().value("id").toString() == "luke.omagami-widget")
+                if (item.toObject().value("id").toString() == "omagami.widget")
                     foundOmagami = true;
             }
             QVERIFY(foundOmagami);
         }
 
-        // Switching back to the Omagami bar removes luke.omagami-widget from bar.layout.tray.
+        // Switching back to the Omagami bar removes omagami.widget from bar.layout.tray.
         backend.activateOmagamiBar();
-        QCOMPARE(backend.activeBarId(), QString("luke.omagami"));
+        QCOMPARE(backend.activeBarId(), QString("omagami.bar"));
         {
             QFile sf(dir.path() + "/shell.json");
             QVERIFY(sf.open(QIODevice::ReadOnly));
             const auto doc = QJsonDocument::fromJson(sf.readAll()).object();
             const auto barObj = doc.value("bar").toObject();
-            QCOMPARE(barObj.value("id").toString(), QString("luke.omagami"));
+            QCOMPARE(barObj.value("id").toString(), QString("omagami.bar"));
             const auto tray = barObj.value("layout").toObject().value("tray").toArray();
             for (const auto &item : tray)
-                QVERIFY(item.toObject().value("id").toString() != "luke.omagami");
+                QVERIFY(item.toObject().value("id").toString() != "omagami.bar");
         }
     }
 
@@ -1374,7 +1414,7 @@ private slots:
         })"));
         QVERIFY(write(dir.path() + "/shell.json", R"({
             "version": 1,
-            "bar": { "id": "luke.omagami", "position": "top", "background": "opaque" }
+            "bar": { "id": "omagami.bar", "position": "top", "background": "opaque" }
         })"));
         QVERIFY(write(dir.path() + "/omarchy-monitors-workspaces",
                       "0\tDP-3\tASUS\n1\tDP-4\tSamsung\n"));
@@ -1545,7 +1585,7 @@ private slots:
         QVERIFY(write(dir.path() + "/shell.toml", "[font]\nbase-size = 14\n"));
         QVERIFY(write(dir.path() + "/shell.json", R"({
             "version": 1,
-            "bar": { "id": "luke.omagami", "position": "top", "background": "opaque" }
+            "bar": { "id": "omagami.bar", "position": "top", "background": "opaque" }
         })"));
 
         {
@@ -2192,11 +2232,11 @@ private slots:
         QVERIFY(write(dir.filePath("shell.json"), R"({
             "version": 1,
             "bar": {
-                "id": "luke.omagami",
+                "id": "omagami.bar",
                 "layout": {
                     "left": [{"id": "omarchy.menu"}],
                     "right": [{"id": "omarchy.tray"}],
-                    "tray": [{"id": "luke.omagami-widget"}]
+                    "tray": [{"id": "omagami.widget"}]
                 }
             }
         })"));
@@ -2208,7 +2248,7 @@ private slots:
         Theme theme(dir.path());
         Backend backend(dir.path());
         QCOMPARE(backend.enabled(), true);
-        QCOMPARE(backend.activeBarId(), QString("luke.omagami"));
+        QCOMPARE(backend.activeBarId(), QString("omagami.bar"));
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -2262,7 +2302,7 @@ private slots:
         Backend reloaded(dir.path());
         QCOMPARE(reloaded.enabled(), false);
 
-        // Re-enable Omagami: removes disabled marker, restores omagami-blur block and luke.omagami bar.
+        // Re-enable Omagami: removes disabled marker, restores omagami-blur block and omagami.bar bar.
         reloaded.setEnabled(true);
         QCOMPARE(reloaded.enabled(), true);
         QVERIFY(!QFileInfo::exists(dir.filePath("disabled")));
@@ -2274,19 +2314,19 @@ private slots:
         QFile shellAfterEnable(dir.filePath("shell.json"));
         QVERIFY(shellAfterEnable.open(QIODevice::ReadOnly));
         const QJsonObject shellObjEnabled = QJsonDocument::fromJson(shellAfterEnable.readAll()).object();
-        QCOMPARE(shellObjEnabled.value("bar").toObject().value("id").toString(), QString("luke.omagami"));
+        QCOMPARE(shellObjEnabled.value("bar").toObject().value("id").toString(), QString("omagami.bar"));
 
         // Verify Remove Omagami cleans up bindings.lua and installed files inside the isolated root.
         QDir(dir.path()).mkpath(".config/hypr");
         QDir(dir.path()).mkpath(".config/omarchy/hooks/theme-set.d");
-        QDir(dir.path()).mkpath(".config/omarchy/plugins/luke.omagami");
+        QDir(dir.path()).mkpath(".config/omarchy/plugins/omagami.bar");
         QDir(dir.path()).mkpath(".local/bin");
         QDir(dir.path()).mkpath(".local/share/omagami");
         QVERIFY(write(dir.filePath(".config/hypr/bindings.lua"),
             "o.bind(\"SUPER + W\", \"Close\", hl.dsp.window.close())\n"
             "dofile(os.getenv(\"HOME\") .. \"/.local/share/omagami/hyprland.lua\")\n"));
         QVERIFY(write(dir.filePath(".config/omarchy/hooks/theme-set.d/20-omagami-sync"), "#!/bin/sh\n"));
-        QVERIFY(write(dir.filePath(".config/omarchy/plugins/luke.omagami/manifest.json"), "{}\n"));
+        QVERIFY(write(dir.filePath(".config/omarchy/plugins/omagami.bar/manifest.json"), "{}\n"));
         QVERIFY(write(dir.filePath(".local/bin/omagami"), "bin"));
         QVERIFY(write(dir.filePath(".local/share/omagami/hyprland.lua"), "-- lua"));
 
@@ -2294,7 +2334,7 @@ private slots:
         QVERIFY(reloaded.removeOmagami());
         QVERIFY(!QFileInfo::exists(dir.filePath(".local/bin/omagami")));
         QVERIFY(!QFileInfo::exists(dir.filePath(".local/share/omagami")));
-        QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/plugins/luke.omagami")));
+        QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/plugins/omagami.bar")));
         QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/hooks/theme-set.d/20-omagami-sync")));
         QFile cleanedBindings(dir.filePath(".config/hypr/bindings.lua"));
         QVERIFY(cleanedBindings.open(QIODevice::ReadOnly));

@@ -115,7 +115,7 @@ ColumnLayout {
                                 font.weight: Font.Medium
                             }
                             RelayLabel {
-                                text: backend.activeBarId === "luke.omagami"
+                                text: backend.activeBarId === "omagami.bar"
                                     ? qsTr("Per-display controls active")
                                     : qsTr("Omagami in tray")
                                 font.pixelSize: 11
@@ -126,13 +126,13 @@ ColumnLayout {
                             name: qsTr("Status bar")
                             objectName: "barModeSelector"
                             Layout.fillWidth: true
-                            currentId: backend.activeBarId === "luke.omagami" ? "omagami" : "default"
+                            currentId: backend.activeBarId === "omagami.bar" ? "omagami" : "default"
                             items: [
                                 { key: "omagami", label: qsTr("Omagami bar"), glyph: "bar-omagami" },
                                 { key: "default", label: qsTr("Default bar"), glyph: "bar-default" }
                             ]
                             onPicked: function(value) {
-                                const before = backend.activeBarId === "luke.omagami" ? "omagami" : "default"
+                                const before = backend.activeBarId === "omagami.bar" ? "omagami" : "default"
                                 if (value === before)
                                     return
                                 const use = key => key === "default" ? backend.activateDefaultBar() : backend.activateOmagamiBar()
@@ -145,7 +145,7 @@ ColumnLayout {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: window.cardSpacing
-                        visible: backend.activeBarId === "luke.omagami" && !!themesPage.selectedLive
+                        visible: backend.activeBarId === "omagami.bar" && !!themesPage.selectedLive
 
                         Rectangle {
                             Layout.fillWidth: true
