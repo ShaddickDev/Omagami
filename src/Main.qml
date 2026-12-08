@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "Interaction.js" as Ix
 
 ApplicationWindow {
     id: window
@@ -79,7 +80,37 @@ ApplicationWindow {
     property string wallhavenColor: ""
     property string wallhavenLibrarySort: "newest"
     property bool wallhavenSearched: false
-    property string confirmDeleteWallpaper: ""
+    property string pendingDeletePath: ""
+    // One undo offer at a time: the toast shows undoText, Undo runs undoRevert,
+    // and the timeout (or the next offer, or closing) runs undoCommit.
+    property string undoText: ""
+    property var undoCommit: null
+    property var undoRevert: null
+    readonly property color focusRingColor: Ix.ringColor(theme.accentText, theme.foreground, theme.background)
+
+    function offerUndo(text, commit, revert) {
+        finishUndo(true)
+        undoCommit = commit
+        undoRevert = revert
+        undoText = text
+        undoTimer.restart()
+    }
+    function finishUndo(commit) {
+        undoTimer.stop()
+        const done = commit ? undoCommit : undoRevert
+        undoText = ""
+        undoCommit = null
+        undoRevert = null
+        if (done)
+            done()
+    }
+    function deleteWallpaperWithUndo(path) {
+        finishUndo(true)
+        pendingDeletePath = path
+        offerUndo(qsTr("Wallpaper deleted"),
+                  () => { backend.deleteWallhaven(path); if (pendingDeletePath === path) pendingDeletePath = "" },
+                  () => { if (pendingDeletePath === path) pendingDeletePath = "" })
+    }
     property bool showInstallThemeRow: false
     property string confirmRemoveThemeSlug: ""
     property bool confirmResetSettings: false
@@ -209,7 +240,13 @@ ApplicationWindow {
         { name: qsTr("Tile frame"), tile: true, columns: 1, rows: 1, slots: [[0, 0, 1]] }
     ]
 
-    onClosing: function(event) { event.accepted = !backend.busy }
+    onClosing: function(event) {
+        event.accepted = !backend.busy
+        if (event.accepted)
+            finishUndo(true)
+    }
+    Timer { id: undoTimer; interval: Ix.undoMs; onTriggered: window.finishUndo(true) }
+    Shortcut { sequences: [StandardKey.Undo]; enabled: window.undoText.length > 0 && !window.recordingShortcut; onActivated: window.finishUndo(false) }
 
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent
@@ -410,7 +447,6 @@ ApplicationWindow {
     function openWallhaven() {
         themesTab = 3
         backend.clearError()
-        confirmDeleteWallpaper = ""
         backend.refreshWallhavenLibrary()
         if (!wallhavenSearched)
             searchWallhaven(1)
@@ -468,7 +504,7 @@ ApplicationWindow {
     }
 
     readonly property var sortedWallhavenLibrary: {
-        const list = backend.wallhavenLibrary.slice()
+        const list = backend.wallhavenLibrary.filter(w => w.path !== pendingDeletePath)
         if (wallhavenLibrarySort === "oldest")
             return list.sort((a, b) => a.modified - b.modified)
         if (wallhavenLibrarySort === "resolution")
@@ -820,6 +856,22 @@ ApplicationWindow {
         elide: Text.ElideRight
     }
 
+    // Keyboard focus ring: 2 px, 2 px outside its control, so it is never
+    // confused with a border or hover. Put it inside a control's background.
+    component FocusRing: Rectangle {
+        property real controlRadius: 0
+        property bool shown: false
+        anchors.fill: parent
+        anchors.margins: -(Ix.ringWidth + Ix.ringOffset)
+        radius: controlRadius > 0 ? controlRadius + Ix.ringWidth + Ix.ringOffset : 0
+        color: "transparent"
+        border.width: Ix.ringWidth
+        border.color: window.focusRingColor
+        opacity: shown ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+    }
+
     component Keycap: Rectangle {
         id: cap
         property string label: ""
@@ -911,39 +963,41 @@ ApplicationWindow {
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
 
+        // State layer over the variant's base fill (Ix.hover / Ix.pressed).
+        readonly property real stateLayer: !enabled ? 0 : down ? Ix.pressed : hovered ? Ix.hover : 0
+        Accessible.role: Accessible.Button
+        Accessible.name: ToolTip.text.length > 0 ? ToolTip.text : text
+        Accessible.description: hint
+
         background: Rectangle {
             radius: window.uiRadius
             color: !btn.enabled
-                ? Qt.alpha(theme.foreground, btn.ghost ? 0.0 : 0.035)
+                ? Qt.alpha(theme.foreground, btn.ghost ? 0.0 : Ix.disabledFill)
                 : btn.primary
                     ? (btn.down ? Qt.darker(theme.accent, 1.15)
                        : btn.hovered ? Qt.lighter(theme.accent, theme.light ? 0.94 : 1.08)
                        : theme.accent)
                     : btn.danger
-                        ? Qt.alpha(window.dangerColor, btn.down ? 0.24 : btn.hovered ? 0.16 : 0.09)
+                        ? Qt.alpha(window.dangerColor, 0.09 + btn.stateLayer)
                         : btn.active
-                            ? Qt.alpha(theme.accent, btn.down ? 0.28 : btn.hovered ? 0.24 : 0.18)
+                            ? Qt.alpha(theme.accent, Ix.selected + btn.stateLayer)
                             : btn.ghost
-                                ? Qt.alpha(theme.foreground, btn.down ? 0.15 : btn.hovered ? 0.09 : 0.0)
-                                : Qt.alpha(theme.foreground, btn.down ? 0.16 : btn.hovered ? 0.12 : 0.07)
-            border.width: btn.primary
-                ? (btn.visualFocus ? 2 : 0)
-                : btn.ghost
-                    ? (btn.visualFocus ? 1 : 0)
-                    : 1
+                                ? Qt.alpha(theme.foreground, btn.stateLayer * 1.5)
+                                : Qt.alpha(theme.foreground, 0.07 + btn.stateLayer)
+            border.width: btn.primary || btn.ghost ? 0 : 1
             border.color: !btn.enabled
                 ? Qt.alpha(theme.foreground, 0.06)
-                : btn.primary
-                    ? theme.foreground
-                    : btn.danger
-                        ? Qt.alpha(window.dangerColor, btn.hovered || btn.visualFocus ? 0.72 : 0.34)
-                        : btn.active || btn.visualFocus
-                            ? Qt.alpha(theme.accentText, 0.60)
-                            : Qt.alpha(theme.foreground, btn.hovered ? 0.18 : 0.11)
-            scale: btn.down ? 0.98 : 1
-            Behavior on color { ColorAnimation { duration: window.motion(90); easing.type: Easing.OutCubic } }
-            Behavior on border.color { ColorAnimation { duration: window.motion(90); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: window.motion(80); easing.type: Easing.OutCubic } }
+                : btn.danger
+                    ? Qt.alpha(window.dangerColor, btn.hovered ? 0.72 : 0.34)
+                    : btn.active
+                        ? Qt.alpha(theme.accentText, 0.60)
+                        : Qt.alpha(theme.foreground, btn.hovered ? 0.18 : 0.11)
+            scale: btn.down ? Ix.pressScale : 1
+
+            FocusRing { controlRadius: window.uiRadius; shown: btn.visualFocus }
+            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+            Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
         }
 
         contentItem: Item {
@@ -968,7 +1022,7 @@ ApplicationWindow {
                     font.pixelSize: 12
                     font.weight: btn.primary || btn.active ? Font.DemiBold : Font.Medium
                     color: !btn.enabled
-                        ? Qt.alpha(theme.foreground, 0.38)
+                        ? Qt.alpha(theme.foreground, Ix.disabledContent)
                         : btn.primary ? theme.accentForeground
                         : btn.danger ? window.dangerColor
                         : btn.active ? theme.accentText
@@ -1053,8 +1107,8 @@ ApplicationWindow {
             border.color: seg.isNav
                 ? Qt.alpha(theme.accentText, theme.light ? 0.42 : 0.50)
                 : Qt.alpha(theme.accentText, theme.light ? 0.36 : 0.44)
-            Behavior on x { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
-            Behavior on width { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.InOutCubic } }
+            Behavior on width { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.InOutCubic } }
 
             // Subtle top specular sheen on the active thumb
             Rectangle {
@@ -1078,8 +1132,8 @@ ApplicationWindow {
             height: Math.max(0, seg.height - 8)
             radius: window.uiRadius
             color: Qt.alpha(theme.accent, theme.light ? 0.08 : 0.10)
-            Behavior on x { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
-            Behavior on width { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.InOutCubic } }
+            Behavior on width { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.InOutCubic } }
         }
 
         // Sliding crisp accent indicator flush on the hairline for "tabs"
@@ -1092,8 +1146,8 @@ ApplicationWindow {
             height: 2.5
             radius: 1.25
             color: theme.accent
-            Behavior on x { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
-            Behavior on width { NumberAnimation { duration: window.motion(160); easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.InOutCubic } }
+            Behavior on width { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.InOutCubic } }
         }
 
         RowLayout {
@@ -1122,6 +1176,10 @@ ApplicationWindow {
                     hoverEnabled: true
                     focusPolicy: Qt.TabFocus
                     onClicked: seg.picked(modelData.key)
+                    Accessible.role: seg.isNav || seg.isTabs ? Accessible.PageTab : Accessible.RadioButton
+                    Accessible.name: modelData.label
+                    Accessible.checkable: true
+                    Accessible.checked: selected
 
                     background: Item {
                         Rectangle {
@@ -1140,22 +1198,23 @@ ApplicationWindow {
                                         ? Qt.alpha(theme.foreground, theme.light ? 0.10 : 0.11)
                                         : Qt.alpha(theme.foreground, theme.light ? 0.048 : 0.058))
                                 : seg.hasTrack
-                                    ? (segItem.hovered && !segItem.selected ? Qt.alpha(theme.foreground, 0.06) : "transparent")
-                                    : (segItem.hovered && !segItem.selected ? Qt.alpha(theme.foreground, 0.065) : "transparent")
-                            border.width: segItem.visualFocus
-                                ? 1
-                                : (seg.isPills ? 1 : 0)
-                            border.color: segItem.visualFocus
-                                ? theme.accentText
-                                : seg.isPills
+                                    ? (segItem.hovered && !segItem.selected ? Qt.alpha(theme.foreground, Ix.hover) : "transparent")
+                                    : (segItem.hovered && !segItem.selected ? Qt.alpha(theme.foreground, Ix.hover) : "transparent")
+                            border.width: seg.isPills ? 1 : 0
+                            border.color: seg.isPills
                                     ? (segItem.selected
                                         ? Qt.alpha(theme.accentText, theme.light ? 0.48 : 0.54)
                                         : segItem.hovered
                                             ? Qt.alpha(theme.foreground, 0.20)
                                             : Qt.alpha(theme.foreground, theme.light ? 0.11 : 0.11))
                                     : "transparent"
-                            Behavior on color { ColorAnimation { duration: window.motion(110); easing.type: Easing.OutCubic } }
-                            Behavior on border.color { ColorAnimation { duration: window.motion(110); easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                            Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+
+                            FocusRing {
+                                controlRadius: parent.radius
+                                shown: segItem.visualFocus
+                            }
                         }
                     }
 
@@ -1169,7 +1228,7 @@ ApplicationWindow {
                         color: segItem.selected
                             ? (seg.isTabs ? theme.foreground : theme.accentText)
                             : (segItem.hovered ? theme.foreground : Qt.alpha(theme.foreground, 0.68))
-                        Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                     }
                     HoverHandler { cursorShape: seg.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 }
@@ -1196,13 +1255,13 @@ ApplicationWindow {
             color: sw.checked
                 ? sw.activeColor
                 : Qt.alpha(theme.foreground, theme.light ? 0.16 : 0.18)
-            border.width: sw.activeFocus ? 1.5 : 1
-            border.color: sw.activeFocus
-                ? sw.activeColor
-                : sw.checked
-                    ? Qt.alpha(sw.activeColor, 0.9)
-                    : Qt.alpha(theme.foreground, 0.24)
-            Behavior on color { ColorAnimation { duration: window.motion(120); easing.type: Easing.OutCubic } }
+            border.width: 1
+            border.color: sw.checked
+                ? Qt.alpha(sw.activeColor, 0.9)
+                : Qt.alpha(theme.foreground, sw.hovered ? 0.34 : 0.24)
+            Behavior on color { ColorAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutCubic } }
+
+            FocusRing { controlRadius: parent.radius; shown: sw.visualFocus }
 
             Rectangle {
                 x: sw.checked ? parent.width - width - 3 : 3
@@ -1211,7 +1270,7 @@ ApplicationWindow {
                 height: 18
                 radius: 9
                 color: sw.checked ? (sw.danger ? "#ffffff" : theme.accentForeground) : theme.foreground
-                Behavior on x { NumberAnimation { duration: window.motion(120); easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.InOutCubic } }
             }
         }
         contentItem: Item { implicitWidth: 0; implicitHeight: 0 }
@@ -1232,6 +1291,9 @@ ApplicationWindow {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 1
+            // The label is part of the target (Fitts): clicking it toggles too.
+            TapHandler { onTapped: toggleRow.toggled(!toggleRow.checked) }
+            HoverHandler { cursorShape: toggleRow.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
             RelayLabel {
                 Layout.fillWidth: true
                 text: toggleRow.title
@@ -1249,6 +1311,8 @@ ApplicationWindow {
         }
         TogglePill {
             id: rowSwitch
+            Accessible.name: toggleRow.title
+            Accessible.description: toggleRow.subtitle
             onToggled: toggleRow.toggled(checked)
             Binding on checked {
                 value: toggleRow.checked
@@ -1361,7 +1425,7 @@ ApplicationWindow {
                 border.width: 2
                 border.color: theme.background
                 scale: customSlider.pressed ? 1.15 : 1.0
-                Behavior on scale { NumberAnimation { duration: window.motion(90); easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
             }
         }
     }
@@ -1438,7 +1502,7 @@ ApplicationWindow {
         color: window.cardFill
         border.width: 1
         border.color: isRecording ? Qt.alpha(theme.accent, 0.85) : window.cardBorder
-        Behavior on border.color { ColorAnimation { duration: window.motion(120); easing.type: Easing.OutCubic } }
+        Behavior on border.color { ColorAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutCubic } }
 
         ColumnLayout {
             id: editorColumn
@@ -1533,7 +1597,7 @@ ApplicationWindow {
                             : (editor.draftTrimmed.length > 0 && !editor.draftValid)
                                 ? window.dangerColor
                                 : window.cardBorder
-                        Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                        Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                     }
                 }
 
@@ -1809,7 +1873,7 @@ ApplicationWindow {
                                         axis { x: 1; y: 0; z: 0 }
                                         angle: zone.down ? 6 : (zone.hovered || zone.activeFocus ? -5 : 0)
                                         Behavior on angle {
-                                            NumberAnimation { duration: window.motion(120); easing.type: Easing.OutCubic }
+                                            NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutCubic }
                                         }
                                     }
                                     // Crisp origami corner-fold crease on the hovered/active snap zone
@@ -1820,7 +1884,7 @@ ApplicationWindow {
                                         height: 11
                                         opacity: zone.hovered || zone.activeFocus ? 0.95 : 0.0
                                         Behavior on opacity {
-                                            NumberAnimation { duration: window.motion(100); easing.type: Easing.OutCubic }
+                                            NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic }
                                         }
                                         readonly property color foldColor: theme.accent
                                         onFoldColorChanged: requestPaint()
@@ -1838,13 +1902,13 @@ ApplicationWindow {
                                         }
                                     }
                                     Behavior on color {
-                                        ColorAnimation { duration: window.motion(85); easing.type: Easing.OutCubic }
+                                        ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic }
                                     }
                                     Behavior on border.color {
-                                        ColorAnimation { duration: window.motion(85); easing.type: Easing.OutCubic }
+                                        ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic }
                                     }
                                     Behavior on scale {
-                                        NumberAnimation { duration: window.motion(105); easing.type: Easing.OutCubic }
+                                        NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic }
                                     }
                                 }
                                 objectName: preset.modelData.tile ? "tileAction"
@@ -1911,7 +1975,7 @@ ApplicationWindow {
                 property: "angle"
                 from: window.motion(1) > 0 ? -5.5 : 0
                 to: 0
-                duration: window.motion(190)
+                duration: window.motion(Ix.short)
                 easing.type: Easing.OutCubic
             }
             NumberAnimation {
@@ -1919,7 +1983,7 @@ ApplicationWindow {
                 property: "scale"
                 from: window.motion(1) > 0 ? 0.976 : 1.0
                 to: 1.0
-                duration: window.motion(180)
+                duration: window.motion(Ix.short)
                 easing.type: Easing.OutCubic
             }
             NumberAnimation {
@@ -1927,7 +1991,7 @@ ApplicationWindow {
                 property: "opacity"
                 from: window.motion(1) > 0 ? 0.0 : 1.0
                 to: 1.0
-                duration: window.motion(145)
+                duration: window.motion(Ix.short)
                 easing.type: Easing.OutCubic
             }
         }
@@ -1991,7 +2055,7 @@ ApplicationWindow {
                 property: "x"
                 from: -creaseSheen.width
                 to: shell.width + creaseSheen.width * 0.3
-                duration: window.motion(260)
+                duration: window.motion(Ix.medium)
                 easing.type: Easing.OutCubic
             }
             SequentialAnimation {
@@ -2000,14 +2064,14 @@ ApplicationWindow {
                     property: "opacity"
                     from: 0.0
                     to: window.motion(1) > 0 ? 1.0 : 0.0
-                    duration: window.motion(80)
+                    duration: window.motion(Ix.micro)
                     easing.type: Easing.OutQuad
                 }
                 NumberAnimation {
                     target: creaseSheen
                     property: "opacity"
                     to: 0.0
-                    duration: window.motion(180)
+                    duration: window.motion(Ix.short)
                     easing.type: Easing.OutCubic
                 }
             }
@@ -2456,7 +2520,7 @@ ApplicationWindow {
                         property: "angle"
                         from: pages.foldStartAngle
                         to: 0
-                        duration: window.motion(175)
+                        duration: window.motion(Ix.short)
                         easing.type: Easing.OutCubic
                     }
                     NumberAnimation {
@@ -2464,7 +2528,7 @@ ApplicationWindow {
                         property: "scale"
                         from: window.motion(1) > 0 ? 0.986 : 1.0
                         to: 1.0
-                        duration: window.motion(165)
+                        duration: window.motion(Ix.short)
                         easing.type: Easing.OutCubic
                     }
                     NumberAnimation {
@@ -2472,7 +2536,7 @@ ApplicationWindow {
                         property: "opacity"
                         from: window.motion(1) > 0 ? 0.72 : 1.0
                         to: 1.0
-                        duration: window.motion(140)
+                        duration: window.motion(Ix.short)
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -2635,9 +2699,9 @@ ApplicationWindow {
                                         ? theme.accentText
                                         : hudCardHover.hovered ? Qt.alpha(theme.foreground, 0.22) : Qt.alpha(theme.foreground, 0.08)
                                     scale: selected ? 1.0 : 0.985
-                                    Behavior on color { ColorAnimation { duration: window.motion(90); easing.type: Easing.OutCubic } }
-                                    Behavior on border.color { ColorAnimation { duration: window.motion(90); easing.type: Easing.OutCubic } }
-                                    Behavior on scale { NumberAnimation { duration: window.motion(110); easing.type: Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                                    Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
 
                                     ColumnLayout {
                                         anchors.fill: parent
@@ -2760,8 +2824,8 @@ ApplicationWindow {
                                 : mainSearchHover.hovered
                                     ? Qt.alpha(theme.foreground, 0.24)
                                     : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
-                            Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
-                            Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                            Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                             HoverHandler { id: mainSearchHover }
 
                             RowLayout {
@@ -2984,7 +3048,7 @@ ApplicationWindow {
                                                 : wsHover.hovered ? window.cardHoverFill : "transparent"
                                             border.width: selected ? 1 : 0
                                             border.color: Qt.alpha(theme.accentText, 0.55)
-                                            Behavior on color { ColorAnimation { duration: window.motion(80); easing.type: Easing.OutCubic } }
+                                            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
 
                                             RowLayout {
                                                 anchors.fill: parent
@@ -3209,7 +3273,7 @@ ApplicationWindow {
                                                         border.width: 2
                                                         border.color: theme.background
                                                         scale: inlineGapSlider.pressed ? 1.15 : 1.0
-                                                        Behavior on scale { NumberAnimation { duration: window.motion(90); easing.type: Easing.OutCubic } }
+                                                        Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                                                     }
                                                 }
                                                 RelayLabel {
@@ -3345,8 +3409,8 @@ ApplicationWindow {
                                                     : rowHover.hovered ? window.cardBorder
                                                     : rowWrap.workspace ? Qt.alpha(theme.accent, 0.24)
                                                     : "transparent"
-                                                Behavior on color { ColorAnimation { duration: window.motion(80); easing.type: Easing.OutCubic } }
-                                                Behavior on border.color { ColorAnimation { duration: window.motion(80); easing.type: Easing.OutCubic } }
+                                                Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                                                Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
 
                                                 // Left accent indicator pill on selected row
                                                 Rectangle {
@@ -3658,8 +3722,8 @@ ApplicationWindow {
                             }
                             ParallelAnimation {
                                 id: settingsFoldAnim
-                                NumberAnimation { target: settingsFoldRot; property: "angle"; from: settingsStack.foldStart; to: 0; duration: window.motion(145); easing.type: Easing.OutCubic }
-                                NumberAnimation { target: settingsStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(120); easing.type: Easing.OutCubic }
+                                NumberAnimation { target: settingsFoldRot; property: "angle"; from: settingsStack.foldStart; to: 0; duration: window.motion(Ix.short); easing.type: Easing.OutCubic }
+                                NumberAnimation { target: settingsStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(Ix.short); easing.type: Easing.OutCubic }
                             }
 
                             // Tab 0: Shortcuts (Record OR Type)
@@ -4057,7 +4121,7 @@ ApplicationWindow {
                                                 color: Qt.alpha(theme.foreground, 0.08)
                                                 border.width: Math.max(previewBorder, 1)
                                                 border.color: previewBorder > 0 ? theme.accent : Qt.alpha(theme.foreground, 0.22)
-                                                Behavior on radius { NumberAnimation { duration: window.motion(120); easing.type: Easing.OutCubic } }
+                                                Behavior on radius { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutCubic } }
                                                 Rectangle {
                                                     x: 8; y: 8
                                                     width: parent.width * 0.45; height: 3; radius: 1.5
@@ -4701,11 +4765,11 @@ ApplicationWindow {
 
                         Behavior on gridPanX {
                             enabled: backend.animations && !arrangementCanvas.dragActive
-                            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: window.motion(Ix.medium); easing.type: Easing.InOutCubic }
                         }
                         Behavior on gridPanY {
                             enabled: backend.animations && !arrangementCanvas.dragActive
-                            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: window.motion(Ix.medium); easing.type: Easing.InOutCubic }
                         }
 
                         readonly property var bounds: {
@@ -4872,7 +4936,7 @@ ApplicationWindow {
                                     : Qt.alpha(theme.background, tileHover.hovered ? 0.72 : 0.62)
                                 border.width: selected ? 1.8 : 1
                                 border.color: selected ? theme.accent : Qt.alpha(theme.foreground, tileHover.hovered ? 0.34 : 0.20)
-                                Behavior on border.color { ColorAnimation { duration: window.motion(90) } }
+                                Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro) } }
 
                                 HoverHandler {
                                     id: tileHover
@@ -5252,7 +5316,7 @@ ApplicationWindow {
                                             border.color: scaleTrackMouse.dragging || activeFocus ? theme.accent : window.cardBorder
                                             border.width: 1
                                             activeFocusOnTab: true
-                                            Behavior on border.color { ColorAnimation { duration: window.motion(110) } }
+                                            Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro) } }
 
                                             readonly property real trackPad: 54
                                             readonly property real railY: window.isCompact ? 19 : 22
@@ -5385,7 +5449,7 @@ ApplicationWindow {
                                                 Behavior on x {
                                                     enabled: window.motion(1) > 0 && !scaleTrackMouse.dragging
                                                     NumberAnimation {
-                                                        duration: window.motion(150)
+                                                        duration: window.motion(Ix.short)
                                                         easing.type: Easing.OutCubic
                                                     }
                                                 }
@@ -5398,8 +5462,8 @@ ApplicationWindow {
                                                     radius: width / 2
                                                     color: Qt.alpha(theme.accent, scaleTrackMouse.dragging ? 0.28 : 0.16)
                                                     opacity: scaleTrackMouse.dragging || scaleTrackMouse.containsMouse ? 1 : 0
-                                                    Behavior on width { NumberAnimation { duration: window.motion(110); easing.type: Easing.OutCubic } }
-                                                    Behavior on opacity { NumberAnimation { duration: window.motion(110) } }
+                                                    Behavior on width { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                                                    Behavior on opacity { NumberAnimation { duration: window.motion(Ix.micro) } }
                                                 }
 
                                                 Rectangle {
@@ -5410,7 +5474,7 @@ ApplicationWindow {
                                                     color: theme.accent
                                                     border.width: 2
                                                     border.color: theme.background
-                                                    Behavior on width { NumberAnimation { duration: window.motion(90); easing.type: Easing.OutCubic } }
+                                                    Behavior on width { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
 
                                                     Rectangle {
                                                         anchors.centerIn: parent
@@ -5514,7 +5578,7 @@ ApplicationWindow {
                                         border.color: rotationDialMouse.dragging || rotationDial.activeFocus ? theme.accent : window.cardBorder
                                         enabled: !!displaysPage.selectedDraft && !displaysPage.selectedDraft.disabled && !backend.previewActive
                                         opacity: enabled ? 1.0 : 0.45
-                                        Behavior on border.color { ColorAnimation { duration: window.motion(110) } }
+                                        Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro) } }
 
                                         function commitTransform(t) {
                                             if (!displaysPage.selectedDraft)
@@ -5641,7 +5705,7 @@ ApplicationWindow {
                                                     border.color: rotationDialMouse.dragging || rotationDialMouse.containsMouse || rotationDial.activeFocus
                                                         ? Qt.alpha(theme.accent, 0.78)
                                                         : window.cardBorder
-                                                    Behavior on border.color { ColorAnimation { duration: window.motion(110) } }
+                                                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro) } }
                                                 }
 
                                                 // Subtle inner compass ring
@@ -5679,7 +5743,7 @@ ApplicationWindow {
                                                     Behavior on rotation {
                                                         enabled: window.motion(1) > 0 && !rotationDialMouse.dragging
                                                         RotationAnimation {
-                                                            duration: window.motion(160)
+                                                            duration: window.motion(Ix.short)
                                                             direction: RotationAnimation.Shortest
                                                             easing.type: Easing.OutCubic
                                                         }
@@ -5709,7 +5773,7 @@ ApplicationWindow {
                                                     Behavior on rotation {
                                                         enabled: window.motion(1) > 0 && !rotationDialMouse.dragging
                                                         RotationAnimation {
-                                                            duration: window.motion(160)
+                                                            duration: window.motion(Ix.short)
                                                             direction: RotationAnimation.Shortest
                                                             easing.type: Easing.OutCubic
                                                         }
@@ -5896,8 +5960,8 @@ ApplicationWindow {
                                                         color: Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
                                                         border.width: 1
                                                         border.color: Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.18)
-                                                        Behavior on x { NumberAnimation { duration: window.motion(150); easing.type: Easing.OutCubic } }
-                                                        Behavior on width { NumberAnimation { duration: window.motion(150); easing.type: Easing.OutCubic } }
+                                                        Behavior on x { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutCubic } }
+                                                        Behavior on width { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutCubic } }
                                                     }
 
                                                     RowLayout {
@@ -5935,7 +5999,7 @@ ApplicationWindow {
                                                                     color: rotBtn.hovered && !rotBtn.selected ? Qt.alpha(theme.foreground, 0.05) : "transparent"
                                                                     border.width: rotBtn.activeFocus ? 1 : 0
                                                                     border.color: theme.accentText
-                                                                    Behavior on color { ColorAnimation { duration: window.motion(110) } }
+                                                                    Behavior on color { ColorAnimation { duration: window.motion(Ix.micro) } }
                                                                 }
 
                                                                 contentItem: RelayLabel {
@@ -6091,8 +6155,8 @@ ApplicationWindow {
                         }
                         ParallelAnimation {
                             id: themesFoldAnim
-                            NumberAnimation { target: themesFoldRot; property: "angle"; from: themesStack.foldStart; to: 0; duration: window.motion(145); easing.type: Easing.OutCubic }
-                            NumberAnimation { target: themesStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(120); easing.type: Easing.OutCubic }
+                            NumberAnimation { target: themesFoldRot; property: "angle"; from: themesStack.foldStart; to: 0; duration: window.motion(Ix.short); easing.type: Easing.OutCubic }
+                            NumberAnimation { target: themesStack; property: "opacity"; from: window.motion(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.motion(Ix.short); easing.type: Easing.OutCubic }
                         }
 
                         // Themes Tab 0: Status Bar customization
@@ -6642,8 +6706,8 @@ ApplicationWindow {
                                         : themeSearchHover.hovered
                                             ? Qt.alpha(theme.foreground, 0.24)
                                             : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
-                                    Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
-                                    Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                                     HoverHandler { id: themeSearchHover }
 
                                     RowLayout {
@@ -6656,7 +6720,7 @@ ApplicationWindow {
                                             text: "⌕"
                                             font.pixelSize: 15
                                             color: themeSearchField.activeFocus ? theme.accentText : window.subtleForeground
-                                            Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                                         }
 
                                         TextField {
@@ -6993,8 +7057,8 @@ ApplicationWindow {
                                         : discoverSearchHover.hovered
                                             ? Qt.alpha(theme.foreground, 0.24)
                                             : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
-                                    Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
-                                    Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                                     HoverHandler { id: discoverSearchHover }
 
                                     RowLayout {
@@ -7007,7 +7071,7 @@ ApplicationWindow {
                                             text: "⌕"
                                             font.pixelSize: 15
                                             color: discoverSearchField.activeFocus ? theme.accentText : window.subtleForeground
-                                            Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                                         }
 
                                         TextField {
@@ -7094,7 +7158,7 @@ ApplicationWindow {
                                         : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
                                     border.width: installThemeField.activeFocus ? 1.5 : 1
                                     border.color: installThemeField.activeFocus ? theme.accentText : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
-                                    Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
 
                                     TextField {
                                         id: installThemeField
@@ -7511,8 +7575,8 @@ ApplicationWindow {
                                         : wallhavenSearchHover.hovered
                                             ? Qt.alpha(theme.foreground, 0.24)
                                             : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
-                                    Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
-                                    Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                                     HoverHandler { id: wallhavenSearchHover }
 
                                     RowLayout {
@@ -7590,7 +7654,6 @@ ApplicationWindow {
                                     ]
                                     onPicked: function(value) {
                                         window.wallhavenView = value
-                                        window.confirmDeleteWallpaper = ""
                                         if (value === "library")
                                             backend.refreshWallhavenLibrary()
                                     }
@@ -7784,7 +7847,7 @@ ApplicationWindow {
                                             border.width: window.wallhavenColor === modelData ? 2 : 1
                                             border.color: window.wallhavenColor === modelData ? theme.accent : Qt.alpha(theme.foreground, 0.25)
                                             scale: window.wallhavenColor === modelData ? 1.12 : 1.0
-                                            Behavior on scale { NumberAnimation { duration: window.motion(120); easing.type: Easing.OutCubic } }
+                                            Behavior on scale { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutCubic } }
                                             TapHandler {
                                                 onTapped: {
                                                     window.wallhavenColor = window.wallhavenColor === modelData ? "" : modelData
@@ -8028,7 +8091,6 @@ ApplicationWindow {
                                         required property var modelData
                                         width: wallhavenLibraryGrid.cellWidth
                                         height: wallhavenLibraryGrid.cellHeight
-                                        readonly property bool confirming: window.confirmDeleteWallpaper === modelData.path
 
                                         Rectangle {
                                             anchors.fill: parent
@@ -8095,18 +8157,16 @@ ApplicationWindow {
 
                                                     RelayLabel {
                                                         Layout.fillWidth: true
-                                                        text: lSlot.confirming ? qsTr("Delete this wallpaper?")
-                                                            : lSlot.modelData.resolution.length > 0
+                                                        text: lSlot.modelData.resolution.length > 0
                                                                 ? qsTr("%1 · %2").arg(lSlot.modelData.resolution).arg(window.wallhavenBytes(lSlot.modelData.fileSize))
                                                                 : window.wallhavenBytes(lSlot.modelData.fileSize)
                                                         font.pixelSize: 11
                                                         font.weight: Font.Medium
-                                                        color: lSlot.confirming ? window.dangerColor : theme.foreground
+                                                        color: theme.foreground
                                                         elide: Text.ElideRight
                                                     }
 
                                                     ActionButton {
-                                                        visible: !lSlot.confirming
                                                         text: "↗"
                                                         ToolTip.visible: hovered
                                                         ToolTip.text: qsTr("Open on wallhaven.cc")
@@ -8119,35 +8179,18 @@ ApplicationWindow {
                                                     }
 
                                                     ActionButton {
-                                                        text: lSlot.confirming ? qsTr("Delete") : "✕"
-                                                        ToolTip.visible: hovered && !lSlot.confirming
+                                                        text: "✕"
+                                                        ToolTip.visible: hovered
                                                         ToolTip.text: qsTr("Delete")
                                                         danger: true
                                                         buttonHeight: 24
                                                         leftPadding: 6
                                                         rightPadding: 6
-                                                        implicitWidth: lSlot.confirming ? 56 : 28
-                                                        onClicked: {
-                                                            if (lSlot.confirming) {
-                                                                window.confirmDeleteWallpaper = ""
-                                                                backend.deleteWallhaven(lSlot.modelData.path)
-                                                            } else {
-                                                                window.confirmDeleteWallpaper = lSlot.modelData.path
-                                                            }
-                                                        }
+                                                        implicitWidth: 28
+                                                        onClicked: window.deleteWallpaperWithUndo(lSlot.modelData.path)
                                                     }
 
                                                     ActionButton {
-                                                        visible: lSlot.confirming
-                                                        text: qsTr("Cancel")
-                                                        buttonHeight: 24
-                                                        leftPadding: 8
-                                                        rightPadding: 8
-                                                        onClicked: window.confirmDeleteWallpaper = ""
-                                                    }
-
-                                                    ActionButton {
-                                                        visible: !lSlot.confirming
                                                         text: lSlot.modelData.active ? qsTr("Active") : qsTr("Set")
                                                         primary: !lSlot.modelData.active
                                                         buttonHeight: 24
@@ -8336,7 +8379,7 @@ ApplicationWindow {
                     property: "angle"
                     from: window.motion(1) > 0 ? -18 : 0
                     to: 0
-                    duration: window.motion(165)
+                    duration: window.motion(Ix.short)
                     easing.type: Easing.OutCubic
                 }
                 NumberAnimation {
@@ -8344,7 +8387,7 @@ ApplicationWindow {
                     property: "opacity"
                     from: window.motion(1) > 0 ? 0.55 : 1
                     to: 1
-                    duration: window.motion(120)
+                    duration: window.motion(Ix.short)
                     easing.type: Easing.OutCubic
                 }
                 NumberAnimation {
@@ -8352,7 +8395,7 @@ ApplicationWindow {
                     property: "scale"
                     from: window.motion(1) > 0 ? 0.96 : 1
                     to: 1
-                    duration: window.motion(150)
+                    duration: window.motion(Ix.short)
                     easing.type: Easing.OutCubic
                 }
             }
@@ -8382,6 +8425,77 @@ ApplicationWindow {
         }
     }
 
+
+    // Undo toast: reversible destructive actions happen at once and offer
+    // Undo (Ctrl+Z) for Ix.undoMs instead of asking first.
+    Rectangle {
+        id: undoToast
+        objectName: "undoToast"
+        readonly property bool shown: window.undoText.length > 0
+        parent: Overlay.overlay
+        z: 100
+        width: toastRow.implicitWidth + 28
+        height: 44
+        x: (parent.width - width) / 2
+        y: parent.height - height - 20 + (shown ? 0 : 10)
+        radius: window.uiRadius + 2
+        color: theme.background
+        border.width: 1
+        border.color: Qt.alpha(theme.foreground, 0.22)
+        opacity: shown ? 1 : 0
+        visible: opacity > 0
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: window.undoText
+        Behavior on opacity { NumberAnimation { duration: window.motion(undoToast.shown ? Ix.short : Ix.exit(Ix.short)); easing.type: undoToast.shown ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on y { NumberAnimation { duration: window.motion(undoToast.shown ? Ix.medium : Ix.exit(Ix.short)); easing.type: undoToast.shown ? Easing.OutBack : Easing.InCubic; easing.overshoot: Ix.foldOvershoot } }
+
+        RowLayout {
+            id: toastRow
+            anchors.centerIn: parent
+            spacing: 12
+            RelayLabel {
+                text: window.undoText
+                font.pixelSize: 12
+                font.weight: Font.Medium
+            }
+            ActionButton {
+                text: qsTr("Undo")
+                hint: "Ctrl+Z"
+                active: true
+                buttonHeight: 28
+                onClicked: window.finishUndo(false)
+            }
+        }
+
+        // Time left before the action is final.
+        Rectangle {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: parent.radius
+            anchors.bottomMargin: 1
+            height: 2
+            radius: 1
+            color: Qt.alpha(theme.accent, 0.7)
+            width: 0
+            NumberAnimation on width {
+                id: undoCountdown
+                running: false
+                duration: Ix.undoMs
+            }
+            Connections {
+                target: undoTimer
+                function onRunningChanged() {
+                    undoCountdown.stop()
+                    if (undoTimer.running && window.motion(1) > 0) {
+                        undoCountdown.from = undoToast.width - undoToast.radius * 2
+                        undoCountdown.to = 0
+                        undoCountdown.start()
+                    }
+                }
+            }
+        }
+    }
+
     Dialog {
         id: help
         implicitWidth: 440
@@ -8393,14 +8507,14 @@ ApplicationWindow {
         focus: true
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: window.motion(1) > 0 ? 0.0 : 1.0; to: 1.0; duration: window.motion(145); easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: window.motion(1) > 0 ? 0.955 : 1.0; to: 1.0; duration: window.motion(165); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "opacity"; from: window.motion(1) > 0 ? 0.0 : 1.0; to: 1.0; duration: window.motion(Ix.short); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: window.motion(1) > 0 ? Ix.foldFrom : 1.0; to: 1.0; duration: window.motion(Ix.medium); easing.type: Easing.OutBack; easing.overshoot: Ix.foldOvershoot }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: window.motion(105); easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: window.motion(1) > 0 ? 0.97 : 1.0; duration: window.motion(105); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: window.motion(Ix.exit(Ix.short)); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: window.motion(1) > 0 ? 0.97 : 1.0; duration: window.motion(Ix.exit(Ix.short)); easing.type: Easing.InCubic }
             }
         }
         background: Rectangle {

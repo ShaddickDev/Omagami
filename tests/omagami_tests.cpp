@@ -616,6 +616,24 @@ private slots:
         QCOMPARE(translator.translate("Main", "%n files", nullptr, 21), QString("%n files"));
     }
 
+    void motionUsesInteractionTokens() {
+        // Timings come from Interaction.js (docs/interaction-language-plan.md),
+        // so the app keeps one motion scale. motion(1) only asks whether
+        // animations are on; the recording pulse is the one ambient effect.
+        const QString sources = QFileInfo(QFINDTESTDATA("../src/Main.qml")).absolutePath();
+        const QRegularExpression raw(R"(motion\((?!1\))\d+\)|duration:\s*(?!550\b)\d+)");
+        QStringList problems;
+        for (const QString &name : {QStringLiteral("Main.qml"), QStringLiteral("Hud.qml")}) {
+            QFile file(sources + "/" + name);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QStringList lines = QString::fromUtf8(file.readAll()).split('\n');
+            for (int i = 0; i < lines.size(); ++i)
+                if (raw.match(lines[i]).hasMatch())
+                    problems << QString("%1:%2: %3").arg(name).arg(i + 1).arg(lines[i].trimmed());
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
     void englishCatalogListsEveryString() {
         // en.json is what translators work from: every text the sources
         // translate is in it, as itself or, when counted, as its English

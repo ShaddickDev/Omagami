@@ -1,6 +1,6 @@
 # Omagami Interaction Language: revamp plan
 
-Status: draft v0 · 2026-12-08
+Status: v1 in the app (branch `interaction-overhaul`) · 2026-12-08
 
 The goal is to keep Omagami's identity exactly as it is and rebuild its **interactive language**: how things respond, move, take focus and recover from mistakes. The result is one documented set of rules, shared by the app (`src/`) and the shell plugin (`share/shell-plugin/`).
 
@@ -169,6 +169,18 @@ Each phase ships on its own and leaves the app working.
 **Optional enabler:** split `Main.qml` (8,458 lines) into `components/` and `pages/` during Phase 1. This would make the migration far easier, but it isn't needed for the design.
 
 ---
+
+## 7a. Done in v1 (app + HUD; shell plugin not yet)
+
+- `src/Interaction.js` holds every token. All 120+ app and HUD timings now use it, and `motionUsesInteractionTokens` fails the build on a raw number.
+- Exit curve (`InCubic`, ×0.7) on the help dialog and the toast. The move curve (`InOutCubic`) on segmented-bar creases, toggle thumbs and display-canvas pans; the canvas pans now also respect the animations setting.
+- The fold (`OutBack` 0.6 from 0.955) on the HUD dock and the help dialog.
+- A `FocusRing` (2 px, 2 px out, 3:1 fallback) on `ActionButton`, segmented items and `TogglePill`. Focus no longer just recolours borders.
+- `ActionButton` uses the state layers. Buttons, segments and switches have `Accessible` roles and names.
+- `SettingToggleRow`: clicking the label toggles the switch.
+- Deleting a downloaded wallpaper happens at once with an **Undo** toast (6 s, `Ctrl+Z`) instead of a confirm step. The file is only removed when the toast expires or the window closes.
+
+Still to do: Full/Reduced/Off motion, Tab order + arrow keys per page, busy/progress states, undo for the other destructive actions, and the shell plugin.
 
 ## 8. Decisions needed from Luke
 

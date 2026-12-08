@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Interaction.js" as Ix
 
 ApplicationWindow {
     id: hud
@@ -326,23 +327,24 @@ ApplicationWindow {
                 property: "angle"
                 from: hud.motion(1) > 0 ? -14 : 0
                 to: 0
-                duration: hud.motion(145)
+                duration: hud.motion(Ix.short)
                 easing.type: Easing.OutCubic
             }
             NumberAnimation {
                 target: dockPill
                 property: "scale"
-                from: hud.motion(1) > 0 ? 0.955 : 1.0
+                from: hud.motion(1) > 0 ? Ix.foldFrom : 1.0
                 to: 1.0
-                duration: hud.motion(140)
-                easing.type: Easing.OutCubic
+                duration: hud.motion(Ix.short)
+                easing.type: Easing.OutBack
+                easing.overshoot: Ix.foldOvershoot
             }
             NumberAnimation {
                 target: dockPill
                 property: "opacity"
                 from: hud.motion(1) > 0 ? 0.45 : 1.0
                 to: 1.0
-                duration: hud.motion(115)
+                duration: hud.motion(Ix.short)
                 easing.type: Easing.OutCubic
             }
         }
@@ -373,12 +375,12 @@ ApplicationWindow {
                 property: "x"
                 from: -hudCrease.width
                 to: dockPill.width + hudCrease.width * 0.4
-                duration: hud.motion(220)
+                duration: hud.motion(Ix.medium)
                 easing.type: Easing.OutCubic
             }
             SequentialAnimation {
-                NumberAnimation { target: hudCrease; property: "opacity"; from: 0; to: hud.motion(1) > 0 ? 1.0 : 0; duration: hud.motion(65); easing.type: Easing.OutQuad }
-                NumberAnimation { target: hudCrease; property: "opacity"; to: 0; duration: hud.motion(155); easing.type: Easing.OutCubic }
+                NumberAnimation { target: hudCrease; property: "opacity"; from: 0; to: hud.motion(1) > 0 ? 1.0 : 0; duration: hud.motion(Ix.micro); easing.type: Easing.OutQuad }
+                NumberAnimation { target: hudCrease; property: "opacity"; to: 0; duration: hud.motion(Ix.short); easing.type: Easing.OutCubic }
             }
         }
         readonly property real tintWeight: Math.max(0.0, Math.min(0.5, backend.accentTint / 100.0))
@@ -435,7 +437,7 @@ ApplicationWindow {
                     model: hud.displayFrames
                     currentIndex: hud.selectedIndex
                     highlightFollowsCurrentItem: true
-                    highlightMoveDuration: hud.motion(110)
+                    highlightMoveDuration: hud.motion(Ix.micro)
 
                     WheelHandler {
                         enabled: iconList.interactive
@@ -472,7 +474,7 @@ ApplicationWindow {
                             property: "angle"
                             from: hud.motion(1) > 0 ? (hud.lastStepDir * 10) : 0
                             to: 0
-                            duration: hud.motion(145)
+                            duration: hud.motion(Ix.short)
                             easing.type: Easing.OutCubic
                         }
                         Connections {
@@ -533,8 +535,8 @@ ApplicationWindow {
                             height: 60
                             scale: iconTile.selected ? 1.07 : 0.96
                             opacity: iconTile.isMinimized && !iconTile.selected ? 0.55 : (iconTile.selected ? 1.0 : 0.86)
-                            Behavior on scale { NumberAnimation { duration: hud.motion(110); easing.type: Easing.OutCubic } }
-                            Behavior on opacity { NumberAnimation { duration: hud.motion(110); easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: hud.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: hud.motion(Ix.micro); easing.type: Easing.OutCubic } }
 
                             // Crisp themed monogram badge when no icon image is available
                             Rectangle {
@@ -634,7 +636,7 @@ ApplicationWindow {
                         property: "scale"
                         from: hud.motion(1) > 0 ? 0.965 : 1.0
                         to: 1.0
-                        duration: hud.motion(115)
+                        duration: hud.motion(Ix.short)
                         easing.type: Easing.OutCubic
                     }
                     NumberAnimation {
@@ -642,7 +644,7 @@ ApplicationWindow {
                         property: "opacity"
                         from: hud.motion(1) > 0 ? 0.62 : 1.0
                         to: 1.0
-                        duration: hud.motion(105)
+                        duration: hud.motion(Ix.micro)
                         easing.type: Easing.OutCubic
                     }
                 }
