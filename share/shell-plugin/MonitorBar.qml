@@ -68,12 +68,6 @@ Item {
     return isFinite(h) && h > 0 ? Math.round(h) : 0
   }
   readonly property int baseBarSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
-  // Every element on the bar is its own tile: a faint plate per widget with a
-  // gap between, so nothing reads as part of its neighbour.
-  readonly property int tileGap: Style.space(4)
-  readonly property int tileRadius: Math.min(Style.space(4), Style.cornerRadius) + Style.space(2)
-  readonly property color tileFill: Qt.alpha(Commons.Color.bar.text, 0.05)
-  readonly property color tileEdge: Qt.alpha(Commons.Color.bar.text, 0.11)
   readonly property int barSize: requestedHeight > 0 ? Math.max(baseBarSize, Math.min(80, requestedHeight)) : baseBarSize
   readonly property int outerGap: (barStyle === "pill" || (backgroundMode !== "transparent" && widthPercent < 100))
     ? Math.round(Style.space(8)) : 0
@@ -269,7 +263,7 @@ Item {
         var canon = canonicalWidgetId(entryId(entry))
         if (!canon) continue
         var hasComp = (widgets && widgets[canon] && widgets[canon].component)
-          || (canon === "luke.omagami" && !!omagamiComp)
+          || ((canon === "luke.omagami" || isWorkspacesId(canon)) && !!omagamiComp)
         if (!hasComp) return false
       }
     }
@@ -346,7 +340,7 @@ Item {
     var widgets = barWidgetRegistry ? barWidgetRegistry.widgets : null
     if (widgets && widgets[canon] && widgets[canon].component)
       return widgets[canon].component
-    if (canon === "luke.omagami" && root.omagamiWidgetComponent)
+    if ((canon === "luke.omagami" || isWorkspacesId(canon)) && root.omagamiWidgetComponent)
       return root.omagamiWidgetComponent
     return null
   }
@@ -632,9 +626,30 @@ Item {
     }
   }
 
+  // The workspaces slot is drawn by Omagami's own workspace strip, as a bar
+  // element of its own. Other workspace widgets are still hidden.
+  function isWorkspacesId(id) {
+    return canonicalWidgetId(id) === "omarchy.workspaces"
+  }
   function isHiddenBarId(id) {
     var canon = canonicalWidgetId(id)
-    return canon === "yakumy.station" || canon === "omarchy.workspaces" || canon.endsWith(".workspaces")
+    return canon === "yakumy.station" || (canon !== "omarchy.workspaces" && canon.endsWith(".workspaces"))
+  }
+  // Whether the layout gives the workspaces their own element; if not, the
+  // Omagami mark carries them, so they never go missing.
+  readonly property bool hasWorkspacesEntry: {
+    var sections = ["left", "centerBegin", "center", "centerEnd", "right", "tray"]
+    for (var s = 0; s < sections.length; s++) {
+      var keys = layoutKeys[sections[s]] || []
+      for (var i = 0; i < keys.length; i++)
+        if (isWorkspacesId(entryId(layoutEntries[keys[i]]))) return true
+    }
+    return false
+  }
+  function omagamiPartFor(canon) {
+    if (isWorkspacesId(canon)) return "spaces"
+    if (canon === "luke.omagami") return hasWorkspacesEntry ? "mark" : "both"
+    return ""
   }
 
   function visibleToRawIndex(rawList, visualIndex) {
@@ -900,8 +915,9 @@ Item {
         var list = config.bar.layout[fromRegion]
         var rawIdx = visibleToRawIndex(list, fromIndex)
         if (rawIdx < 0 || rawIdx >= list.length) return
-        if (sourceCanon === "luke.omagami") {
-          // Tuck Omagami into the tray rather than stranding bar controls.
+        if (sourceCanon === "luke.omagami" || isWorkspacesId(sourceCanon)) {
+          // Tuck Omagami (or its workspaces) into the tray rather than
+          // stranding bar controls.
           if (fromRegion !== "tray") {
             var moved = list.splice(rawIdx, 1)[0]
             config.bar.layout.tray.push(moved)
@@ -956,6 +972,8 @@ Item {
   }
 
   function isPanelWidget(item) {
+    // Omagami's workspaces strip shares the widget but opens no panel.
+    if (item && item.part === "spaces") return false
     return !!item && typeof item.open === "function" && typeof item.close === "function"
       && ("opened" in item || "panelOpen" in item)
   }
@@ -1145,7 +1163,7 @@ Item {
       var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
       var omagamiComp = root.omagamiWidgetComponent
       if (!canonId) return null
-      if (canonId === "luke.omagami" && omagamiComp)
+      if ((canonId === "luke.omagami" || root.isWorkspacesId(canonId)) && omagamiComp)
         return omagamiComp
       if (widgets && widgets[canonId] && widgets[canonId].component)
         return widgets[canonId].component
@@ -1201,9 +1219,13 @@ Item {
       if ("fixedEdge" in target) target.fixedEdge = host.fixedEdge
       if ("inTraySection" in target) target.inTraySection = host.inTraySection
       if ("underFullscreen" in target) target.underFullscreen = root.underFullscreen
-      if ("bar" in target) target.bar = host.firstParty
-        ? root : root.pluginBarApiFor(host.canonId, host.moduleName)
-      if ("moduleName" in target) target.moduleName = host.moduleName
+      var part = root.omagamiPartFor(host.canonId)
+      if ("part" in target && part) target.part = part
+      // The workspaces strip is Omagami's, so it talks to the bar as Omagami.
+      if ("bar" in target) target.bar = part === "spaces"
+        ? root.pluginBarApiFor("luke.omagami", "luke.omagami")
+        : host.firstParty ? root : root.pluginBarApiFor(host.canonId, host.moduleName)
+      if ("moduleName" in target && part !== "spaces") target.moduleName = host.moduleName
       if ("settings" in target) target.settings = host.moduleSettings
     }
 
@@ -1215,6 +1237,7 @@ Item {
 
     Connections {
       target: root
+      function onHasWorkspacesEntryChanged() { host.injectProps() }
       function onUnderFullscreenChanged() {
         if (host.activeItem && "underFullscreen" in host.activeItem)
           host.activeItem.underFullscreen = root.underFullscreen
@@ -1312,21 +1335,6 @@ Item {
       widgetPool.release(slotHost)
       root.unregisterDragSlot(slotHost)
       root.unregisterWidget(regRecord)
-    }
-
-    // The tile behind this element. A widget that holds several elements
-    // (Omagami's mark and workspaces) draws one per element itself.
-    readonly property bool ownTiles: !!item && item.drawsOwnTiles === true
-    Rectangle {
-      z: -1
-      visible: region !== "tray" && !slotHost.ownTiles && slotHost.itemW > 0 && slotHost.itemH > 0
-      anchors.centerIn: parent
-      width: root.vertical ? Math.min(slotHost.width, Math.max(0, root.barSize - Style.space(2))) : slotHost.width
-      height: root.vertical ? slotHost.height : Math.min(slotHost.height, Math.max(0, root.barSize - Style.space(2)), Style.space(26))
-      radius: root.tileRadius
-      color: root.tileFill
-      border.width: 1
-      border.color: root.tileEdge
     }
 
     Item {
@@ -1861,8 +1869,8 @@ Item {
         GridLayout {
           id: leftSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: root.tileGap
-          columnSpacing: root.tileGap
+          rowSpacing: 0
+          columnSpacing: 0
           width: implicitWidth
           height: implicitHeight
           x: root.vertical ? Math.round((contentArea.width - width) / 2) : 0
@@ -1884,8 +1892,8 @@ Item {
         GridLayout {
           id: centerSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: root.tileGap
-          columnSpacing: root.tileGap
+          rowSpacing: 0
+          columnSpacing: 0
           width: implicitWidth
           height: implicitHeight
           x: {
@@ -1923,8 +1931,8 @@ Item {
         GridLayout {
           id: centerBeginSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: root.tileGap
-          columnSpacing: root.tileGap
+          rowSpacing: 0
+          columnSpacing: 0
           width: implicitWidth
           height: implicitHeight
           x: root.vertical
@@ -1950,8 +1958,8 @@ Item {
         GridLayout {
           id: centerEndSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: root.tileGap
-          columnSpacing: root.tileGap
+          rowSpacing: 0
+          columnSpacing: 0
           width: implicitWidth
           height: implicitHeight
           x: root.vertical
@@ -1977,8 +1985,8 @@ Item {
         GridLayout {
           id: rightSection
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-          rowSpacing: root.tileGap
-          columnSpacing: root.tileGap
+          rowSpacing: 0
+          columnSpacing: 0
           width: implicitWidth
           height: implicitHeight
           x: root.vertical ? Math.round((contentArea.width - width) / 2) : Math.max(0, Math.round(contentArea.width - width))
