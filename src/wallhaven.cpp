@@ -315,13 +315,13 @@ void Backend::searchWallhaven(const QVariantMap &filters, int page) {
             return;
         }
         if (reply->error() != QNetworkReply::NoError) {
-            m_wallhavenError = tr("Could not reach wallhaven.cc.");
+            m_wallhavenError = tr("Couldn't reach wallhaven.cc. Check your connection and try again.");
             emit wallhavenChanged();
             return;
         }
         const QByteArray payload = reply->read(maxSearchBytes + 1);
         if (payload.isEmpty() || payload.size() > maxSearchBytes) {
-            m_wallhavenError = tr("Could not reach wallhaven.cc.");
+            m_wallhavenError = tr("Wallhaven sent back something unexpected. Try again in a moment.");
             emit wallhavenChanged();
             return;
         }
@@ -365,16 +365,16 @@ void Backend::downloadWallhaven(const QString &id, bool apply) {
     const QVariantMap item = m_wallhavenById.value(id);
     const QString source = item.value("path").toString();
     if (!isWallhavenFullUrl(source, id)) {
-        setError(tr("That wallpaper is no longer in the results. Search again."));
+        setError(tr("That wallpaper isn't in the results any more. Search again to find it."));
         return;
     }
     if (item.value("fileSize").toLongLong() > maxImageBytes) {
-        setError(tr("That wallpaper is too large to download."));
+        setError(tr("That wallpaper is too large to download here. Pick a smaller one, or set a resolution filter."));
         return;
     }
     const QString directory = wallhavenDirectory();
     if (directory.isEmpty() || !QDir().mkpath(directory)) {
-        setError(tr("Could not create the wallpaper folder for this theme."));
+        setError(tr("Couldn't create a wallpaper folder for this theme. Check that the theme folder is writable."));
         return;
     }
     setError({});
@@ -392,23 +392,37 @@ void Backend::downloadWallhaven(const QString &id, bool apply) {
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Omagami/0.1"));
     req.setTransferTimeout(120000);
     auto *reply = m_network.get(req);
-    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64 total) {
-        if (received > maxImageBytes || total > maxImageBytes)
+    m_wallhavenDownloads.insert(id, reply);
+    m_wallhavenProgress.insert(id, -1.0);
+    emit wallhavenProgressChanged();
+    connect(reply, &QNetworkReply::downloadProgress, this, [this, reply, id](qint64 received, qint64 total) {
+        if (received > maxImageBytes || total > maxImageBytes) {
             reply->abort();
+            return;
+        }
+        m_wallhavenProgress.insert(id, total > 0 ? double(received) / double(total) : -1.0);
+        emit wallhavenProgressChanged();
     });
     connect(reply, &QNetworkReply::finished, this, [this, reply, id, target, apply] {
         reply->deleteLater();
         m_wallhavenDownloading.remove(id);
+        m_wallhavenDownloads.remove(id);
+        m_wallhavenProgress.remove(id);
+        emit wallhavenProgressChanged();
+        if (m_wallhavenCancelled.remove(id)) {
+            emit wallhavenLibraryChanged();
+            return;
+        }
         const QByteArray body = reply->error() == QNetworkReply::NoError ? reply->read(maxImageBytes + 1) : QByteArray{};
         if (body.isEmpty() || body.size() > maxImageBytes || !isWallhavenImage(body.left(8))) {
             emit wallhavenLibraryChanged();
-            setError(tr("Could not download the wallpaper from wallhaven.cc."));
+            setError(tr("Couldn't download that wallpaper from wallhaven.cc. Check your connection and try again."));
             return;
         }
         QSaveFile out(target);
         if (!out.open(QIODevice::WriteOnly) || out.write(body) != body.size() || !out.commit()) {
             emit wallhavenLibraryChanged();
-            setError(tr("Could not save the wallpaper."));
+            setError(tr("Couldn't save the wallpaper to the theme folder. Check there's free disk space and try again."));
             return;
         }
         refreshWallhavenLibrary();
@@ -418,6 +432,26 @@ void Backend::downloadWallhaven(const QString &id, bool apply) {
     });
 }
 
+void Backend::cancelWallhavenDownload(const QString &id) {
+    const QPointer<QNetworkReply> reply = m_wallhavenDownloads.value(id);
+    if (!reply)
+        return;
+    m_wallhavenCancelled.insert(id);
+    reply->abort();
+}
+
+void Backend::cancelWallhavenSearch() {
+    if (!m_wallhavenReply)
+        return;
+    auto *reply = m_wallhavenReply.data();
+    m_wallhavenReply.clear();
+    reply->disconnect(this);
+    reply->abort();
+    reply->deleteLater();
+    m_wallhavenLoading = false;
+    emit wallhavenChanged();
+}
+
 void Backend::deleteWallhaven(const QString &path) {
     const QString directory = wallhavenDirectory();
     const QFileInfo info(path);
@@ -425,12 +459,12 @@ void Backend::deleteWallhaven(const QString &path) {
     if (directory.isEmpty() || parent.isEmpty() || info.isSymLink() || !info.isFile()
         || QFileInfo(info.absolutePath()).canonicalFilePath() != parent
         || !libraryFileRx().match(info.fileName()).hasMatch()) {
-        setError(tr("Only wallpapers downloaded from wallhaven.cc can be deleted here."));
+        setError(tr("Only wallpapers downloaded from wallhaven.cc can be deleted here. Remove other files in your file manager."));
         return;
     }
     const bool wasActive = !m_currentBackground.isEmpty() && info.canonicalFilePath() == m_currentBackground;
     if (!QFile::remove(info.absoluteFilePath())) {
-        setError(tr("Could not delete the wallpaper."));
+        setError(tr("Couldn't delete that wallpaper. Check you have permission to change the theme folder."));
         return;
     }
     setError({});

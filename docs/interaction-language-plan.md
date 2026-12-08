@@ -1,6 +1,6 @@
 # Omagami Interaction Language: revamp plan
 
-Status: v1 in the app (branch `interaction-overhaul`) · 2026-12-08
+Status: all phases done (branch `interaction-overhaul`) · 2026-12-08
 
 The goal is to keep Omagami's identity exactly as it is and rebuild its **interactive language**: how things respond, move, take focus and recover from mistakes. The result is one documented set of rules, shared by the app (`src/`) and the shell plugin (`share/shell-plugin/`).
 
@@ -166,7 +166,7 @@ Each phase ships on its own and leaves the app working.
 - Apply phases 1–4 to `share/shell-plugin/*.qml` (space pills, bar widget menu).
 - A contrast test: render the state layers against every installed theme and assert text ≥ 4.5:1 and focus ring/borders ≥ 3:1.
 
-**Optional enabler:** split `Main.qml` (8,458 lines) into `components/` and `pages/` during Phase 1. This would make the migration far easier, but it isn't needed for the design.
+**Enabler (done in v2):** `Main.qml` is split into `components/` and `pages/`.
 
 ---
 
@@ -180,14 +180,28 @@ Each phase ships on its own and leaves the app working.
 - `SettingToggleRow`: clicking the label toggles the switch.
 - Deleting a downloaded wallpaper happens at once with an **Undo** toast (6 s, `Ctrl+Z`) instead of a confirm step. The file is only removed when the toast expires or the window closes.
 
-Still to do: Full/Reduced/Off motion, Tab order + arrow keys per page, busy/progress states, undo for the other destructive actions, and the shell plugin.
+## 7b. Done in v2
 
-## 8. Decisions needed from Luke
+- **Split:** `Main.qml` went from 8,572 lines to about 1,800. The 12 shared controls are in `src/components/` and the 4 pages in `src/pages/` (`WorkspacesPage`, `SettingsPage`, `DisplaysPage`, `ThemesPage`). A page exports the few items the window needs (such as `results` and `searchField`) as aliases, and `Main.qml` re-exports them under the same names. The token lint and the string-catalog test now scan every folder in `src/`.
+- **Motion setting:** `backend.motion` is `full`, `reduced` or `off`. `motion(ms)` only moves things under Full. The new `fade(ms)` keeps the fold and page-change opacity as a 90 ms fade under Reduced (`Ix.reducedFade`). The crease sheen and canvas pans only run under Full. Settings › Appearance has a three-way control with a one-line description of each option.
+- **Undo instead of confirm:** *Reset appearance & behavior* acts at once. The backend snapshots the files it rewrites, and `undoResetSettings()` restores them. *Remove theme* hides the theme straight away and removes it only when the toast expires or the window closes. The remove chip is now a 20 px button with a 28 px hit area, a focus ring, keyboard activation and an accessible name.
 
-1. **The `fold` overshoot:** do we want the playful touch, or should everything stay at the calmer `OutCubic`?
-2. **Undo vs confirm:** OK to drop the confirms for reset and wallpaper or theme delete in favour of undo?
-3. **The motion setting:** should Full/Reduced/Off replace the current on/off toggle?
-4. **Splitting `Main.qml`:** do it with Phase 1, or leave it?
+## 7c. Done in v3: every phase
+
+- **Phase 1, controls:** `components/Pressable.qml` turns any custom chip, card or tile into a full control: a hit area of at least 24 px, hover and press layers, a click that lands on release, Tab focus with the ring, Return/Enter/Space, and an accessible role and name. Pressables that share a `group` (thumbnail grids, colour swatches, theme cards) also move between each other with the arrow keys. Every hand-made `TapHandler`/`MouseArea` button on the pages now uses it. Sliders get a focus ring and a name, and disabled controls use `Ix.disabledOpacity`.
+- **Phase 2, keyboard and accessibility:** each segmented control is one Tab stop; ←/→/↑/↓/Home/End move the choice (mirrored for right-to-left). Displays: each monitor tile is a Tab stop, arrows move it a display-width or height over and Shift+arrows nudge it 10 px (a keyboard alternative to dragging, WCAG 2.5.7); the scale track and rotation dial get rings, roles and Home/End. Lists that are already driven by the arrow keys (results, spaces, the HUD) stay one Tab stop and get list roles, item names and selection. Every text field is named. Tooltips wait 500 ms and also appear on keyboard focus. `everyTabStopIsNamedAndShowsFocus` walks Tab through every page and sub-tab and fails on a stop that is hidden, unnamed, shows no ring, or traps focus.
+- **Phase 3, feedback and safety:** wallpaper downloads show a percentage and a bar, and their Set button becomes Cancel; a wallhaven search's Refresh becomes Cancel; a theme install shows a bar on every Themes tab with Cancel. Installs run in their own process group, so Cancel also stops `git`. `ProgressStrip` is the one progress bar; under Reduced/Off it holds still. **Safe apply** now covers switching bars, hiding a bar and moving it to another edge: the toast counts down with **Keep** / **Revert**, and the timeout, Esc or Ctrl+Z revert. Every backend error now says what happened and what to do next (all three catalogs updated).
+- **Phase 4, signature motion:** the Displays mode list folds down from its box; everything else already did (v1/v2).
+- **Phase 5, bar parity and contrast:** the plugin and tray widget ship a byte-identical copy of `Interaction.js` and time everything as `Style.duration(Ix.<token>)`. Omarchy's own animation switch still applies, and the shell's no-ease-in, no-bounce rule wins over our fold. Quick-control chips and segments are Tab stops with a ring, Return/Space, arrow keys (`Util.readingKey`) and names; workspace pills are named. `barPluginSharesTheInteractionLanguage` keeps the copies in step. `Theme` now computes `accentText`, `dangerText` and `subtleText` so that they read at 4.5:1 on the surfaces they're drawn on, including the selected and danger tints. `stateLayersKeepContrastInEveryInstalledTheme` checks every installed Omarchy theme (24 at the time; before the fix, 29 pairs failed).
+
+Note: the live plugin in `~/.config/omarchy/plugins` had newer work (whole-bar drag, the fixed-thickness surface, left-click toggle) than the repo. v3 adopted it as the base before making these changes.
+
+## 8. Decisions (settled 2026-12-08)
+
+1. **Fold overshoot:** keep it, for the HUD, popups and the bar menu only.
+2. **Undo vs confirm:** undo wherever the action can be reversed. Reset settings, theme removal and wallpaper delete act at once with an Undo toast. Only *Remove Omagami* keeps a confirm, because it can't be undone.
+3. **Motion setting:** Full / Reduced / Off replaces the on/off toggle. Old settings files carry over (`animations:false` means Off).
+4. **Main.qml:** split before the later phases (done in v2).
 
 ---
 

@@ -10,8 +10,12 @@ var micro = 90      // hover/press colour, border, press scale
 var short = 150     // toggles, chips, selection moving, tooltips
 var medium = 240    // cards, page change, popup enter, canvas pans
 var long = 360      // panel fold-out; the most any UI motion takes
+var busyLoop = 1100 // one sweep of an unknown-length progress bar (only under Full)
 
 // Exits run faster than entrances, so dismissing never feels sluggish.
+// Under Reduced motion, fold and crease become a plain fade this long.
+var reducedFade = 90
+
 var exitFactor = 0.7
 function exit(ms) { return Math.round(ms * exitFactor) }
 
@@ -30,6 +34,7 @@ var pressed = 0.10
 var selected = 0.18       // accent alpha for a selected/active item
 var disabledContent = 0.38
 var disabledFill = 0.035
+var disabledOpacity = 0.45 // whole-control fade for composite controls
 var pressScale = 0.98
 
 // Focus ring: drawn outside the control, keyboard focus only.
@@ -39,8 +44,14 @@ var ringOffset = 2
 // Smallest pointer target (WCAG 2.5.8); grow the hit area, not the visuals.
 var minTarget = 24
 
+// Tooltips wait this long on hover, and never hold the only copy of anything.
+var tooltipDelay = 500
+
 // How long an undo offer stays up.
 var undoMs = 6000
+
+// How long a risky change waits for Keep before it reverts by itself.
+var safeApplyMs = 12000
 
 function luminance(c) {
     function lin(v) { return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }

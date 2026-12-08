@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Interaction.js" as Ix
 
 BarWidget {
   id: root
@@ -840,7 +841,7 @@ BarWidget {
             : pillArea.containsMouse ? Util.alpha(root.fg, 0.12) : "transparent"
           border.width: wsPill.isActive ? 1 : 0
           border.color: Util.alpha(root.accent, 0.7)
-          Behavior on color { ColorAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic } }
+          Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
 
           Text {
             id: pillText
@@ -854,6 +855,11 @@ BarWidget {
               : wsPill.isOccupied ? root.fg : Util.alpha(root.fg, 0.45)
           }
         }
+
+        Accessible.role: Accessible.Button
+        Accessible.name: wsPill.tipText || wsPill.labelText
+        Accessible.checked: wsPill.isActive
+        Accessible.onPressAction: if (wsPill.pillData) root.activatePill(wsPill.pillData)
 
         MouseArea {
           id: pillArea
@@ -870,6 +876,20 @@ BarWidget {
 
   readonly property real uiRadius: Style.cornerRadius > 0 ? Math.min(8, Style.cornerRadius) : 6
 
+  // Keyboard focus ring for the panel's controls: 2 px, 2 px outside, in the
+  // accent, shown only for keyboard focus (a click never gives these focus).
+  component PanelFocusRing: Rectangle {
+    property bool shown: false
+    property real controlRadius: 0
+    anchors.fill: parent
+    anchors.margins: -(Ix.ringWidth + Ix.ringOffset)
+    radius: controlRadius > 0 ? controlRadius + Ix.ringWidth + Ix.ringOffset : 0
+    color: "transparent"
+    border.width: Ix.ringWidth
+    border.color: Ix.ringColor(Commons.Color.accent, Commons.Color.popups.text, Commons.Color.popups.background)
+    visible: shown
+  }
+
   // Reusable small button inside the popup card (supports primary, subtle, and borderless ghost variants).
   component QuickChip: Rectangle {
     id: chip
@@ -881,6 +901,16 @@ BarWidget {
 
     implicitHeight: Style.space(28)
     implicitWidth: chipText.implicitWidth + Style.space(16)
+    // Same contract as the app's controls (docs/interaction-language-plan.md §5).
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: label
+    Accessible.checkable: selected
+    Accessible.checked: selected
+    Accessible.onPressAction: chip.triggered()
+    Keys.onReturnPressed: chip.triggered()
+    Keys.onEnterPressed: chip.triggered()
+    Keys.onSpacePressed: chip.triggered()
     radius: root.uiRadius
     color: primary
       ? (chipMouse.pressed ? Qt.darker(Commons.Color.accent, 1.12)
@@ -889,19 +919,19 @@ BarWidget {
       : selected
         ? Util.alpha(Commons.Color.accent, 0.24)
         : ghost
-          ? (chipMouse.pressed ? Util.alpha(Commons.Color.popups.text, 0.16)
-             : chipMouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.10)
+          ? (chipMouse.pressed ? Util.alpha(Commons.Color.popups.text, Ix.pressed * 1.5)
+             : chipMouse.containsMouse ? Util.alpha(Commons.Color.popups.text, Ix.hover * 2)
              : "transparent")
-          : (chipMouse.pressed ? Util.alpha(Commons.Color.popups.text, 0.18)
-             : chipMouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.13)
+          : (chipMouse.pressed ? Util.alpha(Commons.Color.popups.text, 0.07 + Ix.pressed)
+             : chipMouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.07 + Ix.hover)
              : Util.alpha(Commons.Color.popups.text, 0.07))
     border.width: primary || ghost ? 0 : 1
     border.color: selected
       ? Util.alpha(Commons.Color.accent, 0.55)
       : Util.alpha(Commons.Color.popups.text, 0.12)
-    scale: chipMouse.pressed ? 0.98 : 1.0
-    Behavior on color { ColorAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: Style.duration(80); easing.type: Easing.OutCubic } }
+    scale: chipMouse.pressed ? Ix.pressScale : 1.0
+    Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+    Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
 
     Text {
       id: chipText
@@ -915,7 +945,7 @@ BarWidget {
         : chip.ghost
           ? (chipMouse.containsMouse ? Commons.Color.popups.text : Util.alpha(Commons.Color.popups.text, 0.78))
           : Commons.Color.popups.text
-      Behavior on color { ColorAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic } }
+      Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
     }
 
     MouseArea {
@@ -925,6 +955,8 @@ BarWidget {
       cursorShape: Qt.PointingHandCursor
       onClicked: chip.triggered()
     }
+
+    PanelFocusRing { shown: chip.activeFocus; controlRadius: chip.radius }
   }
 
   // Modern Web UI recessed segmented control with smoothly sliding elevated thumb.
@@ -958,8 +990,8 @@ BarWidget {
       color: Util.alpha(Commons.Color.popups.text, 0.15)
       border.width: 1
       border.color: Util.alpha(Commons.Color.popups.text, 0.18)
-      Behavior on x { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
-      Behavior on width { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
+      Behavior on x { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+      Behavior on width { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
     }
 
     RowLayout {
@@ -974,7 +1006,30 @@ BarWidget {
         delegate: Item {
           id: segOption
           required property var modelData
+          required property int index
           readonly property bool selected: seg.currentKey === modelData.key
+          // One Tab stop per control; arrows move the choice within it.
+          activeFocusOnTab: selected || activeFocus || (seg.activeIndex < 0 && index === 0)
+          Accessible.role: Accessible.RadioButton
+          Accessible.name: modelData.label
+          Accessible.checkable: true
+          Accessible.checked: selected
+          Accessible.onPressAction: seg.picked(modelData.key)
+          Keys.onPressed: function(event) {
+            var key = Util.readingKey(event)
+            var n = seg.items.length
+            var next = -1
+            if (key === Qt.Key_Right || key === Qt.Key_Down) next = (index + 1) % n
+            else if (key === Qt.Key_Left || key === Qt.Key_Up) next = (index - 1 + n) % n
+            else if (key === Qt.Key_Home) next = 0
+            else if (key === Qt.Key_End) next = n - 1
+            else if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) next = index
+            if (next < 0) return
+            event.accepted = true
+            seg.picked(seg.items[next].key)
+            var target = segRepeater.itemAt(next)
+            if (target) target.forceActiveFocus(Qt.TabFocusReason)
+          }
           Layout.fillWidth: true
           Layout.fillHeight: true
           Layout.preferredWidth: 1
@@ -983,8 +1038,8 @@ BarWidget {
             anchors.fill: parent
             radius: root.uiRadius
             color: !segOption.selected && segOptMouse.containsMouse
-              ? Util.alpha(Commons.Color.popups.text, 0.06) : "transparent"
-            Behavior on color { ColorAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic } }
+              ? Util.alpha(Commons.Color.popups.text, Ix.hover) : "transparent"
+            Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
           }
 
           Text {
@@ -997,7 +1052,7 @@ BarWidget {
             color: segOption.selected
               ? Commons.Color.popups.text
               : (segOptMouse.containsMouse ? Commons.Color.popups.text : Util.alpha(Commons.Color.popups.text, 0.66))
-            Behavior on color { ColorAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
           }
 
           MouseArea {
@@ -1007,6 +1062,8 @@ BarWidget {
             cursorShape: Qt.PointingHandCursor
             onClicked: seg.picked(segOption.modelData.key)
           }
+
+          PanelFocusRing { shown: segOption.activeFocus; controlRadius: root.uiRadius }
         }
       }
     }

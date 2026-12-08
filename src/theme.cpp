@@ -304,28 +304,46 @@ void Theme::rebuildColorCache() {
     const QColor bg = background();
     m_accentForeground = luminance(acc) > .179 ? QColor("black") : QColor("white");
 
-    constexpr double minContrast = 6.5;
-    if (contrastRatio(acc, bg) >= minContrast) {
-        m_accentText = acc;
-        return;
-    }
     const QColor fg = foreground();
+    const bool lightBg = luminance(bg) > .179;
+    // The surfaces these colours sit on, as the UI lays them (alpha over the
+    // background; see src/Interaction.js): the selected tint, the danger
+    // button tint when pressed, and a hovered card.
+    const QColor red = color("red");
+    const QColor selectedTint = blendColors(bg, acc, 0.23);
+    const QColor hoverCard = blendColors(bg, fg, lightBg ? 0.08 : 0.09);
+
+    m_accentText = readable(acc, {{bg, 6.5}, {selectedTint, 4.5}}, fg, bg);
+    // A danger button tints itself with this same colour, so it must read on that too.
+    m_dangerText = readable(red, {{bg, 4.5}}, fg, bg, 0.19, 4.5);
+    m_subtleText = readable(blendColors(bg, fg, 0.74), {{hoverCard, 4.6}, {bg, 4.6}}, fg, bg);
+}
+
+// The colour nearest `start` that meets every (surface, ratio) pair, and, with
+// selfTint, reads on itself laid at that alpha over the background. It moves
+// toward the foreground, or black/white when the foreground itself falls short.
+QColor Theme::readable(const QColor &start, const QList<QPair<QColor, double>> &needs,
+                       const QColor &fg, const QColor &bg, double selfTint, double selfTintRatio) {
+    auto meets = [&](const QColor &c) {
+        for (const auto &need : needs)
+            if (contrastRatio(c, need.first) < need.second)
+                return false;
+        return selfTint <= 0 || contrastRatio(c, blendColors(bg, c, selfTint)) >= selfTintRatio;
+    };
+    if (meets(start))
+        return start;
     const QColor extreme = luminance(bg) > .179 ? QColor("black") : QColor("white");
-    const QColor target = contrastRatio(fg, bg) >= minContrast ? fg : extreme;
-    if (contrastRatio(target, bg) <= contrastRatio(acc, bg)) {
-        m_accentText = acc;
-        return;
-    }
+    const QColor target = meets(fg) ? fg : extreme;
     double lo = 0.0;
     double hi = 1.0;
     for (int i = 0; i < 16; ++i) {
         const double mid = 0.5 * (lo + hi);
-        if (contrastRatio(blendColors(acc, target, mid), bg) >= minContrast)
+        if (meets(blendColors(start, target, mid)))
             hi = mid;
         else
             lo = mid;
     }
-    m_accentText = blendColors(acc, target, hi);
+    return blendColors(start, target, hi);
 }
 
 void Theme::watchStationConfig() {

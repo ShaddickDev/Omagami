@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Interaction.js" as Ix
 
 // Single-monitor bar surface hosted by Omagami's Bar.qml.
 // Each connected display gets its own isolated instance with independent
@@ -174,9 +175,9 @@ Item {
   }
   readonly property color surfaceColor: transparent ? "transparent" : (glassy ? glassBackground : background)
 
-  Behavior on barForeground { ColorAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
-  Behavior on background { ColorAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
-  Behavior on urgent { ColorAnimation { duration: Style.duration(220); easing.type: Easing.OutCubic } }
+  Behavior on barForeground { ColorAnimation { duration: Style.duration(Ix.medium); easing.type: Easing.OutCubic } }
+  Behavior on background { ColorAnimation { duration: Style.duration(Ix.medium); easing.type: Easing.OutCubic } }
+  Behavior on urgent { ColorAnimation { duration: Style.duration(Ix.medium); easing.type: Easing.OutCubic } }
 
   // Memoized per-section layout keyed by stable poolKey so appearance or edge
   // changes never trigger Repeater teardown or widget remounts.
@@ -1255,7 +1256,7 @@ Item {
 
     Behavior on opacity {
       enabled: barWindow.initialRevealed && barWindow.settle === "" && !barWindow.resizeDue
-      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+      NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
     }
 
     property var regRecord: ({ region: slotHost.region, canonId: slotHost.canonId, item: null })
@@ -1337,7 +1338,7 @@ Item {
         ? Math.round(anchorY + (anchorH - height) / 2)
         : (root.position === "top" ? slotHost.height - height - inset : inset)
 
-      Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+      Behavior on opacity { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
     }
 
     // Host `tray` section widgets (e.g. superwhisper.panel, luke.omagami) inside omarchy.tray's drawer.
@@ -1596,11 +1597,11 @@ Item {
 
     // Shown amount (0..1), eased, so every reveal and hide is a smooth fade.
     property real reveal: surfaceShown ? 1 : 0
-    Behavior on reveal { NumberAnimation { duration: Style.duration(170); easing.type: Easing.OutCubic } }
+    Behavior on reveal { NumberAnimation { duration: Style.duration(Ix.medium); easing.type: Easing.OutCubic } }
 
     Timer {
       id: fadeOutTimer
-      interval: Style.duration(185)
+      interval: Style.duration(Ix.medium)
       repeat: false
       onTriggered: {
         if (barWindow.settle !== "fading") return
@@ -1777,25 +1778,25 @@ Item {
 
       Behavior on width {
         enabled: barWindow.canAnimateGeometry
-        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on height {
         enabled: barWindow.canAnimateGeometry
-        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on x {
         enabled: barWindow.canAnimateGeometry
-        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on y {
         enabled: barWindow.canAnimateGeometry
-        NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on radius {
         enabled: barWindow.canAnimateGeometry
-        NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
-      Behavior on color { ColorAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+      Behavior on color { ColorAnimation { duration: Style.duration(Ix.medium); easing.type: Easing.OutCubic } }
 
       // Double-click empty bar space to cycle Solid -> Glassy -> Clear for this display.
       // Drag empty bar space toward any screen edge to move the bar there.
@@ -2013,8 +2014,8 @@ Item {
         radius: 1
         color: Commons.Color.accent
 
-        Behavior on x { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(75); easing.type: Easing.OutCubic } }
-        Behavior on y { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(75); easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
       }
     }
 
@@ -2100,10 +2101,10 @@ Item {
       color: Util.alpha(Commons.Color.accent, 0.16)
       border.width: 2
       border.color: Util.alpha(Commons.Color.accent, 0.8)
-      Behavior on x { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-      Behavior on y { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-      Behavior on width { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-      Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      Behavior on x { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+      Behavior on y { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+      Behavior on width { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+      Behavior on height { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
     }
 
     Item {
@@ -2115,8 +2116,8 @@ Item {
       scale: root.dragRemoveArmed ? 0.82 : 1.0
       opacity: root.dragRemoveArmed ? 0.52 : 0.94
 
-      Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-      Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+      Behavior on scale { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+      Behavior on opacity { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
 
       Rectangle {
         anchors.fill: parent

@@ -1,0 +1,2306 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import "../Interaction.js" as Ix
+import "../components"
+
+// Page 4: Theme Manager, Theme Animations & Bar
+ColumnLayout {
+    property alias themeSearchField: themeSearchField
+    property alias discoverSearchField: discoverSearchField
+    property alias wallhavenSearchField: wallhavenSearchField
+    id: themesPage
+    objectName: "themesPage"
+    spacing: window.cardSpacing
+
+    readonly property var selectedLive: window.selectedLiveMonitor()
+    readonly property var selectedBar: selectedLive ? selectedLive.bar : null
+
+    // Bar vs Installed vs Discover (omarchytheme.com) section tabs
+    SegmentedBar {
+        objectName: "themesTabBar"
+        Layout.fillWidth: true
+        variant: "tabs"
+        currentId: window.themesTab === 0 ? "bar"
+                 : window.themesTab === 1 ? "installed"
+                 : window.themesTab === 2 ? "discover" : "wallhaven"
+        items: [
+            { key: "bar", label: qsTr("Bar") },
+            { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length) },
+            { key: "discover", label: qsTr("Discover · omarchytheme.com") },
+            { key: "wallhaven", label: qsTr("Wallpapers · wallhaven.cc") }
+        ]
+        onPicked: function(value) {
+            if (value === "bar") {
+                window.openThemeBar()
+            } else if (value === "wallhaven") {
+                window.openWallhaven()
+            } else if (value === "discover") {
+                window.openDiscoverThemes()
+            } else {
+                window.openInstalledThemes()
+            }
+        }
+    }
+
+    // A theme install runs in the background; it shows here, on every tab,
+    // with a way out (plan §4.5).
+    Rectangle {
+        objectName: "themeInstallBar"
+        visible: backend.themeInstalling
+        Layout.fillWidth: true
+        implicitHeight: installBarRow.implicitHeight + 16
+        radius: window.cardRadius
+        color: window.cardFill
+        border.width: 1
+        border.color: window.cardBorder
+        RowLayout {
+            id: installBarRow
+            anchors.fill: parent
+            anchors.margins: 8
+            anchors.leftMargin: 12
+            spacing: 12
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                RelayLabel {
+                    Layout.fillWidth: true
+                    text: backend.themeBusySlug.length > 0 && backend.themeBusySlug !== "__install__"
+                        ? qsTr("Installing %1…").arg(backend.themeBusySlug) : qsTr("Installing theme…")
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+                ProgressStrip { Layout.fillWidth: true }
+            }
+            ActionButton {
+                objectName: "cancelThemeInstallButton"
+                text: qsTr("Cancel")
+                buttonHeight: 28
+                onClicked: backend.cancelThemeInstall()
+            }
+        }
+    }
+
+    StackLayout {
+        id: themesStack
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        currentIndex: window.themesTab
+        property int lastTab: 0
+        property real foldStart: 4.5
+        transform: Rotation {
+            id: themesFoldRot
+            origin.x: themesStack.width * 0.5
+            origin.y: themesStack.height * 0.4
+            axis { x: 0; y: 1; z: 0 }
+            angle: 0
+        }
+        onCurrentIndexChanged: {
+            if (window.fade(1) > 0 && currentIndex !== lastTab) {
+                const dir = currentIndex > lastTab ? 1 : -1
+                foldStart = (window.rightToLeft ? -dir : dir) * 4.5
+                themesFoldAnim.restart()
+                origamiEmblem.flap()
+            }
+            lastTab = currentIndex
+        }
+        ParallelAnimation {
+            id: themesFoldAnim
+            NumberAnimation { target: themesFoldRot; property: "angle"; from: themesStack.foldStart; to: 0; duration: window.motion(Ix.short); easing.type: Easing.OutCubic }
+            NumberAnimation { target: themesStack; property: "opacity"; from: window.fade(1) > 0 ? 0.76 : 1.0; to: 1.0; duration: window.fade(Ix.short); easing.type: Easing.OutCubic }
+        }
+
+        // Themes Tab 0: Status Bar customization
+        Flickable {
+            id: themeBarTab
+            objectName: "themeBarTab"
+            clip: true
+            contentWidth: width
+            contentHeight: barTabCol.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+            ColumnLayout {
+                id: barTabCol
+                width: parent.width
+                spacing: window.cardSpacing
+
+                SettingsCard {
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            RelayLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Status bar")
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+                            RelayLabel {
+                                text: backend.activeBarId === "luke.omagami"
+                                    ? qsTr("Per-display controls active")
+                                    : qsTr("Omagami in tray")
+                                font.pixelSize: 11
+                                color: window.subtleForeground
+                            }
+                        }
+                        SegmentedBar {
+                            objectName: "barModeSelector"
+                            Layout.fillWidth: true
+                            compact: true
+                            currentId: backend.activeBarId === "luke.omagami" ? "omagami" : "default"
+                            items: [
+                                { key: "omagami", label: qsTr("Omagami bar") },
+                                { key: "default", label: qsTr("Default bar") }
+                            ]
+                            onPicked: function(value) {
+                                const before = backend.activeBarId === "luke.omagami" ? "omagami" : "default"
+                                if (value === before)
+                                    return
+                                const use = key => key === "default" ? backend.activateDefaultBar() : backend.activateOmagamiBar()
+                                use(value)
+                                window.applySafely(qsTr("Bar switched"), () => use(before))
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: window.cardSpacing
+                        visible: backend.activeBarId === "luke.omagami" && !!themesPage.selectedLive
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: window.hairline
+                        }
+
+                        SettingToggleRow {
+                            visible: backend.monitors.length > 1
+                            title: qsTr("Same bar on all displays")
+                            subtitle: backend.barsSynced
+                                ? qsTr("Changes apply to every display together")
+                                : qsTr("Displays currently have different bar settings")
+                            checked: window.applyBarToAll && backend.barsSynced
+                            onToggled: function(v) {
+                                window.applyBarToAll = v
+                                if (v && themesPage.selectedLive)
+                                    backend.syncBarSettingsToAll(themesPage.selectedLive.name)
+                            }
+                        }
+
+                        Rectangle {
+                            visible: backend.monitors.length > 1
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: window.hairline
+                        }
+
+                        ColumnLayout {
+                            visible: backend.monitors.length > 1 && !(window.applyBarToAll && backend.barsSynced)
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            RelayLabel {
+                                text: qsTr("Display")
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+                            SegmentedBar {
+                                objectName: "barDisplaySelector"
+                                Layout.fillWidth: true
+                                compact: true
+                                currentId: themesPage.selectedLive ? themesPage.selectedLive.name : ""
+                                items: backend.monitors.map(m => ({ key: m.name, label: m.name }))
+                                onPicked: function(value) { window.selectedMonitorName = value }
+                            }
+                        }
+
+                        SettingToggleRow {
+                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
+                            title: themesPage.selectedLive ? qsTr("Bar on %1").arg(themesPage.selectedLive.name) : qsTr("Bar")
+                            subtitle: qsTr("Omagami bar settings apply live per display")
+                            checked: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+                            onToggled: function(v) {
+                                if (!themesPage.selectedLive)
+                                    return
+                                const name = themesPage.selectedLive.name
+                                backend.setMonitorBarSetting(name, "enabled", v, false)
+                                // Losing the bar is the risky direction.
+                                if (!v)
+                                    window.applySafely(qsTr("Bar hidden on %1").arg(name),
+                                                       () => backend.setMonitorBarSetting(name, "enabled", true, false))
+                            }
+                        }
+
+                        Rectangle {
+                            visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: window.hairline
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            enabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+
+                            RelayLabel {
+                                text: qsTr("Bar position")
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+                            SegmentedBar {
+                                Layout.fillWidth: true
+                                compact: true
+                                currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
+                                items: [
+                                    { key: "top", label: qsTr("Top") },
+                                    { key: "bottom", label: qsTr("Bottom") },
+                                    { key: "left", label: qsTr("Left") },
+                                    { key: "right", label: qsTr("Right") }
+                                ]
+                                onPicked: function(value) {
+                                    if (!themesPage.selectedLive)
+                                        return
+                                    const name = themesPage.selectedLive.name
+                                    const all = window.applyBarToAll && backend.barsSynced
+                                    const before = themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
+                                    if (value === before)
+                                        return
+                                    backend.setMonitorBarSetting(name, "position", value, all)
+                                    window.applySafely(qsTr("Bar moved"),
+                                                       () => backend.setMonitorBarSetting(name, "position", before, all))
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            enabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                RelayLabel {
+                                    text: qsTr("Background")
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                }
+                                SegmentedBar {
+                                    Layout.fillWidth: true
+                                    compact: true
+                                    currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
+                                    items: [
+                                        { key: "solid", label: qsTr("Solid") },
+                                        { key: "blur", label: qsTr("Glassy") },
+                                        { key: "transparent", label: qsTr("Clear") }
+                                    ]
+                                    onPicked: function(value) {
+                                        if (themesPage.selectedLive)
+                                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "background", value,
+                                                                         window.applyBarToAll && backend.barsSynced)
+                                    }
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.preferredWidth: 165
+                                spacing: 4
+                                RelayLabel {
+                                    text: qsTr("Style")
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                }
+                                SegmentedBar {
+                                    Layout.fillWidth: true
+                                    compact: true
+                                    currentId: themesPage.selectedBar ? (themesPage.selectedBar.style || "default") : "default"
+                                    items: [
+                                        { key: "default", label: qsTr("Default") },
+                                        { key: "pill", label: qsTr("Pill") }
+                                    ]
+                                    onPicked: function(value) {
+                                        if (themesPage.selectedLive)
+                                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "style", value,
+                                                                         window.applyBarToAll && backend.barsSynced)
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingSliderRow {
+                            sliderEnabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
+                            title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
+                                ? qsTr("Bar length") : qsTr("Bar width")
+                            valueText: qsTr("%1%").arg(themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100)
+                            from: 15
+                            to: 100
+                            stepSize: 1
+                            value: themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100
+                            onMoved: function(v) {
+                                if (themesPage.selectedLive)
+                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "width", Math.round(v),
+                                                                 window.applyBarToAll && backend.barsSynced)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Themes Tab 1: Installed themes & wallpapers
+        ColumnLayout {
+            spacing: window.cardSpacing
+
+            // Theme animation policy card (Full / Boot only / Paused)
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: themeAnimCardCol.implicitHeight + window.cardPadding * 2
+                radius: window.cardRadius
+                color: window.cardFill
+                border.width: 1
+                border.color: window.cardBorder
+
+                ColumnLayout {
+                    id: themeAnimCardCol
+                    anchors.fill: parent
+                    anchors.margins: window.cardPadding
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            RowLayout {
+                                spacing: 6
+                                RelayLabel {
+                                    text: qsTr("Theme animations")
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+                                Rectangle {
+                                    radius: window.chipRadius
+                                    color: backend.themeAnimationMode === "all"
+                                        ? Qt.alpha(window.successColor, 0.16)
+                                        : backend.themeAnimationMode === "boot-only"
+                                            ? Qt.alpha(theme.accent, 0.18)
+                                            : Qt.alpha(theme.foreground, 0.10)
+                                    border.width: 1
+                                    border.color: backend.themeAnimationMode === "all"
+                                        ? Qt.alpha(window.successColor, 0.45)
+                                        : backend.themeAnimationMode === "boot-only"
+                                            ? Qt.alpha(theme.accent, 0.50)
+                                            : window.cardBorder
+                                    implicitWidth: animStatusText.implicitWidth + 10
+                                    implicitHeight: 18
+
+                                    RelayLabel {
+                                        id: animStatusText
+                                        anchors.centerIn: parent
+                                        text: backend.themeAnimationMode === "all"
+                                            ? (backend.themeLoopActive ? qsTr("Playing") : qsTr("Enabled"))
+                                            : backend.themeAnimationMode === "boot-only"
+                                                ? qsTr("Boot only")
+                                                : qsTr("Paused")
+                                        font.pixelSize: 10
+                                        font.weight: Font.DemiBold
+                                        color: backend.themeAnimationMode === "all"
+                                            ? window.successColor
+                                            : backend.themeAnimationMode === "boot-only"
+                                                ? theme.accentText
+                                                : window.subtleForeground
+                                    }
+                                }
+                            }
+
+                            RelayLabel {
+                                Layout.fillWidth: true
+                                text: window.themeAnimationDescription(backend.themeAnimationMode)
+                                font.pixelSize: 11
+                                color: window.subtleForeground
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        SegmentedBar {
+                            objectName: "themeAnimModeBar"
+                            compact: true
+                            implicitWidth: 252
+                            currentId: backend.themeAnimationMode
+                            items: [
+                                { key: "all", label: qsTr("Full") },
+                                { key: "boot-only", label: qsTr("Boot only") },
+                                { key: "off", label: qsTr("Paused") }
+                            ]
+                            onPicked: function(value) { backend.themeAnimationMode = value }
+                        }
+                    }
+                }
+            }
+
+            // Active theme & wallpaper strip + Install from Git / omarchytheme.com row
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: activeThemeCol.implicitHeight + window.cardPadding * 2
+                radius: window.cardRadius
+                color: window.cardFill
+                border.width: 1
+                border.color: window.cardBorder
+
+                ColumnLayout {
+                    id: activeThemeCol
+                    anchors.fill: parent
+                    anchors.margins: window.cardPadding
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            width: 12
+                            height: 12
+                            radius: 6
+                            color: theme.accent
+                            border.width: 1
+                            border.color: Qt.alpha(theme.foreground, 0.35)
+                        }
+
+                        RelayLabel {
+                            text: {
+                                const cur = backend.themes.find(t => t.slug === backend.currentTheme)
+                                return cur ? cur.name : (backend.currentTheme || qsTr("No active theme"))
+                            }
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        RelayLabel {
+                            visible: backend.currentThemeBackgrounds.length > 0
+                            text: qsTr("%1 wallpapers").arg(backend.currentThemeBackgrounds.length)
+                            font.pixelSize: 11
+                            color: window.subtleForeground
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        ActionButton {
+                            visible: backend.currentThemeBackgrounds.length > 1
+                            ghost: true
+                            text: qsTr("Next wallpaper")
+                            buttonHeight: 28
+                            leftPadding: 10
+                            rightPadding: 10
+                            onClicked: backend.nextBackground()
+                        }
+
+                        ActionButton {
+                            ghost: true
+                            text: qsTr("Refresh")
+                            buttonHeight: 28
+                            leftPadding: 10
+                            rightPadding: 10
+                            enabled: backend.themeBusySlug.length === 0
+                            onClicked: backend.refreshCurrentTheme()
+                        }
+                    }
+
+                    // Wallpapers strip for current theme — adapts cleanly to any count
+                    ListView {
+                        id: wallpaperStrip
+                        visible: backend.currentThemeBackgrounds.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: 68
+                        orientation: ListView.Horizontal
+                        spacing: 8
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: (!window.titlebarPopup && pages.currentIndex === 4) ? backend.currentThemeBackgrounds : []
+
+                        readonly property int itemCount: backend.currentThemeBackgrounds.length
+                        readonly property real minTileW: 116
+                        readonly property real tileWidth: {
+                            const n = Math.max(1, itemCount)
+                            const avail = Math.max(120, width)
+                            if (n === 1)
+                                return Math.min(200, avail)
+                            if (n === 2)
+                                return Math.min(230, (avail - spacing) / 2)
+                            const fitAll = (avail - spacing * (n - 1)) / n
+                            if (fitAll >= minTileW)
+                                return fitAll
+                            const visibleCols = Math.max(2, Math.floor((avail + spacing) / (minTileW + spacing)))
+                            return Math.floor((avail - spacing * (visibleCols - 1)) / visibleCols)
+                        }
+
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: function(event) {
+                                if (wallpaperStrip.contentWidth <= wallpaperStrip.width) {
+                                    event.accepted = false
+                                    return
+                                }
+                                const delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
+                                    ? event.angleDelta.x : event.angleDelta.y
+                                const maxX = Math.max(0, wallpaperStrip.contentWidth - wallpaperStrip.width)
+                                wallpaperStrip.contentX = Math.max(0, Math.min(maxX, wallpaperStrip.contentX - delta * 0.6))
+                                event.accepted = true
+                            }
+                        }
+
+                        delegate: Item {
+                            id: bgThumb
+                            required property var modelData
+                            width: wallpaperStrip.tileWidth
+                            height: wallpaperStrip.height - 2
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: window.uiRadius
+                                color: Qt.alpha(theme.background, 0.75)
+                                border.width: bgThumb.modelData.active ? 2 : 1
+                                border.color: bgThumb.modelData.active ? theme.accentText
+                                    : (bgThumbMouse.hovered || bgThumbMouse.activeFocus) ? Qt.alpha(theme.foreground, 0.35)
+                                    : window.cardBorder
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    anchors.margins: 1
+                                    visible: !bgThumb.modelData.isVideo
+                                    source: !bgThumb.modelData.isVideo ? (bgThumb.modelData.fileUrl || ("file://" + bgThumb.modelData.path)) : ""
+                                    sourceSize: Qt.size(320, 140)
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    cache: true
+                                }
+
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 20
+                                    color: Qt.rgba(0, 0, 0, 0.58)
+
+                                    RelayLabel {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        text: bgThumb.modelData.name
+                                        font.pixelSize: 10
+                                        color: "#ffffff"
+                                        elide: Text.ElideRight
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+
+                                Row {
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.margins: 4
+                                    spacing: 3
+
+                                    Rectangle {
+                                        visible: bgThumb.modelData.hasLoop || bgThumb.modelData.isVideo
+                                        radius: 3
+                                        color: Qt.rgba(0, 0, 0, 0.65)
+                                        implicitWidth: loopTag.implicitWidth + 6
+                                        implicitHeight: 14
+                                        RelayLabel {
+                                            id: loopTag
+                                            anchors.centerIn: parent
+                                            text: bgThumb.modelData.isVideo ? qsTr("Video") : qsTr("Loop")
+                                            font.pixelSize: 9
+                                            color: "#ffffff"
+                                        }
+                                    }
+                                    Rectangle {
+                                        visible: bgThumb.modelData.hasIntro
+                                        radius: 3
+                                        color: Qt.rgba(0, 0, 0, 0.65)
+                                        implicitWidth: introTag.implicitWidth + 6
+                                        implicitHeight: 14
+                                        RelayLabel {
+                                            id: introTag
+                                            anchors.centerIn: parent
+                                            text: qsTr("Intro")
+                                            font.pixelSize: 9
+                                            color: "#ffffff"
+                                        }
+                                    }
+                                }
+                            }
+
+                            Pressable {
+                                id: bgThumbMouse
+                                name: bgThumb.modelData.name
+                                description: qsTr("Set as background")
+                                group: "themeBackgrounds"
+                                onActivated: backend.setBackground(bgThumb.modelData.path)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Search + Filter row
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 36
+                    radius: window.uiRadius
+                    color: themeSearchField.activeFocus
+                        ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                        : themeSearchHover.hovered
+                            ? Qt.alpha(theme.background, theme.light ? 0.74 : 0.50)
+                            : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
+                    border.width: themeSearchField.activeFocus ? 1.5 : 1
+                    border.color: themeSearchField.activeFocus
+                        ? theme.accentText
+                        : themeSearchHover.hovered
+                            ? Qt.alpha(theme.foreground, 0.24)
+                            : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                    Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                    HoverHandler { id: themeSearchHover }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 11
+                        anchors.rightMargin: 8
+                        spacing: 8
+
+                        RelayLabel {
+                            text: "⌕"
+                            font.pixelSize: 15
+                            color: themeSearchField.activeFocus ? theme.accentText : window.subtleForeground
+                            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                        }
+
+                        TextField {
+                            id: themeSearchField
+                            Accessible.name: qsTr("Search themes…")
+                            objectName: "themeSearchField"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            leftPadding: 0
+                            rightPadding: 0
+                            topPadding: 0
+                            bottomPadding: 0
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.pixelSize: 12
+                            color: theme.foreground
+                            selectByMouse: true
+                            background: Item {}
+                            onTextChanged: window.themeQuery = text
+
+                            RelayLabel {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: themeSearchField.text.length === 0 && themeSearchField.preeditText.length === 0
+                                text: qsTr("Search themes…")
+                                font.pixelSize: 12
+                                color: window.subtleForeground
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Rectangle {
+                            visible: themeSearchField.text.length > 0
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            radius: 10
+                            color: themeClearHover.hovered ? Qt.alpha(theme.foreground, 0.16) : Qt.alpha(theme.foreground, 0.08)
+                            RelayLabel {
+                                anchors.centerIn: parent
+                                text: "✕"
+                                font.pixelSize: 9
+                                color: window.subtleForeground
+                            }
+                            Pressable {
+                                id: themeClearHover
+                                name: qsTr("Clear search")
+                                onActivated: { themeSearchField.clear(); themeSearchField.forceActiveFocus() }
+                            }
+                        }
+                    }
+                }
+
+                SegmentedBar {
+                    variant: "pills"
+                    Layout.alignment: Qt.AlignVCenter
+                    currentId: window.themeFilter
+                    items: [
+                        { key: "all", label: qsTr("All") },
+                        { key: "dark", label: qsTr("Dark") },
+                        { key: "light", label: qsTr("Light") },
+                        { key: "animated", label: qsTr("Animated") },
+                        { key: "custom", label: qsTr("Custom") }
+                    ]
+                    onPicked: function(value) { window.themeFilter = value }
+                }
+            }
+
+            // Installed theme gallery grid
+            Flickable {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: width
+                contentHeight: themeGrid.implicitHeight + 6
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                GridLayout {
+                    id: themeGrid
+                    width: parent.width - 4
+                    columns: window.isCompact ? 2 : 3
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Repeater {
+                        model: (!window.titlebarPopup && pages.currentIndex === 4) ? window.filteredThemes : []
+
+                        delegate: Rectangle {
+                            id: themeCard
+                            required property var modelData
+                            readonly property bool isApplying: backend.themeBusySlug === modelData.slug
+                            Layout.fillWidth: true
+                            implicitHeight: 158
+                            radius: window.cardRadius
+                            color: modelData.active
+                                ? Qt.alpha(theme.accent, 0.14)
+                                : cardHoverArea.hovered ? window.cardHoverFill : window.cardFill
+                            border.width: modelData.active ? 2 : 1
+                            border.color: modelData.active ? theme.accent
+                                : cardHoverArea.hovered ? Qt.alpha(theme.foreground, 0.28)
+                                : window.cardBorder
+                            clip: true
+
+                            Pressable {
+                                id: cardHoverArea
+                                name: themeCard.modelData.name
+                                description: themeCard.modelData.active ? qsTr("Current theme") : qsTr("Apply theme")
+                                role: Accessible.RadioButton
+                                checkable: true
+                                checked: themeCard.modelData.active
+                                group: "installedThemes"
+                                cursorShape: (!themeCard.modelData.active && backend.themeBusySlug.length === 0)
+                                    ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onActivated: {
+                                    if (!themeCard.modelData.active && backend.themeBusySlug.length === 0)
+                                        backend.applyTheme(themeCard.modelData.slug)
+                                }
+                            }
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 0
+
+                                // Preview banner
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: themeCard.modelData.background
+                                    }
+
+                                    Image {
+                                        anchors.fill: parent
+                                        visible: themeCard.modelData.previewPath.length > 0
+                                        source: themeCard.modelData.previewPath.length > 0
+                                            ? (themeCard.modelData.previewUrl || ("file://" + themeCard.modelData.previewPath)) : ""
+                                        sourceSize: Qt.size(280, 140)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                    }
+
+                                    // Top-left Active / Applying badge
+                                    Rectangle {
+                                        visible: themeCard.modelData.active || themeCard.isApplying
+                                        anchors.top: parent.top
+                                        anchors.left: parent.left
+                                        anchors.margins: 6
+                                        radius: window.chipRadius
+                                        color: theme.accent
+                                        implicitWidth: activeBadgeLabel.implicitWidth + 10
+                                        implicitHeight: 18
+
+                                        RelayLabel {
+                                            id: activeBadgeLabel
+                                            anchors.centerIn: parent
+                                            text: themeCard.isApplying ? qsTr("Applying…") : qsTr("Active")
+                                            font.pixelSize: 10
+                                            font.weight: Font.DemiBold
+                                            color: theme.accentForeground
+                                        }
+                                    }
+
+                                    // Top-right animation badges
+                                    Row {
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.margins: 6
+                                        spacing: 4
+
+                                        Rectangle {
+                                            visible: themeCard.modelData.hasLoop || themeCard.modelData.hasIntro
+                                            radius: 4
+                                            color: Qt.rgba(0, 0, 0, 0.65)
+                                            implicitWidth: animBadge.implicitWidth + 8
+                                            implicitHeight: 16
+                                            RelayLabel {
+                                                id: animBadge
+                                                anchors.centerIn: parent
+                                                text: themeCard.modelData.hasLoop && themeCard.modelData.hasIntro
+                                                    ? qsTr("Intro · Loop")
+                                                    : themeCard.modelData.hasLoop ? qsTr("Loop") : qsTr("Intro")
+                                                font.pixelSize: 9
+                                                color: "#ffffff"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Footer strip with name & color swatches
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.margins: 8
+                                    spacing: 5
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        RelayLabel {
+                                            Layout.fillWidth: true
+                                            text: themeCard.modelData.name
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Rectangle {
+                                            visible: themeCard.modelData.source !== "stock"
+                                            radius: 4
+                                            color: Qt.alpha(theme.accent, 0.16)
+                                            implicitWidth: srcLabel.implicitWidth + 8
+                                            implicitHeight: 16
+                                            RelayLabel {
+                                                id: srcLabel
+                                                anchors.centerIn: parent
+                                                text: themeCard.modelData.source === "overlay"
+                                                    ? qsTr("Overlay") : qsTr("Custom")
+                                                font.pixelSize: 9
+                                                color: theme.accentText
+                                            }
+                                        }
+
+                                        // Removes at once; the toast's Undo brings it back.
+                                        Rectangle {
+                                            id: removeChip
+                                            objectName: "removeTheme-" + themeCard.modelData.slug
+                                            visible: themeCard.modelData.removable && !themeCard.modelData.active
+                                            radius: 4
+                                            color: removeBtnArea.pressed
+                                                ? Qt.alpha(window.dangerColor, 0.32)
+                                                : (removeBtnArea.containsMouse || removeChip.activeFocus)
+                                                    ? Qt.alpha(window.dangerColor, 0.22)
+                                                    : Qt.alpha(theme.foreground, 0.08)
+                                            implicitWidth: 20
+                                            implicitHeight: 20
+                                            activeFocusOnTab: true
+                                            Accessible.role: Accessible.Button
+                                            Accessible.name: qsTr("Remove %1").arg(themeCard.modelData.name)
+                                            Accessible.onPressAction: removeChip.remove()
+                                            Keys.onReturnPressed: removeChip.remove()
+                                            Keys.onEnterPressed: removeChip.remove()
+                                            Keys.onSpacePressed: removeChip.remove()
+                                            function remove() {
+                                                window.removeThemeWithUndo(themeCard.modelData.slug, themeCard.modelData.name)
+                                            }
+                                            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro) } }
+
+                                            RelayLabel {
+                                                anchors.centerIn: parent
+                                                text: "×"
+                                                font.pixelSize: 12
+                                                font.weight: Font.DemiBold
+                                                color: window.dangerColor
+                                            }
+
+                                            FocusRing {
+                                                controlRadius: removeChip.radius
+                                                shown: removeChip.activeFocus
+                                            }
+
+                                            // A 28 px target around the 20 px chip (WCAG 2.5.8).
+                                            MouseArea {
+                                                id: removeBtnArea
+                                                anchors.centerIn: parent
+                                                width: 28
+                                                height: 28
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: function(mouse) {
+                                                    mouse.accepted = true
+                                                    removeChip.remove()
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Color swatches
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 4
+
+                                        Rectangle {
+                                            width: 14
+                                            height: 10
+                                            radius: 3
+                                            color: themeCard.modelData.background
+                                            border.width: 1
+                                            border.color: Qt.alpha(theme.foreground, 0.25)
+                                        }
+                                        Rectangle {
+                                            width: 14
+                                            height: 10
+                                            radius: 3
+                                            color: themeCard.modelData.foreground
+                                            border.width: 1
+                                            border.color: Qt.alpha(theme.foreground, 0.25)
+                                        }
+                                        Repeater {
+                                            model: themeCard.modelData.swatches
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                width: 10
+                                                height: 10
+                                                radius: 5
+                                                color: modelData
+                                            }
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        RelayLabel {
+                                            text: themeCard.modelData.light ? qsTr("Light") : qsTr("Dark")
+                                            font.pixelSize: 10
+                                            color: window.subtleForeground
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                RelayLabel {
+                    visible: window.filteredThemes.length === 0
+                    anchors.centerIn: parent
+                    text: qsTr("No matching themes")
+                    font.pixelSize: 13
+                    color: window.subtleForeground
+                }
+            }
+        }
+
+        // Themes Tab 2: Discover & Install from omarchytheme.com
+        ColumnLayout {
+            objectName: "discoverThemesTab"
+            spacing: window.cardSpacing
+
+            // Search & action toolbar
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 36
+                    radius: window.uiRadius
+                    color: discoverSearchField.activeFocus
+                        ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                        : discoverSearchHover.hovered
+                            ? Qt.alpha(theme.background, theme.light ? 0.74 : 0.50)
+                            : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
+                    border.width: discoverSearchField.activeFocus ? 1.5 : 1
+                    border.color: discoverSearchField.activeFocus
+                        ? theme.accentText
+                        : discoverSearchHover.hovered
+                            ? Qt.alpha(theme.foreground, 0.24)
+                            : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                    Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                    HoverHandler { id: discoverSearchHover }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 11
+                        anchors.rightMargin: 8
+                        spacing: 8
+
+                        RelayLabel {
+                            text: "⌕"
+                            font.pixelSize: 15
+                            color: discoverSearchField.activeFocus ? theme.accentText : window.subtleForeground
+                            Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                        }
+
+                        TextField {
+                            id: discoverSearchField
+                            Accessible.name: qsTr("Search omarchytheme.com by name or author…")
+                            objectName: "discoverSearchField"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            leftPadding: 0
+                            rightPadding: 0
+                            topPadding: 0
+                            bottomPadding: 0
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.pixelSize: 12
+                            color: theme.foreground
+                            selectByMouse: true
+                            background: Item {}
+                            onTextChanged: window.discoverQuery = text
+
+                            RelayLabel {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: discoverSearchField.text.length === 0 && discoverSearchField.preeditText.length === 0
+                                text: qsTr("Search omarchytheme.com by name or author…")
+                                font.pixelSize: 12
+                                color: window.subtleForeground
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Rectangle {
+                            visible: discoverSearchField.text.length > 0
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            radius: 10
+                            color: discoverClearHover.hovered ? Qt.alpha(theme.foreground, 0.16) : Qt.alpha(theme.foreground, 0.08)
+                            RelayLabel {
+                                anchors.centerIn: parent
+                                text: "✕"
+                                font.pixelSize: 9
+                                color: window.subtleForeground
+                            }
+                            Pressable {
+                                id: discoverClearHover
+                                name: qsTr("Clear search")
+                                onActivated: { discoverSearchField.clear(); discoverSearchField.forceActiveFocus() }
+                            }
+                        }
+                    }
+                }
+
+                ActionButton {
+                    active: window.showInstallThemeRow
+                    text: window.showInstallThemeRow ? qsTr("Cancel") : qsTr("Install URL…")
+                    buttonHeight: 36
+                    leftPadding: 12
+                    rightPadding: 12
+                    onClicked: {
+                        window.showInstallThemeRow = !window.showInstallThemeRow
+                        if (window.showInstallThemeRow)
+                            installThemeField.forceActiveFocus()
+                    }
+                }
+
+                ActionButton {
+                    text: backend.catalogLoading ? qsTr("Loading…") : qsTr("Refresh")
+                    buttonHeight: 36
+                    leftPadding: 12
+                    rightPadding: 12
+                    enabled: !backend.catalogLoading
+                    onClicked: backend.fetchThemeCatalog(true)
+                }
+            }
+
+            // Inline Git or omarchytheme.com URL install bar
+            RowLayout {
+                visible: window.showInstallThemeRow
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 36
+                    radius: window.uiRadius
+                    color: installThemeField.activeFocus
+                        ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                        : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
+                    border.width: installThemeField.activeFocus ? 1.5 : 1
+                    border.color: installThemeField.activeFocus ? theme.accentText : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+
+                    TextField {
+                        id: installThemeField
+                        Accessible.name: qsTr("Paste a Git repo or omarchytheme.com/themes/… URL")
+                        objectName: "installThemeField"
+                        anchors.fill: parent
+                        leftPadding: 11
+                        rightPadding: 11
+                        topPadding: 0
+                        bottomPadding: 0
+                        verticalAlignment: TextInput.AlignVCenter
+                        font.pixelSize: 12
+                        color: theme.foreground
+                        selectByMouse: true
+                        background: Item {}
+                        onAccepted: {
+                            if (text.trim().length > 0 && backend.themeBusySlug.length === 0) {
+                                backend.installTheme(text)
+                                if (backend.error.length === 0) {
+                                    text = ""
+                                    window.showInstallThemeRow = false
+                                }
+                            }
+                        }
+
+                        RelayLabel {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 11
+                            anchors.rightMargin: 11
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: installThemeField.text.length === 0 && installThemeField.preeditText.length === 0
+                            text: qsTr("Paste a Git repo or omarchytheme.com/themes/… URL")
+                            font.pixelSize: 12
+                            color: window.subtleForeground
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                ActionButton {
+                    text: qsTr("Install")
+                    primary: true
+                    buttonHeight: 36
+                    enabled: installThemeField.text.trim().length > 0 && backend.themeBusySlug.length === 0
+                    onClicked: {
+                        backend.installTheme(installThemeField.text)
+                        if (backend.error.length === 0) {
+                            installThemeField.text = ""
+                            window.showInstallThemeRow = false
+                        }
+                    }
+                }
+            }
+
+            // Tone filter + Sort row
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                SegmentedBar {
+                    variant: "pills"
+                    Layout.alignment: Qt.AlignVCenter
+                    currentId: window.discoverTone
+                    items: [
+                        { key: "all", label: qsTr("All") },
+                        { key: "dark", label: qsTr("Dark") },
+                        { key: "light", label: qsTr("Light") },
+                        { key: "oled", label: qsTr("OLED") }
+                    ]
+                    onPicked: function(value) { window.discoverTone = value }
+                }
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 1
+                    implicitHeight: 18
+                    color: window.hairline
+                }
+
+                SegmentedBar {
+                    compact: true
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 204
+                    currentId: window.discoverSort
+                    items: [
+                        { key: "stars", label: qsTr("Stars") },
+                        { key: "name", label: qsTr("Name") },
+                        { key: "newest", label: qsTr("Newest") }
+                    ]
+                    onPicked: function(value) { window.discoverSort = value }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    visible: !backend.catalogLoading && backend.catalogThemes.length > 0
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: height / 2
+                    color: Qt.alpha(theme.foreground, theme.light ? 0.05 : 0.06)
+                    border.width: 1
+                    border.color: Qt.alpha(theme.foreground, theme.light ? 0.10 : 0.10)
+                    implicitWidth: discoverCountLbl.implicitWidth + 16
+                    implicitHeight: 24
+
+                    RelayLabel {
+                        id: discoverCountLbl
+                        anchors.centerIn: parent
+                        text: qsTr("%1 themes").arg(window.filteredDiscoverThemes.length)
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: window.subtleForeground
+                    }
+                }
+            }
+
+            // Virtualized GridView for all 700+ community themes
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                GridView {
+                    id: discoverGrid
+                    objectName: "discoverThemeGrid"
+                    anchors.fill: parent
+                    clip: true
+                    visible: !backend.catalogLoading && backend.catalogError.length === 0 && count > 0
+                    readonly property int cols: window.isCompact ? 2 : 3
+                    cellWidth: Math.max(1, Math.floor((width - 4) / cols))
+                    cellHeight: 184
+                    cacheBuffer: 400
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: (!window.titlebarPopup && pages.currentIndex === 4) ? window.filteredDiscoverThemes : []
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                    delegate: Item {
+                        id: dSlot
+                        required property var modelData
+                        width: discoverGrid.cellWidth
+                        height: discoverGrid.cellHeight
+
+                        readonly property bool isBusy: backend.themeBusySlug === modelData.slug
+                            || (modelData.installed && backend.themeBusySlug === modelData.installedSlug)
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.rightMargin: 10
+                            anchors.bottomMargin: 10
+                            radius: window.cardRadius
+                            color: dSlot.modelData.active
+                                ? Qt.alpha(theme.accent, 0.14)
+                                : dHover.hovered ? window.cardHoverFill : window.cardFill
+                            border.width: dSlot.modelData.active ? 2 : 1
+                            border.color: dSlot.modelData.active ? theme.accent
+                                : dHover.hovered ? Qt.alpha(theme.foreground, 0.28)
+                                : window.cardBorder
+                            clip: true
+
+                            Pressable {
+                                id: dHover
+                                name: dSlot.modelData.name
+                                description: dSlot.modelData.active ? qsTr("Current theme")
+                                    : dSlot.modelData.installed ? qsTr("Apply theme") : qsTr("Install and apply")
+                                group: "discoverThemes"
+                                cursorShape: (!dSlot.modelData.active && backend.themeBusySlug.length === 0)
+                                    ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onActivated: {
+                                    if (dSlot.modelData.active || backend.themeBusySlug.length > 0)
+                                        return
+                                    if (dSlot.modelData.installed)
+                                        backend.applyTheme(dSlot.modelData.installedSlug || dSlot.modelData.slug)
+                                    else if (dSlot.modelData.gitUrl)
+                                        backend.installCatalogTheme(dSlot.modelData.slug, dSlot.modelData.gitUrl)
+                                }
+                            }
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 0
+
+                                // Preview area (remote preview image over native palette fallback)
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: dSlot.modelData.background
+
+                                        // Clean mini terminal preview fallback while image loads or if missing
+                                        Column {
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.margins: 12
+                                            spacing: 5
+                                            visible: dPreview.status !== Image.Ready
+
+                                            Row {
+                                                spacing: 4
+                                                Rectangle { width: 22; height: 5; radius: 2.5; color: dSlot.modelData.accent }
+                                                Rectangle { width: 52; height: 5; radius: 2.5; color: Qt.alpha(dSlot.modelData.foreground, 0.65) }
+                                            }
+                                            Row {
+                                                spacing: 4
+                                                Rectangle { width: 38; height: 5; radius: 2.5; color: Qt.alpha(dSlot.modelData.foreground, 0.40) }
+                                                Rectangle { width: 28; height: 5; radius: 2.5; color: dSlot.modelData.swatches.length > 1 ? dSlot.modelData.swatches[1] : dSlot.modelData.accent }
+                                            }
+                                            Row {
+                                                spacing: 4
+                                                Rectangle { width: 46; height: 5; radius: 2.5; color: dSlot.modelData.swatches.length > 2 ? dSlot.modelData.swatches[2] : dSlot.modelData.accent }
+                                                Rectangle { width: 30; height: 5; radius: 2.5; color: Qt.alpha(dSlot.modelData.foreground, 0.35) }
+                                            }
+                                        }
+                                    }
+
+                                    Image {
+                                        id: dPreview
+                                        anchors.fill: parent
+                                        source: dSlot.modelData.previewUrl
+                                        sourceSize: Qt.size(280, 140)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                    }
+
+                                    // Top-left status badge
+                                    Rectangle {
+                                        visible: dSlot.modelData.active || dSlot.modelData.installed || dSlot.isBusy
+                                        anchors.top: parent.top
+                                        anchors.left: parent.left
+                                        anchors.margins: 6
+                                        radius: window.chipRadius
+                                        color: dSlot.modelData.active || dSlot.isBusy
+                                            ? theme.accent : Qt.rgba(0, 0, 0, 0.68)
+                                        implicitWidth: dStatusLbl.implicitWidth + 10
+                                        implicitHeight: 18
+
+                                        RelayLabel {
+                                            id: dStatusLbl
+                                            anchors.centerIn: parent
+                                            text: dSlot.isBusy
+                                                ? (dSlot.modelData.installed ? qsTr("Applying…") : qsTr("Installing…"))
+                                                : dSlot.modelData.active ? qsTr("Active") : qsTr("Installed")
+                                            font.pixelSize: 10
+                                            font.weight: Font.DemiBold
+                                            color: dSlot.modelData.active || dSlot.isBusy ? theme.accentForeground : "#ffffff"
+                                        }
+                                    }
+
+                                    // Top-right stars pill
+                                    Rectangle {
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.margins: 6
+                                        radius: 4
+                                        color: Qt.rgba(0, 0, 0, 0.66)
+                                        implicitWidth: dStarLbl.implicitWidth + 8
+                                        implicitHeight: 16
+
+                                        RelayLabel {
+                                            id: dStarLbl
+                                            anchors.centerIn: parent
+                                            text: "★ " + dSlot.modelData.stars
+                                            font.pixelSize: 9
+                                            color: "#ffffff"
+                                        }
+                                    }
+                                }
+
+                                // Footer: title, author, swatches + Install/Apply button
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.margins: 8
+                                    spacing: 5
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+
+                                            RelayLabel {
+                                                Layout.fillWidth: true
+                                                text: dSlot.modelData.name
+                                                font.pixelSize: 12
+                                                font.weight: Font.DemiBold
+                                                elide: Text.ElideRight
+                                            }
+                                            RelayLabel {
+                                                Layout.fillWidth: true
+                                                visible: dSlot.modelData.author.length > 0
+                                                text: qsTr("by %1").arg(dSlot.modelData.author)
+                                                font.pixelSize: 10
+                                                color: window.subtleForeground
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        ActionButton {
+                                            text: dSlot.isBusy
+                                                ? (dSlot.modelData.installed ? qsTr("Applying…") : qsTr("Installing…"))
+                                                : dSlot.modelData.active ? qsTr("Active")
+                                                : dSlot.modelData.installed ? qsTr("Apply")
+                                                : qsTr("Install")
+                                            primary: !dSlot.modelData.installed && !dSlot.modelData.active
+                                            buttonHeight: 24
+                                            leftPadding: 8
+                                            rightPadding: 8
+                                            enabled: !dSlot.modelData.active && backend.themeBusySlug.length === 0
+                                            onClicked: {
+                                                if (dSlot.modelData.installed)
+                                                    backend.applyTheme(dSlot.modelData.installedSlug)
+                                                else
+                                                    backend.installCatalogTheme(dSlot.modelData.slug, dSlot.modelData.gitUrl)
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 4
+
+                                        Rectangle {
+                                            width: 14
+                                            height: 10
+                                            radius: 3
+                                            color: dSlot.modelData.background
+                                            border.width: 1
+                                            border.color: Qt.alpha(theme.foreground, 0.25)
+                                        }
+                                        Rectangle {
+                                            width: 14
+                                            height: 10
+                                            radius: 3
+                                            color: dSlot.modelData.foreground
+                                            border.width: 1
+                                            border.color: Qt.alpha(theme.foreground, 0.25)
+                                        }
+                                        Repeater {
+                                            model: dSlot.modelData.swatches
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                width: 10
+                                                height: 10
+                                                radius: 5
+                                                color: modelData
+                                            }
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        RelayLabel {
+                                            text: dSlot.modelData.oled ? qsTr("OLED")
+                                                : dSlot.modelData.light ? qsTr("Light") : qsTr("Dark")
+                                            font.pixelSize: 10
+                                            color: window.subtleForeground
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Loading / Error / Empty states
+                ColumnLayout {
+                    visible: backend.catalogLoading || backend.catalogError.length > 0 || discoverGrid.count === 0
+                    anchors.centerIn: parent
+                    spacing: 10
+
+                    RelayLabel {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: backend.catalogLoading
+                            ? qsTr("Loading themes from omarchytheme.com…")
+                            : backend.catalogError.length > 0
+                                ? backend.catalogError
+                                : qsTr("No matching themes")
+                        font.pixelSize: 13
+                        color: backend.catalogError.length > 0 ? window.dangerColor : window.subtleForeground
+                    }
+
+                    ActionButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: !backend.catalogLoading && backend.catalogError.length > 0
+                        text: qsTr("Retry")
+                        primary: true
+                        onClicked: backend.fetchThemeCatalog(true)
+                    }
+                }
+            }
+        }
+
+        // Themes Tab 3: Wallpapers from wallhaven.cc, and the ones downloaded
+        ColumnLayout {
+            objectName: "wallhavenTab"
+            spacing: window.cardSpacing
+
+            // Search, Browse / Downloaded, Refresh
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 36
+                    radius: window.uiRadius
+                    opacity: window.wallhavenView === "browse" ? 1.0 : 0.5
+                    color: wallhavenSearchField.activeFocus
+                        ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                        : wallhavenSearchHover.hovered
+                            ? Qt.alpha(theme.background, theme.light ? 0.74 : 0.50)
+                            : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
+                    border.width: wallhavenSearchField.activeFocus ? 1.5 : 1
+                    border.color: wallhavenSearchField.activeFocus
+                        ? theme.accentText
+                        : wallhavenSearchHover.hovered
+                            ? Qt.alpha(theme.foreground, 0.24)
+                            : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                    Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+                    HoverHandler { id: wallhavenSearchHover }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 11
+                        anchors.rightMargin: 8
+                        spacing: 8
+
+                        RelayLabel {
+                            text: "⌕"
+                            font.pixelSize: 15
+                            color: wallhavenSearchField.activeFocus ? theme.accentText : window.subtleForeground
+                        }
+
+                        TextField {
+                            id: wallhavenSearchField
+                            Accessible.name: qsTr("Search wallhaven.cc: mountains, +tag, -tag, @uploader…")
+                            objectName: "wallhavenSearchField"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            leftPadding: 0
+                            rightPadding: 0
+                            topPadding: 0
+                            bottomPadding: 0
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.pixelSize: 12
+                            color: theme.foreground
+                            selectByMouse: true
+                            maximumLength: 100
+                            background: Item {}
+                            onTextChanged: {
+                                window.wallhavenQuery = text
+                                window.wallhavenView = "browse"
+                                window.queueWallhavenSearch()
+                            }
+                            onAccepted: window.searchWallhaven(1)
+
+                            RelayLabel {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: wallhavenSearchField.text.length === 0 && wallhavenSearchField.preeditText.length === 0
+                                text: qsTr("Search wallhaven.cc: mountains, +tag, -tag, @uploader…")
+                                font.pixelSize: 12
+                                color: window.subtleForeground
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Rectangle {
+                            visible: wallhavenSearchField.text.length > 0
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            radius: 10
+                            color: wallhavenClearHover.hovered ? Qt.alpha(theme.foreground, 0.16) : Qt.alpha(theme.foreground, 0.08)
+                            RelayLabel {
+                                anchors.centerIn: parent
+                                text: "✕"
+                                font.pixelSize: 9
+                                color: window.subtleForeground
+                            }
+                            Pressable {
+                                id: wallhavenClearHover
+                                name: qsTr("Clear search")
+                                onActivated: { wallhavenSearchField.clear(); wallhavenSearchField.forceActiveFocus() }
+                            }
+                        }
+                    }
+                }
+
+                SegmentedBar {
+                    objectName: "wallhavenViewBar"
+                    implicitWidth: 236
+                    Layout.alignment: Qt.AlignVCenter
+                    currentId: window.wallhavenView
+                    items: [
+                        { key: "browse", label: qsTr("Browse") },
+                        { key: "library", label: qsTr("Downloaded (%1)").arg(backend.wallhavenLibrary.length) }
+                    ]
+                    onPicked: function(value) {
+                        window.wallhavenView = value
+                        if (value === "library")
+                            backend.refreshWallhavenLibrary()
+                    }
+                }
+
+                ActionButton {
+                    objectName: "wallhavenRefreshButton"
+                    // While a search runs this is its way out.
+                    text: backend.wallhavenLoading ? qsTr("Cancel") : qsTr("Refresh")
+                    buttonHeight: 36
+                    leftPadding: 12
+                    rightPadding: 12
+                    onClicked: {
+                        if (backend.wallhavenLoading)
+                            backend.cancelWallhavenSearch()
+                        else if (window.wallhavenView === "library")
+                            backend.refreshWallhavenLibrary()
+                        else
+                            window.searchWallhaven(1)
+                    }
+                }
+            }
+
+            // Browse: sorting, order, and the toplist's time range
+            RowLayout {
+                visible: window.wallhavenView === "browse"
+                Layout.fillWidth: true
+                spacing: 10
+
+                SegmentedBar {
+                    objectName: "wallhavenSortBar"
+                    variant: "pills"
+                    Layout.alignment: Qt.AlignVCenter
+                    currentId: window.wallhavenSorting
+                    items: [
+                        { key: "toplist", label: qsTr("Top") },
+                        { key: "hot", label: qsTr("Hot") },
+                        { key: "date_added", label: qsTr("Latest") },
+                        { key: "views", label: qsTr("Views") },
+                        { key: "favorites", label: qsTr("Favorites") },
+                        { key: "random", label: qsTr("Random") },
+                        { key: "relevance", label: qsTr("Relevance") }
+                    ]
+                    onPicked: function(value) {
+                        window.wallhavenSorting = value
+                        window.searchWallhaven(1)
+                    }
+                }
+
+                ActionButton {
+                    objectName: "wallhavenOrderButton"
+                    visible: window.wallhavenSorting !== "random"
+                    text: window.wallhavenOrder === "desc" ? qsTr("↓ Descending") : qsTr("↑ Ascending")
+                    buttonHeight: 30
+                    leftPadding: 10
+                    rightPadding: 10
+                    onClicked: {
+                        window.wallhavenOrder = window.wallhavenOrder === "desc" ? "asc" : "desc"
+                        window.searchWallhaven(1)
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    visible: !backend.wallhavenLoading && backend.wallhavenTotal > 0
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: height / 2
+                    color: Qt.alpha(theme.foreground, theme.light ? 0.05 : 0.06)
+                    border.width: 1
+                    border.color: Qt.alpha(theme.foreground, 0.10)
+                    implicitWidth: wallhavenTotalLbl.implicitWidth + 16
+                    implicitHeight: 24
+
+                    RelayLabel {
+                        id: wallhavenTotalLbl
+                        anchors.centerIn: parent
+                        text: qsTr("%1 wallpapers").arg(Number(backend.wallhavenTotal).toLocaleString(Qt.locale(), "f", 0))
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        color: window.subtleForeground
+                    }
+                }
+            }
+
+            // Browse: filters (toplist range, categories, resolution, ratio, color)
+            Flow {
+                visible: window.wallhavenView === "browse"
+                Layout.fillWidth: true
+                spacing: 8
+
+                SegmentedBar {
+                    visible: window.wallhavenSorting === "toplist"
+                    variant: "pills"
+                    currentId: window.wallhavenRange
+                    items: [
+                        { key: "1d", label: qsTr("Day") },
+                        { key: "3d", label: qsTr("3 days") },
+                        { key: "1w", label: qsTr("Week") },
+                        { key: "1M", label: qsTr("Month") },
+                        { key: "3M", label: qsTr("3 months") },
+                        { key: "6M", label: qsTr("6 months") },
+                        { key: "1y", label: qsTr("Year") }
+                    ]
+                    onPicked: function(value) {
+                        window.wallhavenRange = value
+                        window.searchWallhaven(1)
+                    }
+                }
+
+                Repeater {
+                    model: [qsTr("General"), qsTr("Anime"), qsTr("People")]
+                    delegate: ActionButton {
+                        required property int index
+                        required property string modelData
+                        text: modelData
+                        active: window.wallhavenCategories.charAt(index) === "1"
+                        buttonHeight: 30
+                        leftPadding: 10
+                        rightPadding: 10
+                        onClicked: window.toggleWallhavenCategory(index)
+                    }
+                }
+
+                SegmentedBar {
+                    variant: "pills"
+                    currentId: window.wallhavenAtleast
+                    items: [
+                        { key: "", label: qsTr("Any size") },
+                        { key: "1920x1080", label: "1080p+" },
+                        { key: "2560x1440", label: "1440p+" },
+                        { key: "3840x2160", label: "4K+" }
+                    ]
+                    onPicked: function(value) {
+                        window.wallhavenAtleast = value
+                        window.searchWallhaven(1)
+                    }
+                }
+
+                SegmentedBar {
+                    variant: "pills"
+                    currentId: window.wallhavenRatio
+                    items: [
+                        { key: "", label: qsTr("Any ratio") },
+                        { key: "16x9", label: "16:9" },
+                        { key: "16x10", label: "16:10" },
+                        { key: "21x9", label: "21:9" },
+                        { key: "32x9", label: "32:9" },
+                        { key: "portrait", label: qsTr("Portrait") }
+                    ]
+                    onPicked: function(value) {
+                        window.wallhavenRatio = value
+                        window.searchWallhaven(1)
+                    }
+                }
+
+                // Wallhaven searches by its own palette only
+                Row {
+                    spacing: 4
+                    height: 30
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 20
+                        height: 20
+                        radius: 10
+                        color: "transparent"
+                        border.width: window.wallhavenColor === "" ? 2 : 1
+                        border.color: window.wallhavenColor === "" ? theme.accent : Qt.alpha(theme.foreground, 0.3)
+                        RelayLabel {
+                            anchors.centerIn: parent
+                            text: "∅"
+                            font.pixelSize: 10
+                            color: window.subtleForeground
+                        }
+                        Pressable {
+                            id: anyColorHover
+                            name: qsTr("Any color")
+                            role: Accessible.RadioButton
+                            checkable: true
+                            checked: window.wallhavenColor === ""
+                            group: "wallhavenColors"
+                            onActivated: { window.wallhavenColor = ""; window.searchWallhaven(1) }
+                        }
+                        ToolTip.visible: anyColorHover.hovered || anyColorHover.activeFocus
+                        ToolTip.delay: Ix.tooltipDelay
+                        ToolTip.text: qsTr("Any color")
+                    }
+
+                    Repeater {
+                        model: ["660000", "cc0000", "ea4c88", "993399", "333399", "0066cc", "0099cc", "66cccc",
+                                "77cc33", "336600", "999900", "ffff00", "ff9900", "cc6633", "663300", "000000",
+                                "999999", "ffffff", "424153"]
+                        delegate: Rectangle {
+                            required property string modelData
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 20
+                            height: 20
+                            radius: 10
+                            color: "#" + modelData
+                            border.width: window.wallhavenColor === modelData ? 2 : 1
+                            border.color: window.wallhavenColor === modelData ? theme.accent : Qt.alpha(theme.foreground, 0.25)
+                            scale: window.wallhavenColor === modelData ? 1.12 : 1.0
+                            Behavior on scale { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutCubic } }
+                            Pressable {
+                                id: swatchPress
+                                name: "#" + modelData
+                                role: Accessible.RadioButton
+                                checkable: true
+                                checked: window.wallhavenColor === modelData
+                                group: "wallhavenColors"
+                                onActivated: {
+                                    window.wallhavenColor = window.wallhavenColor === modelData ? "" : modelData
+                                    window.searchWallhaven(1)
+                                }
+                            }
+                            ToolTip.visible: swatchPress.hovered || swatchPress.activeFocus
+                            ToolTip.delay: Ix.tooltipDelay
+                            ToolTip.text: "#" + modelData
+                        }
+                    }
+                }
+            }
+
+            // Downloaded: how to sort, and where they live
+            RowLayout {
+                visible: window.wallhavenView === "library"
+                Layout.fillWidth: true
+                spacing: 10
+
+                SegmentedBar {
+                    objectName: "wallhavenLibrarySortBar"
+                    variant: "pills"
+                    Layout.alignment: Qt.AlignVCenter
+                    currentId: window.wallhavenLibrarySort
+                    items: [
+                        { key: "newest", label: qsTr("Newest") },
+                        { key: "oldest", label: qsTr("Oldest") },
+                        { key: "resolution", label: qsTr("Resolution") },
+                        { key: "size", label: qsTr("File size") },
+                        { key: "name", label: qsTr("Name") }
+                    ]
+                    onPicked: function(value) { window.wallhavenLibrarySort = value }
+                }
+
+                RelayLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Saved with the %1 theme's wallpapers").arg(backend.currentTheme)
+                    font.pixelSize: 11
+                    color: window.subtleForeground
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignRight
+                }
+            }
+
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                // Browse grid
+                GridView {
+                    id: wallhavenGrid
+                    objectName: "wallhavenGrid"
+                    anchors.fill: parent
+                    clip: true
+                    visible: window.wallhavenView === "browse" && count > 0
+                    readonly property int cols: window.isCompact ? 2 : 3
+                    cellWidth: Math.max(1, Math.floor((width - 4) / cols))
+                    cellHeight: Math.round(cellWidth * 0.62) + 38
+                    cacheBuffer: 400
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: (!window.titlebarPopup && pages.currentIndex === 4 && window.themesTab === 3)
+                        ? backend.wallhavenResults : []
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    // The next page arrives as the last row comes into view.
+                    onAtYEndChanged: {
+                        if (atYEnd && count > 0 && !backend.wallhavenLoading
+                                && backend.wallhavenPage < backend.wallhavenLastPage)
+                            window.searchWallhaven(backend.wallhavenPage + 1)
+                    }
+
+                    delegate: Item {
+                        id: wSlot
+                        required property var modelData
+                        width: wallhavenGrid.cellWidth
+                        height: wallhavenGrid.cellHeight
+                        readonly property bool downloading: backend.wallhavenDownloading.indexOf(modelData.id) >= 0
+                        readonly property real progress: backend.wallhavenProgress[modelData.id] ?? -1
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.rightMargin: 10
+                            anchors.bottomMargin: 10
+                            radius: window.cardRadius
+                            color: wHover.hovered ? window.cardHoverFill : window.cardFill
+                            border.width: 1
+                            border.color: wHover.hovered ? Qt.alpha(theme.foreground, 0.28) : window.cardBorder
+                            clip: true
+                            HoverHandler { id: wHover }
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 0
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: wSlot.modelData.colors.length > 0 ? wSlot.modelData.colors[0] : window.cardFill
+                                    }
+
+                                    Image {
+                                        anchors.fill: parent
+                                        source: wSlot.modelData.thumb
+                                        sourceSize: Qt.size(300, 200)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                    }
+
+                                    Pressable {
+                                        enabled: !wSlot.downloading
+                                        name: qsTr("Wallpaper %1").arg(wSlot.modelData.resolution || wSlot.modelData.id)
+                                        description: wSlot.modelData.downloaded ? qsTr("Set as background") : qsTr("Download and set as background")
+                                        group: "wallhavenResults"
+                                        onActivated: backend.downloadWallhaven(wSlot.modelData.id, true)
+                                    }
+
+                                    ProgressStrip {
+                                        visible: wSlot.downloading
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        value: wSlot.progress
+                                        radius: 0
+                                    }
+
+                                    Rectangle {
+                                        visible: wSlot.modelData.downloaded || wSlot.downloading
+                                        anchors.top: parent.top
+                                        anchors.left: parent.left
+                                        anchors.margins: 6
+                                        radius: window.chipRadius
+                                        color: wSlot.downloading ? theme.accent : Qt.rgba(0, 0, 0, 0.68)
+                                        implicitWidth: wStatusLbl.implicitWidth + 10
+                                        implicitHeight: 18
+                                        RelayLabel {
+                                            id: wStatusLbl
+                                            anchors.centerIn: parent
+                                            text: !wSlot.downloading ? qsTr("Downloaded")
+                                                : wSlot.progress >= 0 ? qsTr("Downloading %1%").arg(Math.round(wSlot.progress * 100))
+                                                : qsTr("Downloading…")
+                                            font.pixelSize: 10
+                                            font.weight: Font.DemiBold
+                                            color: wSlot.downloading ? theme.accentForeground : "#ffffff"
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.margins: 6
+                                        radius: 4
+                                        color: Qt.rgba(0, 0, 0, 0.66)
+                                        implicitWidth: wStatsLbl.implicitWidth + 8
+                                        implicitHeight: 16
+                                        RelayLabel {
+                                            id: wStatsLbl
+                                            anchors.centerIn: parent
+                                            text: "♥ " + window.wallhavenCount(wSlot.modelData.favorites)
+                                                  + "   ◉ " + window.wallhavenCount(wSlot.modelData.views)
+                                            font.pixelSize: 9
+                                            color: "#ffffff"
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 8
+                                    Layout.rightMargin: 6
+                                    Layout.preferredHeight: 36
+                                    spacing: 4
+
+                                    RelayLabel {
+                                        Layout.fillWidth: true
+                                        text: wSlot.modelData.resolution
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: theme.foreground
+                                        elide: Text.ElideRight
+                                    }
+
+                                    ActionButton {
+                                        text: "↗"
+                                        ToolTip.visible: hovered || visualFocus
+                                        ToolTip.delay: Ix.tooltipDelay
+                                        ToolTip.text: qsTr("Open on wallhaven.cc")
+                                        ghost: true
+                                        buttonHeight: 24
+                                        leftPadding: 6
+                                        rightPadding: 6
+                                        implicitWidth: 28
+                                        onClicked: Qt.openUrlExternally(wSlot.modelData.url)
+                                    }
+
+                                    ActionButton {
+                                        visible: !wSlot.modelData.downloaded
+                                        text: "↓"
+                                        ToolTip.visible: hovered || visualFocus
+                                        ToolTip.delay: Ix.tooltipDelay
+                                        ToolTip.text: qsTr("Download")
+                                        buttonHeight: 24
+                                        leftPadding: 6
+                                        rightPadding: 6
+                                        implicitWidth: 28
+                                        enabled: !wSlot.downloading
+                                        onClicked: backend.downloadWallhaven(wSlot.modelData.id, false)
+                                    }
+
+                                    ActionButton {
+                                        text: wSlot.downloading ? qsTr("Cancel") : qsTr("Set")
+                                        primary: !wSlot.downloading
+                                        buttonHeight: 24
+                                        leftPadding: 8
+                                        rightPadding: 8
+                                        implicitWidth: wSlot.downloading ? 56 : 44
+                                        onClicked: wSlot.downloading
+                                            ? backend.cancelWallhavenDownload(wSlot.modelData.id)
+                                            : backend.downloadWallhaven(wSlot.modelData.id, true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    footer: Item {
+                        width: wallhavenGrid.width
+                        height: backend.wallhavenLoading && wallhavenGrid.count > 0 ? 36 : 0
+                        RelayLabel {
+                            anchors.centerIn: parent
+                            visible: parent.height > 0
+                            text: qsTr("Loading more…")
+                            font.pixelSize: 11
+                            color: window.subtleForeground
+                        }
+                        ProgressStrip {
+                            visible: parent.height > 0
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottomMargin: 4
+                            width: 120
+                        }
+                    }
+                }
+
+                // Downloaded grid
+                GridView {
+                    id: wallhavenLibraryGrid
+                    objectName: "wallhavenLibraryGrid"
+                    anchors.fill: parent
+                    clip: true
+                    visible: window.wallhavenView === "library" && count > 0
+                    readonly property int cols: window.isCompact ? 2 : 3
+                    cellWidth: Math.max(1, Math.floor((width - 4) / cols))
+                    cellHeight: Math.round(cellWidth * 0.62) + 38
+                    cacheBuffer: 400
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: (!window.titlebarPopup && pages.currentIndex === 4 && window.themesTab === 3)
+                        ? window.sortedWallhavenLibrary : []
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                    delegate: Item {
+                        id: lSlot
+                        required property var modelData
+                        width: wallhavenLibraryGrid.cellWidth
+                        height: wallhavenLibraryGrid.cellHeight
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.rightMargin: 10
+                            anchors.bottomMargin: 10
+                            radius: window.cardRadius
+                            color: lSlot.modelData.active ? Qt.alpha(theme.accent, 0.14)
+                                : lHover.hovered ? window.cardHoverFill : window.cardFill
+                            border.width: lSlot.modelData.active ? 2 : 1
+                            border.color: lSlot.modelData.active ? theme.accent
+                                : lHover.hovered ? Qt.alpha(theme.foreground, 0.28) : window.cardBorder
+                            clip: true
+                            HoverHandler { id: lHover }
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 0
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+
+                                    Image {
+                                        anchors.fill: parent
+                                        source: lSlot.modelData.fileUrl
+                                        sourceSize: Qt.size(320, 200)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                    }
+
+                                    Pressable {
+                                        name: qsTr("Wallpaper %1").arg(lSlot.modelData.resolution || lSlot.modelData.id)
+                                        description: lSlot.modelData.active ? qsTr("Current background") : qsTr("Set as background")
+                                        role: Accessible.RadioButton
+                                        checkable: true
+                                        checked: lSlot.modelData.active
+                                        group: "wallhavenLibrary"
+                                        cursorShape: lSlot.modelData.active ? Qt.ArrowCursor : Qt.PointingHandCursor
+                                        onActivated: if (!lSlot.modelData.active) backend.setBackground(lSlot.modelData.path)
+                                    }
+
+                                    Rectangle {
+                                        visible: lSlot.modelData.active
+                                        anchors.top: parent.top
+                                        anchors.left: parent.left
+                                        anchors.margins: 6
+                                        radius: window.chipRadius
+                                        color: theme.accent
+                                        implicitWidth: lActiveLbl.implicitWidth + 10
+                                        implicitHeight: 18
+                                        RelayLabel {
+                                            id: lActiveLbl
+                                            anchors.centerIn: parent
+                                            text: qsTr("Active")
+                                            font.pixelSize: 10
+                                            font.weight: Font.DemiBold
+                                            color: theme.accentForeground
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 8
+                                    Layout.rightMargin: 6
+                                    Layout.preferredHeight: 36
+                                    spacing: 4
+
+                                    RelayLabel {
+                                        Layout.fillWidth: true
+                                        text: lSlot.modelData.resolution.length > 0
+                                                ? qsTr("%1 · %2").arg(lSlot.modelData.resolution).arg(window.wallhavenBytes(lSlot.modelData.fileSize))
+                                                : window.wallhavenBytes(lSlot.modelData.fileSize)
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: theme.foreground
+                                        elide: Text.ElideRight
+                                    }
+
+                                    ActionButton {
+                                        text: "↗"
+                                        ToolTip.visible: hovered || visualFocus
+                                        ToolTip.delay: Ix.tooltipDelay
+                                        ToolTip.text: qsTr("Open on wallhaven.cc")
+                                        ghost: true
+                                        buttonHeight: 24
+                                        leftPadding: 6
+                                        rightPadding: 6
+                                        implicitWidth: 28
+                                        onClicked: Qt.openUrlExternally(lSlot.modelData.url)
+                                    }
+
+                                    ActionButton {
+                                        text: "✕"
+                                        ToolTip.visible: hovered || visualFocus
+                                        ToolTip.delay: Ix.tooltipDelay
+                                        ToolTip.text: qsTr("Delete")
+                                        danger: true
+                                        buttonHeight: 24
+                                        leftPadding: 6
+                                        rightPadding: 6
+                                        implicitWidth: 28
+                                        onClicked: window.deleteWallpaperWithUndo(lSlot.modelData.path)
+                                    }
+
+                                    ActionButton {
+                                        text: lSlot.modelData.active ? qsTr("Active") : qsTr("Set")
+                                        primary: !lSlot.modelData.active
+                                        buttonHeight: 24
+                                        leftPadding: 8
+                                        rightPadding: 8
+                                        enabled: !lSlot.modelData.active
+                                        onClicked: backend.setBackground(lSlot.modelData.path)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Loading / error / empty states
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    visible: window.wallhavenView === "browse"
+                        ? wallhavenGrid.count === 0
+                        : wallhavenLibraryGrid.count === 0
+
+                    RelayLabel {
+                        Layout.alignment: Qt.AlignHCenter
+                        horizontalAlignment: Text.AlignHCenter
+                        text: window.wallhavenView === "library"
+                            ? qsTr("No wallpapers downloaded for this theme yet")
+                            : backend.wallhavenLoading
+                                ? qsTr("Loading wallpapers from wallhaven.cc…")
+                                : backend.wallhavenError.length > 0
+                                    ? backend.wallhavenError
+                                    : window.wallhavenSearched ? qsTr("No matching wallpapers") : ""
+                        font.pixelSize: 13
+                        color: window.wallhavenView === "browse" && backend.wallhavenError.length > 0
+                            ? window.dangerColor : window.subtleForeground
+                    }
+                    ProgressStrip {
+                        visible: window.wallhavenView === "browse" && backend.wallhavenLoading
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 160
+                    }
+
+                    ActionButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: window.wallhavenView === "browse" && !backend.wallhavenLoading
+                            && backend.wallhavenError.length > 0
+                        text: qsTr("Retry")
+                        primary: true
+                        onClicked: window.searchWallhaven(1)
+                    }
+
+                    ActionButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: window.wallhavenView === "library"
+                        text: qsTr("Browse wallhaven.cc")
+                        primary: true
+                        onClicked: window.wallhavenView = "browse"
+                    }
+                }
+            }
+        }
+    }
+}

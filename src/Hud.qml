@@ -21,10 +21,10 @@ ApplicationWindow {
     property int iconRevision: 0
 
     onHudActiveChanged: {
-        if (hudActive && hud.motion(1) > 0) {
+        if (hudActive && hud.fade(1) > 0)
             hudUnfoldAnim.restart()
+        if (hudActive && hud.motion(1) > 0)
             hudCreaseAnim.restart()
-        }
     }
     onSelectedIndexChanged: {
         if (hudActive && hud.motion(1) > 0)
@@ -33,7 +33,13 @@ ApplicationWindow {
     property real lastPointerX: -1
     property real lastPointerY: -1
 
-    function motion(ms) { return motionEnabled && backend.animations ? ms : 0 }
+    // Full: every token as written. Reduced: nothing moves, but fold and
+    // crease still fade, so a change is never silent. Off: all instant.
+    function motion(ms) { return motionEnabled && backend.motion === "full" ? ms : 0 }
+    function fade(ms) {
+        if (!motionEnabled || backend.motion === "off") return 0
+        return backend.motion === "reduced" ? Ix.reducedFade : ms
+    }
 
     function collectMruFrames() {
         const list = backend.results.filter(entry => entry.address && entry.address.length > 0 && !isScratchTerminal(entry))
@@ -342,9 +348,9 @@ ApplicationWindow {
             NumberAnimation {
                 target: dockPill
                 property: "opacity"
-                from: hud.motion(1) > 0 ? 0.45 : 1.0
+                from: hud.fade(1) > 0 ? 0.45 : 1.0
                 to: 1.0
-                duration: hud.motion(Ix.short)
+                duration: hud.fade(Ix.short)
                 easing.type: Easing.OutCubic
             }
         }
@@ -424,6 +430,8 @@ ApplicationWindow {
                 visible: hud.displayFrames.length > 0
 
                 ListView {
+                    Accessible.role: Accessible.List
+                    Accessible.name: qsTr("Frames")
                     id: iconList
                     objectName: "hudIconList"
                     anchors.centerIn: parent
@@ -520,6 +528,9 @@ ApplicationWindow {
                         width: hud.tileSize
                         height: hud.tileSize
                         z: 1
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: (modelData.title || modelData.app || "") + (modelData.app && modelData.title ? " — " + modelData.app : "")
+                        Accessible.selected: selected
 
                         // Subtle hover highlight for non-selected icons
                         Rectangle {
@@ -642,9 +653,9 @@ ApplicationWindow {
                     NumberAnimation {
                         target: hudTitleBlock
                         property: "opacity"
-                        from: hud.motion(1) > 0 ? 0.62 : 1.0
+                        from: hud.fade(1) > 0 ? 0.62 : 1.0
                         to: 1.0
-                        duration: hud.motion(Ix.micro)
+                        duration: hud.fade(Ix.micro)
                         easing.type: Easing.OutCubic
                     }
                 }

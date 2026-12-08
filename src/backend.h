@@ -16,6 +16,9 @@
 class QNetworkReply;
 class QProcess;
 
+class QNetworkReply;
+class QProcess;
+
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)
@@ -52,6 +55,8 @@ class Backend : public QObject {
     Q_PROPERTY(int borderStrength READ borderStrength WRITE setBorderStrength NOTIFY settingsChanged)
     Q_PROPERTY(QString windowSize READ windowSize WRITE setWindowSize NOTIFY settingsChanged)
     Q_PROPERTY(bool animations READ animations WRITE setAnimations NOTIFY settingsChanged)
+    // "full", "reduced" or "off"; animations is true unless it is "off".
+    Q_PROPERTY(QString motion READ motion WRITE setMotion NOTIFY settingsChanged)
     Q_PROPERTY(bool showWorkspacesInSearch READ showWorkspacesInSearch WRITE setShowWorkspacesInSearch NOTIFY settingsChanged)
     Q_PROPERTY(bool showAppSubtitle READ showAppSubtitle WRITE setShowAppSubtitle NOTIFY settingsChanged)
     Q_PROPERTY(bool showFooterHints READ showFooterHints WRITE setShowFooterHints NOTIFY settingsChanged)
@@ -63,6 +68,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString currentBackground READ currentBackground NOTIFY themesChanged)
     Q_PROPERTY(QVariantList currentThemeBackgrounds READ currentThemeBackgrounds NOTIFY themesChanged)
     Q_PROPERTY(QString themeBusySlug READ themeBusySlug NOTIFY themesChanged)
+    // True while an install (or its omarchytheme.com lookup) runs and can be cancelled.
+    Q_PROPERTY(bool themeInstalling READ themeInstalling NOTIFY themesChanged)
     Q_PROPERTY(QString themeAnimationMode READ themeAnimationMode WRITE setThemeAnimationMode NOTIFY themeAnimationChanged)
     Q_PROPERTY(bool themeLoopActive READ themeLoopActive NOTIFY themeAnimationChanged)
     Q_PROPERTY(QVariantList catalogThemes READ catalogThemes NOTIFY catalogChanged)
@@ -76,6 +83,8 @@ class Backend : public QObject {
     Q_PROPERTY(int wallhavenTotal READ wallhavenTotal NOTIFY wallhavenChanged)
     Q_PROPERTY(QVariantList wallhavenLibrary READ wallhavenLibrary NOTIFY wallhavenLibraryChanged)
     Q_PROPERTY(QStringList wallhavenDownloading READ wallhavenDownloading NOTIFY wallhavenLibraryChanged)
+    // id -> fraction downloaded (0..1), or -1 while the size is unknown.
+    Q_PROPERTY(QVariantMap wallhavenProgress READ wallhavenProgress NOTIFY wallhavenProgressChanged)
 
 public:
     enum class Mode { Full, Hud, Popup, Cli };
@@ -115,7 +124,8 @@ public:
     int cornerStrength() const { return m_cornerStrength; }
     int borderStrength() const { return m_borderStrength; }
     QString windowSize() const { return m_windowSize; }
-    bool animations() const { return m_animations; }
+    bool animations() const { return m_motion != QLatin1String("off"); }
+    QString motion() const { return m_motion; }
     bool showWorkspacesInSearch() const { return m_showWorkspacesInSearch; }
     bool showAppSubtitle() const { return m_showAppSubtitle; }
     bool showFooterHints() const { return m_showFooterHints; }
@@ -127,6 +137,7 @@ public:
     QString currentBackground() const { return m_currentBackground; }
     QVariantList currentThemeBackgrounds() const { return m_currentThemeBackgrounds; }
     QString themeBusySlug() const { return m_themeBusySlug; }
+    bool themeInstalling() const;
     QString themeAnimationMode() const { return m_themeAnimationMode; }
     bool themeLoopActive() const { return m_themeLoopActive; }
     QVariantList catalogThemes() const { return m_catalogThemes; }
@@ -140,6 +151,7 @@ public:
     int wallhavenTotal() const { return m_wallhavenTotal; }
     QVariantList wallhavenLibrary() const { return m_wallhavenLibrary; }
     QStringList wallhavenDownloading() const { return QStringList(m_wallhavenDownloading.begin(), m_wallhavenDownloading.end()); }
+    QVariantMap wallhavenProgress() const { return m_wallhavenProgress; }
 
     Q_INVOKABLE static QString normalizeShortcut(const QString &text);
     Q_INVOKABLE static QString shortcutFromKeyEvent(int key, int modifiers);
@@ -174,6 +186,8 @@ public:
     Q_INVOKABLE void saveSearchShortcut(const QString &text);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void resetSettings();
+    // Puts back what the last resetSettings() replaced (the Undo toast).
+    Q_INVOKABLE void undoResetSettings();
     Q_INVOKABLE void setWorkspaceMode(int id, const QString &mode);
     Q_INVOKABLE void setSnapGap(int id, int gap);
     Q_INVOKABLE void setEdgeSnap(int id, bool enabled);
@@ -202,6 +216,7 @@ public:
     Q_INVOKABLE bool removeOmagami();
     void setWindowSize(const QString &size);
     void setAnimations(bool animations);
+    void setMotion(const QString &motion);
     void setShowWorkspacesInSearch(bool show);
     void setShowAppSubtitle(bool show);
     void setShowFooterHints(bool show);
@@ -224,6 +239,10 @@ public:
     Q_INVOKABLE void downloadWallhaven(const QString &id, bool apply = false);
     Q_INVOKABLE void deleteWallhaven(const QString &path);
     Q_INVOKABLE void refreshWallhavenLibrary();
+    // Stop work the person no longer wants (plan §4.5: anything long can be cancelled).
+    Q_INVOKABLE void cancelWallhavenDownload(const QString &id);
+    Q_INVOKABLE void cancelWallhavenSearch();
+    Q_INVOKABLE void cancelThemeInstall();
     void setThemeAnimationMode(const QString &mode);
     Q_INVOKABLE void applyThemeAnimationPolicy(bool waitForIntro = false);
     Q_INVOKABLE void probeOweStatus();
@@ -259,10 +278,13 @@ signals:
     void catalogChanged();
     void wallhavenChanged();
     void wallhavenLibraryChanged();
+    void wallhavenProgressChanged();
 
 private:
-    void runCommand(const QString &program, const QStringList &args, std::function<void(bool, QByteArray)> callback,
-                    int timeoutMs = 3000);
+    // ownGroup runs it in a process group of its own, so cancelling stops
+    // its children (git under omarchy-theme-install) as well.
+    QProcess *runCommand(const QString &program, const QStringList &args, std::function<void(bool, QByteArray)> callback,
+                         int timeoutMs = 3000, bool ownGroup = false);
     void hyprctl(const QStringList &args, std::function<void(bool, QByteArray)> callback);
     void hyprIpc(const QByteArray &command, const QStringList &fallbackArgs,
                  std::function<void(bool, QByteArray)> callback);
@@ -336,6 +358,12 @@ private:
     QString m_wallhavenSeed;
     QVariantList m_wallhavenLibrary;
     QSet<QString> m_wallhavenDownloading;
+    QVariantMap m_wallhavenProgress;
+    QHash<QString, QPointer<QNetworkReply>> m_wallhavenDownloads;
+    QSet<QString> m_wallhavenCancelled;
+    QPointer<QProcess> m_themeProcess;
+    QPointer<QNetworkReply> m_themeLookup;
+    bool m_themeCancelled = false;
     QString m_wallhavenLibraryTheme;
     QPointer<QNetworkReply> m_wallhavenReply;
     QString m_omarchyMonitorSettings;
@@ -383,7 +411,8 @@ private:
     int m_cornerStrength = -1;
     int m_borderStrength = -1;
     QString m_windowSize = QStringLiteral("standard");
-    bool m_animations = true;
+    QString m_motion = QStringLiteral("full");
+    QHash<QString, QByteArray> m_resetSnapshot;
     bool m_showWorkspacesInSearch = true;
     bool m_showAppSubtitle = true;
     bool m_showFooterHints = true;

@@ -1,0 +1,123 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import "../Interaction.js" as Ix
+
+
+ColumnLayout {
+    id: sliderRow
+    property string title: ""
+    property string valueText: ""
+    property real from: 0
+    property real to: 100
+    property real stepSize: 1
+    property real value: 0
+    property bool sliderEnabled: true
+    property bool resettable: false
+    // True while the value comes from the theme rather than the user.
+    property bool followsTheme: false
+    property string resetLabel: qsTr("Use theme")
+    readonly property bool effectiveEnabled: enabled && sliderEnabled
+    signal moved(real newValue)
+    signal resetRequested()
+
+    Layout.fillWidth: true
+    spacing: 4
+    opacity: effectiveEnabled ? 1.0 : Ix.disabledOpacity
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+        RelayLabel {
+            Layout.fillWidth: true
+            text: sliderRow.title
+            font.pixelSize: 13
+            font.weight: Font.Medium
+        }
+        Rectangle {
+            visible: sliderRow.resettable
+            radius: window.chipRadius
+            color: Qt.alpha(theme.foreground, 0.07 + resetPress.stateLayer * 1.4)
+            border.width: 1
+            border.color: Qt.alpha(theme.foreground, 0.18)
+            implicitWidth: resetChipLabel.implicitWidth + 12
+            implicitHeight: 20
+            RelayLabel {
+                id: resetChipLabel
+                anchors.centerIn: parent
+                text: "↺ " + sliderRow.resetLabel
+                font.pixelSize: 10
+                font.weight: Font.Medium
+                color: resetPress.hovered ? theme.foreground : window.subtleForeground
+            }
+            Pressable {
+                id: resetPress
+                name: sliderRow.resetLabel
+                description: sliderRow.title
+                onActivated: sliderRow.resetRequested()
+            }
+        }
+        Rectangle {
+            radius: window.chipRadius
+            color: sliderRow.followsTheme ? Qt.alpha(theme.foreground, 0.06) : Qt.alpha(theme.accent, 0.14)
+            border.color: sliderRow.followsTheme ? Qt.alpha(theme.foreground, 0.14) : Qt.alpha(theme.accent, 0.35)
+            implicitWidth: sliderBadge.implicitWidth + 12
+            implicitHeight: 20
+            RelayLabel {
+                id: sliderBadge
+                anchors.centerIn: parent
+                text: sliderRow.valueText
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                color: sliderRow.followsTheme ? window.subtleForeground : theme.accentText
+            }
+        }
+    }
+    Slider {
+        id: customSlider
+        Layout.fillWidth: true
+        implicitHeight: 24
+        enabled: sliderRow.effectiveEnabled
+        from: sliderRow.from
+        to: sliderRow.to
+        stepSize: sliderRow.stepSize
+        onMoved: sliderRow.moved(value)
+        Accessible.name: sliderRow.title
+        Accessible.description: sliderRow.valueText
+        Binding on value {
+            when: !customSlider.pressed
+            value: sliderRow.value
+        }
+        HoverHandler { cursorShape: customSlider.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+
+        background: Rectangle {
+            x: customSlider.leftPadding
+            y: customSlider.topPadding + customSlider.availableHeight / 2 - height / 2
+            width: customSlider.availableWidth
+            height: 5
+            radius: 2.5
+            color: Qt.alpha(theme.foreground, 0.16)
+
+            Rectangle {
+                width: customSlider.visualPosition * parent.width
+                height: parent.height
+                radius: 2.5
+                color: theme.accent
+            }
+        }
+        handle: Rectangle {
+            x: customSlider.leftPadding + customSlider.visualPosition * (customSlider.availableWidth - width)
+            y: customSlider.topPadding + customSlider.availableHeight / 2 - height / 2
+            width: 15
+            height: 15
+            radius: 7.5
+            color: theme.accent
+            border.width: 2
+            border.color: theme.background
+            scale: customSlider.pressed ? 1.15 : 1.0
+            FocusRing { controlRadius: parent.radius; shown: customSlider.visualFocus }
+            Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+        }
+    }
+}

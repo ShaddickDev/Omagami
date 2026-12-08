@@ -16,6 +16,12 @@ class Theme : public QObject {
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
     Q_PROPERTY(QColor accentForeground READ accentForeground NOTIFY changed)
     Q_PROPERTY(QColor accentText READ accentText NOTIFY changed)
+    // The theme's red, adjusted until a label in it reads at 4.5:1 on the
+    // background and on its own danger tint.
+    Q_PROPERTY(QColor dangerText READ dangerText NOTIFY changed)
+    // Secondary text: the foreground softened toward the background, but never
+    // below 4.5:1 on a hovered card.
+    Q_PROPERTY(QColor subtleText READ subtleText NOTIFY changed)
     Q_PROPERTY(QColor background READ background NOTIFY changed)
     Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
@@ -32,6 +38,8 @@ public:
     QColor accent() const { return color("accent"); }
     QColor accentForeground() const { return m_accentForeground; }
     QColor accentText() const { return m_accentText; }
+    QColor dangerText() const { return m_dangerText; }
+    QColor subtleText() const { return m_subtleText; }
     QColor background() const { return color("background"); }
     QColor foreground() const { return color("foreground"); }
     QVariantMap colors() const { return m_colorsMap; }
@@ -51,6 +59,8 @@ signals:
     void paletteChanged();
 
 private:
+    static QColor readable(const QColor &start, const QList<QPair<QColor, double>> &needs,
+                           const QColor &fg, const QColor &bg, double selfTint = 0, double selfTintRatio = 0);
     QColor color(const QString &key) const;
     void rebuildColorCache();
     void reload();
@@ -63,6 +73,8 @@ private:
     QVariantMap m_colorsMap;
     QColor m_accentForeground;
     QColor m_accentText;
+    QColor m_dangerText;
+    QColor m_subtleText;
     bool m_light = false;
     qint64 m_stationMtime = -1;
     qint64 m_stationSize = -1;

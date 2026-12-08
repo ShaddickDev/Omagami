@@ -23,6 +23,9 @@
 #include <Qt>
 #include <algorithm>
 #include <cmath>
+#include <csignal>
+#include <sys/types.h>
+#include <unistd.h>
 
 namespace {
 constexpr auto defaultShortcut = "Super+Tab";
@@ -761,9 +764,11 @@ void Backend::hyprctl(const QStringList &args, std::function<void(bool, QByteArr
     runCommand("hyprctl", args, std::move(callback));
 }
 
-void Backend::runCommand(const QString &program, const QStringList &args,
-                         std::function<void(bool, QByteArray)> callback, int timeoutMs) {
+QProcess *Backend::runCommand(const QString &program, const QStringList &args,
+                              std::function<void(bool, QByteArray)> callback, int timeoutMs, bool ownGroup) {
     auto *process = new QProcess(this);
+    if (ownGroup)
+        process->setChildProcessModifier([] { ::setpgid(0, 0); });
     auto *timeout = new QTimer(process);
     timeout->setSingleShot(true);
     connect(timeout, &QTimer::timeout, process, &QProcess::kill);
@@ -782,6 +787,7 @@ void Backend::runCommand(const QString &program, const QStringList &args,
     });
     timeout->start(std::max(1000, timeoutMs));
     process->start(program, args);
+    return process;
 }
 
 void Backend::setError(const QString &error) {
@@ -850,19 +856,19 @@ void Backend::refresh() {
     hyprIpc("j/clients", {"-j", "clients"}, [this, finishRefresh](bool ok, const QByteArray &output) {
         const auto clients = QJsonDocument::fromJson(output);
         if (!ok || !clients.isArray()) {
-            setError(tr("Could not read frames from Hyprland."));
+            setError(tr("Couldn't read your open frames from Hyprland. Make sure Hyprland is running, then reopen Omagami."));
             finishRefresh();
             return;
         }
         hyprIpc("j/workspaces", {"-j", "workspaces"}, [this, clients, finishRefresh](bool ok, const QByteArray &output) {
             const auto workspaces = QJsonDocument::fromJson(output);
             if (!ok || !workspaces.isArray()) {
-                setError(tr("Could not read spaces from Hyprland."));
+                setError(tr("Couldn't read your spaces from Hyprland. Make sure Hyprland is running, then reopen Omagami."));
                 finishRefresh();
                 return;
             }
-            if (m_error == tr("Could not read frames from Hyprland.")
-                || m_error == tr("Could not read spaces from Hyprland."))
+            if (m_error == tr("Couldn't read your open frames from Hyprland. Make sure Hyprland is running, then reopen Omagami.")
+                || m_error == tr("Couldn't read your spaces from Hyprland. Make sure Hyprland is running, then reopen Omagami."))
                 setError({});
             loadEntries(clients.array(), workspaces.array());
             if (m_mode == Mode::Hud) {
@@ -1109,7 +1115,7 @@ void Backend::activate(int index) {
             if (ok && output.trimmed() == "ok")
                 emit switched();
             else
-                setError(tr("Could not switch to the selected space or frame."));
+                setError(tr("Couldn't switch to that space or frame; it may have just closed. Pick it again from the list."));
         });
     };
 
@@ -1160,7 +1166,7 @@ void Backend::focusWorkspace(int id) {
             if (ok && output.trimmed() == "ok")
                 emit switched();
             else
-                setError(tr("Could not switch to the selected space or frame."));
+                setError(tr("Couldn't switch to that space or frame; it may have just closed. Pick it again from the list."));
         });
     };
 
@@ -1255,8 +1261,11 @@ void Backend::loadSettings() {
     const auto size = obj.value("windowSize").toString();
     if (size == "compact" || size == "standard" || size == "spacious")
         m_windowSize = size;
-    if (obj.contains("animations") && obj.value("animations").isBool())
-        m_animations = obj.value("animations").toBool(true);
+    const auto motion = obj.value("motion").toString();
+    if (motion == "full" || motion == "reduced" || motion == "off")
+        m_motion = motion;
+    else if (obj.contains("animations") && obj.value("animations").isBool())
+        m_motion = obj.value("animations").toBool(true) ? QStringLiteral("full") : QStringLiteral("off");
     if (obj.contains("showWorkspacesInSearch") && obj.value("showWorkspacesInSearch").isBool())
         m_showWorkspacesInSearch = obj.value("showWorkspacesInSearch").toBool(true);
     if (obj.contains("showAppSubtitle") && obj.value("showAppSubtitle").isBool())
@@ -1295,7 +1304,8 @@ bool Backend::saveSettings() {
         {"cornerStrength", m_cornerStrength},
         {"borderStrength", m_borderStrength},
         {"windowSize", m_windowSize},
-        {"animations", m_animations},
+        {"motion", m_motion},
+        {"animations", animations()},
         {"showWorkspacesInSearch", m_showWorkspacesInSearch},
         {"showAppSubtitle", m_showAppSubtitle},
         {"showFooterHints", m_showFooterHints},
@@ -1306,13 +1316,13 @@ bool Backend::saveSettings() {
     };
     const QByteArray payload = QJsonDocument(obj).toJson(QJsonDocument::Indented);
     if (!QDir().mkpath(m_directory)) {
-        setError(tr("Could not save your Omagami settings."));
+        setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
         return false;
     }
     // Write in-place so Quickshell's WatchedFile / FileView keeps watching the same inode.
     QFile file(m_directory + "/settings.json");
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(payload) != payload.size()) {
-        setError(tr("Could not save your Omagami settings."));
+        setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
         return false;
     }
     file.flush();
@@ -1330,13 +1340,13 @@ void Backend::saveShortcut(const QString &text) {
     const auto shortcut = normalizeShortcut(text);
     setError({});
     if (shortcut.isEmpty()) {
-        setError(tr("Press or type a modifier plus a key (for example, Super+Tab or Ctrl+Alt+J)."));
+        setError(tr("Press or type a modifier plus a key, for example Super+Tab or Ctrl+Alt+J."));
         return;
     }
     if (shortcut == m_shortcut)
         return;
     if (!m_searchShortcut.isEmpty() && shortcut == m_searchShortcut) {
-        setError(tr("This shortcut is already used by Quick Search."));
+        setError(tr("Quick Search already uses this shortcut. Pick a different one, or change Quick Search's first."));
         return;
     }
 
@@ -1345,7 +1355,7 @@ void Backend::saveShortcut(const QString &text) {
         const auto binds = QJsonDocument::fromJson(output);
         if (!ok || !binds.isArray()) {
             setBusy(false);
-            setError(tr("Could not check the existing Hyprland shortcuts."));
+            setError(tr("Couldn't read your Hyprland shortcuts, so this one wasn't saved. Make sure Hyprland is running and try again."));
             return;
         }
         const auto parts = shortcut.split('+');
@@ -1364,13 +1374,13 @@ void Backend::saveShortcut(const QString &text) {
             if (description == "Omagami" || (shortcut == defaultShortcut && description == "Next workspace"))
                 continue;
             setBusy(false);
-            setError(tr("This shortcut is already in use."));
+            setError(tr("Another Hyprland binding already uses that shortcut. Pick a different one, or remove the other binding first."));
             return;
         }
 
         if (!writePreference("shortcut", shortcut.toLatin1() + '\n')) {
             setBusy(false);
-            setError(tr("Could not save your Omagami settings."));
+            setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
             return;
         }
 
@@ -1384,7 +1394,7 @@ void Backend::saveShortcut(const QString &text) {
             writePreference("shortcut", m_shortcut.toLatin1() + '\n');
             hyprctl({"reload"}, [this](bool, const QByteArray &) {
                 setBusy(false);
-                setError(tr("Hyprland could not reload the shortcut."));
+                setError(tr("Hyprland didn't take the new shortcut. Run `hyprctl reload`, or pick the shortcut again."));
             });
         });
     });
@@ -1400,7 +1410,7 @@ void Backend::saveSearchShortcut(const QString &text) {
             return;
         const auto previous = m_searchShortcut;
         if (!writePreference("search-shortcut", QByteArray{})) {
-            setError(tr("Could not save your Omagami settings."));
+            setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
             return;
         }
         setBusy(true);
@@ -1414,7 +1424,7 @@ void Backend::saveSearchShortcut(const QString &text) {
             writePreference("search-shortcut", previous.toLatin1() + '\n');
             hyprctl({"reload"}, [this](bool, const QByteArray &) {
                 setBusy(false);
-                setError(tr("Hyprland could not reload the shortcut."));
+                setError(tr("Hyprland didn't take the new shortcut. Run `hyprctl reload`, or pick the shortcut again."));
             });
         });
         return;
@@ -1422,13 +1432,13 @@ void Backend::saveSearchShortcut(const QString &text) {
 
     const auto shortcut = normalizeShortcut(trimmed);
     if (shortcut.isEmpty()) {
-        setError(tr("Press or type a modifier plus a key (for example, Super+Tab or Ctrl+Alt+J)."));
+        setError(tr("Press or type a modifier plus a key, for example Super+Tab or Ctrl+Alt+J."));
         return;
     }
     if (shortcut == m_searchShortcut)
         return;
     if (shortcut == m_shortcut) {
-        setError(tr("This shortcut is already used by Frame Switcher."));
+        setError(tr("The Frame Switcher already uses this shortcut. Pick a different one, or change the Frame Switcher's first."));
         return;
     }
 
@@ -1437,7 +1447,7 @@ void Backend::saveSearchShortcut(const QString &text) {
         const auto binds = QJsonDocument::fromJson(output);
         if (!ok || !binds.isArray()) {
             setBusy(false);
-            setError(tr("Could not check the existing Hyprland shortcuts."));
+            setError(tr("Couldn't read your Hyprland shortcuts, so this one wasn't saved. Make sure Hyprland is running and try again."));
             return;
         }
         const auto parts = shortcut.split('+');
@@ -1456,14 +1466,14 @@ void Backend::saveSearchShortcut(const QString &text) {
             if (description == "Omagami Search")
                 continue;
             setBusy(false);
-            setError(tr("This shortcut is already in use."));
+            setError(tr("Another Hyprland binding already uses that shortcut. Pick a different one, or remove the other binding first."));
             return;
         }
 
         const auto previous = m_searchShortcut;
         if (!writePreference("search-shortcut", shortcut.toLatin1() + '\n')) {
             setBusy(false);
-            setError(tr("Could not save your Omagami settings."));
+            setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
             return;
         }
 
@@ -1477,7 +1487,7 @@ void Backend::saveSearchShortcut(const QString &text) {
             writePreference("search-shortcut", previous.isEmpty() ? QByteArray{} : previous.toLatin1() + '\n');
             hyprctl({"reload"}, [this](bool, const QByteArray &) {
                 setBusy(false);
-                setError(tr("Hyprland could not reload the shortcut."));
+                setError(tr("Hyprland didn't take the new shortcut. Run `hyprctl reload`, or pick the shortcut again."));
             });
         });
     });
@@ -1549,7 +1559,7 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
     const QString marker = m_directory + "/disabled";
     if (!enabled) {
         if (!writePreference(QStringLiteral("disabled"), "1\n")) {
-            setError(tr("Could not save your Omagami settings."));
+            setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
             emit enabledChanged();
             return;
         }
@@ -1615,7 +1625,7 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
 
 bool Backend::removeOmagami() {
     if (m_enabled) {
-        setError(tr("Turn on Kill Omagami first to enable removal."));
+        setError(tr("Turn on Kill Omagami first, then you can remove it."));
         return false;
     }
     setError({});
@@ -2071,7 +2081,7 @@ void Backend::setGlass(bool glass) {
     if (m_glass == glass)
         return;
     if (!writePreference("glass", glass ? "on\n" : "off\n")) {
-        setError(tr("Could not save your Omagami settings."));
+        setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
         emit glassChanged();
         return;
     }
@@ -2244,9 +2254,13 @@ void Backend::setWindowSize(const QString &size) {
 }
 
 void Backend::setAnimations(bool animations) {
-    if (m_animations == animations)
+    setMotion(animations ? QStringLiteral("full") : QStringLiteral("off"));
+}
+
+void Backend::setMotion(const QString &motion) {
+    if (m_motion == motion || (motion != "full" && motion != "reduced" && motion != "off"))
         return;
-    m_animations = animations;
+    m_motion = motion;
     saveSettings();
     emit settingsChanged();
 }
@@ -2297,7 +2311,7 @@ void Backend::setEdgeTileOnDrag(bool enabled) {
     if (m_edgeTileOnDrag == enabled)
         return;
     if (!writePreference("edge-tile", enabled ? "on\n" : "off\n")) {
-        setError(tr("Could not save your Omagami settings."));
+        setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
         emit settingsChanged();
         return;
     }
@@ -2308,8 +2322,17 @@ void Backend::setEdgeTileOnDrag(bool enabled) {
             [](bool, const QByteArray &) {});
 }
 
+namespace {
+// The files resetSettings() rewrites, so undoResetSettings() can restore them.
+const QStringList resetFiles{"settings.json", "glass", "blur-strength", "edge-tile", "theme-animation-mode"};
+}
+
 void Backend::resetSettings() {
     setError({});
+    m_resetSnapshot.clear();
+    for (const QString &name : resetFiles)
+        if (QFileInfo::exists(m_directory + '/' + name))
+            m_resetSnapshot.insert(name, readRawFile(m_directory + '/' + name));
     m_glass = true;
     m_systemBlur = false;
     m_glassTerminals = true;
@@ -2326,7 +2349,7 @@ void Backend::resetSettings() {
     m_cornerStrength = -1;
     m_borderStrength = -1;
     m_windowSize = QStringLiteral("standard");
-    m_animations = true;
+    m_motion = QStringLiteral("full");
     m_showWorkspacesInSearch = true;
     m_showAppSubtitle = true;
     m_showFooterHints = true;
@@ -2337,6 +2360,34 @@ void Backend::resetSettings() {
     m_themeAnimationMode = QStringLiteral("all");
     writePreference("theme-animation-mode", "all\n");
     saveSettings();
+    syncLauncherGlass();
+    rebuildGlassAppEntries();
+    applyThemeAnimationPolicy(false);
+    emit glassChanged();
+    emit settingsChanged();
+    emit themeAnimationChanged();
+    scheduleGlassApply();
+    hyprctl({"eval", "if o.omagami_refresh_edge_tile then o.omagami_refresh_edge_tile() end"},
+            [](bool, const QByteArray &) {});
+    search(m_query);
+}
+
+void Backend::undoResetSettings() {
+    if (m_resetSnapshot.isEmpty())
+        return;
+    setError({});
+    for (const QString &name : resetFiles) {
+        if (m_resetSnapshot.contains(name))
+            writePreference(name, m_resetSnapshot.value(name));
+        else
+            QFile::remove(m_directory + '/' + name);
+    }
+    m_resetSnapshot.clear();
+    m_glass = readPreference(m_directory + "/glass") != "off";
+    m_edgeTileOnDrag = readPreference(m_directory + "/edge-tile") != "off";
+    const QString animMode = QString::fromLatin1(readPreference(m_directory + "/theme-animation-mode"));
+    m_themeAnimationMode = animMode.isEmpty() ? QStringLiteral("all") : normalizeThemeAnimationMode(animMode);
+    loadSettings();
     syncLauncherGlass();
     rebuildGlassAppEntries();
     applyThemeAnimationPolicy(false);
@@ -2553,7 +2604,7 @@ void Backend::setWorkspaceMode(int id, const QString &mode) {
     const auto contents = record.toLatin1();
     if (!QDir().mkpath(m_modesDirectory) || !file.open(QIODevice::WriteOnly)
         || file.write(contents) != contents.size() || !file.commit()) {
-        setError(tr("Could not save the space layout."));
+        setError(tr("Couldn't save the space layout. Check that ~/.config/omagami is writable."));
         return;
     }
 
@@ -2568,7 +2619,7 @@ void Backend::setWorkspaceMode(int id, const QString &mode) {
                 if (old.open(QIODevice::WriteOnly) && old.write(previous) == previous.size())
                     old.commit();
             }
-            setError(tr("Hyprland could not apply the space layout."));
+            setError(tr("Hyprland didn't apply the space layout. Run `hyprctl reload` and try again."));
         } else {
             for (const auto &target : {"omarchy.workspaces", "omarchy.dock"})
                 QProcess::startDetached("omarchy-shell", {"-q", target, "refresh"}, {});
@@ -2580,7 +2631,7 @@ void Backend::setWorkspaceMode(int id, const QString &mode) {
 
 bool Backend::saveSnapPreference(int id, const QString &key, int value) {
     if (id <= 0 || !writePreference(key + '-' + QString::number(id), QByteArray::number(value) + '\n')) {
-        setError(tr("Could not save the space snap settings."));
+        setError(tr("Couldn't save the snap settings for this space. Check that ~/.config/omagami is writable."));
         return false;
     }
     setError({});
@@ -2595,7 +2646,7 @@ void Backend::setSnapGap(int id, int gap) {
             "if o.omagami_edge_snap then o.omagami_edge_snap() end").arg(id);
         hyprctl({"eval", expr}, [this](bool ok, const QByteArray &) {
             if (!ok)
-                setError(tr("Hyprland could not update edge snapping."));
+                setError(tr("Couldn't update edge snapping in Hyprland. Run `hyprctl reload` and try again."));
         });
     }
 }
@@ -2605,7 +2656,7 @@ void Backend::setEdgeSnap(int id, bool enabled) {
         return;
     hyprctl({"eval", "if o.omagami_edge_snap then o.omagami_edge_snap() end"}, [this](bool ok, const QByteArray &) {
         if (!ok)
-            setError(tr("Hyprland could not update edge snapping."));
+            setError(tr("Couldn't update edge snapping in Hyprland. Run `hyprctl reload` and try again."));
     });
 }
 
@@ -2623,7 +2674,7 @@ void Backend::tileWindow(const QString &address) {
         if (ok)
             emit switched();
         else
-            setError(tr("Could not tile the selected frame."));
+            setError(tr("Couldn't tile that frame; it may have just closed. Pick it again and retry."));
     });
 }
 
@@ -2689,7 +2740,7 @@ void Backend::snapWindow(const QString &address, int columns, int rows,
         return row.toMap().value("address").toString() == address;
     });
     if (entry == m_entries.cend()) {
-        setError(tr("The selected frame is no longer open."));
+        setError(tr("That frame has closed. Pick another one from the list."));
         return;
     }
     setBusy(true);
@@ -2699,7 +2750,7 @@ void Backend::snapWindow(const QString &address, int columns, int rows,
         if (ok && output.trimmed() == "ok")
             emit switched();
         else
-            setError(tr("The frame could not be snapped. Select a floating frame."));
+            setError(tr("Only floating frames can be snapped. Make the frame float (Super+T), then try again."));
     });
 }
 
@@ -3343,14 +3394,14 @@ void Backend::applyMonitorLayout(const QVariantList &draftMonitors) {
     for (const auto &v : packedMonitors) {
         const auto mon = v.toMap();
         if (monitorLuaRule(mon).isEmpty()) {
-            setError(tr("One of the displays has an invalid mode or position."));
+            setError(tr("One display has a mode or position Hyprland won't accept. Check its resolution and placement, then apply again."));
             return;
         }
         if (!mon.value("disabled", false).toBool())
             ++enabledCount;
     }
     if (enabledCount == 0) {
-        setError(tr("At least one display must stay enabled."));
+        setError(tr("At least one display has to stay on. Turn another one on first."));
         return;
     }
 
@@ -3366,7 +3417,7 @@ void Backend::applyMonitorLayout(const QVariantList &draftMonitors) {
             m_pendingMonitors.clear();
             if (m_previewSeconds == 0)
                 m_previousMonitors.clear();
-            setError(tr("Hyprland could not apply the display changes."));
+            setError(tr("Hyprland didn't apply the display changes, so nothing was changed. Check the settings and apply again."));
             return;
         }
         m_previewSeconds = 12;
@@ -3391,7 +3442,7 @@ void Backend::keepMonitorLayout() {
 
     const QString lua = generateMonitorsLua(m_pendingMonitors);
     if (lua.isEmpty() || !writePreference(QStringLiteral("monitors.lua"), lua.toUtf8())) {
-        setError(tr("Could not save your display layout."));
+        setError(tr("Couldn't save the display layout, so it will be lost on restart. Check that ~/.config/hypr is writable."));
         return;
     }
     persistOmarchyMonitorSettings(m_pendingMonitors);
@@ -3461,7 +3512,7 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
     if (parseError) {
-        setError(tr("Could not save bar settings."));
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
         return;
     }
     if (config.isEmpty())
@@ -3487,7 +3538,7 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
             const bool nextEnabled = value.toBool();
             if (!nextEnabled) {
                 if (applyToAll) {
-                    setError(tr("At least one active display must keep its bar visible."));
+                    setError(tr("One active display has to keep its bar, so it stays switched on here. Turn a bar on elsewhere first."));
                     return false;
                 }
                 int otherEnabled = 0;
@@ -3500,7 +3551,7 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
                         ++otherEnabled;
                 }
                 if (otherEnabled == 0) {
-                    setError(tr("At least one active display must keep its bar visible."));
+                    setError(tr("One active display has to keep its bar, so it stays switched on here. Turn a bar on elsewhere first."));
                     return false;
                 }
             }
@@ -3559,7 +3610,7 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
     config.insert("bar", bar);
 
     if (!writeShellConfig(config)) {
-        setError(tr("Could not save bar settings."));
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
         return;
     }
     setError({});
@@ -3574,7 +3625,7 @@ void Backend::syncBarSettingsToAll(const QString &sourceMonitorName) {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
     if (parseError) {
-        setError(tr("Could not save bar settings."));
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
         return;
     }
     if (config.isEmpty())
@@ -3600,7 +3651,7 @@ void Backend::syncBarSettingsToAll(const QString &sourceMonitorName) {
     config.insert("bar", bar);
 
     if (!writeShellConfig(config)) {
-        setError(tr("Could not save bar settings."));
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
         return;
     }
     setError({});
@@ -3612,7 +3663,7 @@ void Backend::activateOmagamiBar() {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
     if (parseError) {
-        setError(tr("Could not save bar settings."));
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
         return;
     }
     if (config.isEmpty())
@@ -3623,7 +3674,7 @@ void Backend::activateOmagamiBar() {
     removeFromTray(bar, QStringLiteral("luke.omagami-widget"));
     config.insert("bar", bar);
     if (!writeShellConfig(config)) {
-        setError(tr("Could not activate the Omagami bar."));
+        setError(tr("Couldn't switch to the Omagami bar. Check that the Omarchy shell is running and try again."));
         return;
     }
     setError({});
@@ -3635,7 +3686,7 @@ void Backend::activateDefaultBar() {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
     if (parseError) {
-        setError(tr("Could not save bar settings."));
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
         return;
     }
     if (config.isEmpty())
@@ -3717,7 +3768,7 @@ void Backend::activateDefaultBar() {
     bar.insert(QStringLiteral("layout"), layout);
     config.insert("bar", bar);
     if (!writeShellConfig(config)) {
-        setError(tr("Could not switch to the default bar."));
+        setError(tr("Couldn't switch to the default bar. Check that the Omarchy shell is running and try again."));
         return;
     }
     setError({});
@@ -3737,12 +3788,12 @@ void Backend::setPrimaryMonitor(const QString &monitorName) {
     for (const auto &v : m_monitors) {
         const auto mon = v.toMap();
         if (mon.value("name").toString() == monitorName && mon.value("disabled", false).toBool()) {
-            setError(tr("Enable this display before setting it as default."));
+            setError(tr("This display is off. Turn it on before making it the default."));
             return;
         }
     }
     if (!writePreference(QStringLiteral("primary-monitor"), monitorName.toUtf8() + '\n')) {
-        setError(tr("Could not save the default display."));
+        setError(tr("Couldn't save the default display. Check that ~/.config/omagami is writable."));
         return;
     }
     setError({});
@@ -4060,7 +4111,7 @@ void Backend::probeOweStatus() {
 
 void Backend::applyTheme(const QString &slug) {
     if (!isValidThemeSlug(slug)) {
-        setError(tr("Invalid theme name."));
+        setError(tr("That theme name isn't valid. Pick the theme from the list instead."));
         return;
     }
     if (!m_themeBusySlug.isEmpty())
@@ -4079,7 +4130,7 @@ void Backend::applyTheme(const QString &slug) {
     runCommand(QStringLiteral("omarchy-theme-set"), {slug}, [this](bool ok, const QByteArray &) {
         m_themeBusySlug.clear();
         if (!ok) {
-            setError(tr("Could not apply the selected theme."));
+            setError(tr("Couldn't apply that theme. Try again, or run omarchy-theme-set in a terminal to see why."));
             emit themesChanged();
             return;
         }
@@ -4091,7 +4142,7 @@ void Backend::applyTheme(const QString &slug) {
 
 void Backend::setBackground(const QString &path) {
     if (path.isEmpty() || !QFileInfo::exists(path)) {
-        setError(tr("The selected wallpaper file was not found."));
+        setError(tr("That wallpaper file is gone; it may have been moved or deleted. Pick another one."));
         return;
     }
     setError({});
@@ -4102,7 +4153,7 @@ void Backend::setBackground(const QString &path) {
     }
     runCommand(QStringLiteral("omarchy-theme-bg-set"), {path}, [this](bool ok, const QByteArray &) {
         if (!ok) {
-            setError(tr("Could not change the wallpaper."));
+            setError(tr("Couldn't change the wallpaper. Try again, or pick a different one."));
             return;
         }
         applyThemeAnimationPolicy(true);
@@ -4116,7 +4167,7 @@ void Backend::nextBackground() {
         return;
     runCommand(QStringLiteral("omarchy-theme-bg-next"), {}, [this](bool ok, const QByteArray &) {
         if (!ok) {
-            setError(tr("Could not cycle the wallpaper."));
+            setError(tr("Couldn't switch to the next wallpaper. Check the theme has a backgrounds folder."));
             return;
         }
         applyThemeAnimationPolicy(true);
@@ -4130,7 +4181,7 @@ void Backend::refreshCurrentTheme() {
         return;
     runCommand(QStringLiteral("omarchy-theme-refresh"), {}, [this](bool ok, const QByteArray &) {
         if (!ok) {
-            setError(tr("Could not refresh the current theme."));
+            setError(tr("Couldn't refresh the current theme. Try switching to it again from Installed."));
             return;
         }
         syncLauncherGlass();
@@ -4152,17 +4203,50 @@ void Backend::runThemeInstall(const QString &busyKey, const QString &gitUrl) {
         return;
     }
 
-    runCommand(QStringLiteral("omarchy-theme-install"), {gitUrl}, [this](bool ok, const QByteArray &) {
+    m_themeCancelled = false;
+    m_themeProcess = runCommand(QStringLiteral("omarchy-theme-install"), {gitUrl}, [this](bool ok, const QByteArray &) {
         m_themeBusySlug.clear();
+        m_themeProcess.clear();
+        if (m_themeCancelled) {
+            m_themeCancelled = false;
+            emit themesChanged();
+            refreshThemes();
+            return;
+        }
         if (!ok) {
-            setError(tr("Could not install the theme from that repository."));
+            setError(tr("Couldn't install the theme from that repository. Check the link points to an Omarchy theme and try again."));
             emit themesChanged();
             return;
         }
         syncLauncherGlass();
         applyThemeAnimationPolicy(true);
         refreshThemes();
-    }, 120000);
+    }, 120000, true);
+    emit themesChanged();
+}
+
+bool Backend::themeInstalling() const {
+    return m_themeLookup || (m_themeProcess && m_themeProcess->state() != QProcess::NotRunning);
+}
+
+void Backend::cancelThemeInstall() {
+    if (m_themeLookup) {
+        m_themeCancelled = true;
+        m_themeLookup->abort();
+        return;
+    }
+    if (!m_themeProcess || m_themeProcess->state() == QProcess::NotRunning)
+        return;
+    m_themeCancelled = true;
+    const qint64 pid = m_themeProcess->processId();
+    if (pid > 0)
+        ::kill(-static_cast<pid_t>(pid), SIGTERM);
+    // Anything that ignores SIGTERM is stopped for good shortly after.
+    QPointer<QProcess> process = m_themeProcess;
+    QTimer::singleShot(3000, this, [process, pid] {
+        if (process && process->state() != QProcess::NotRunning && pid > 0)
+            ::kill(-static_cast<pid_t>(pid), SIGKILL);
+    });
 }
 
 void Backend::installTheme(const QString &gitUrl) {
@@ -4193,20 +4277,28 @@ void Backend::installTheme(const QString &gitUrl) {
         req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Omagami/0.1"));
         req.setTransferTimeout(15000);
         auto *reply = m_network.get(req);
+        m_themeCancelled = false;
+        m_themeLookup = reply;
+        emit themesChanged();
         connect(reply, &QNetworkReply::finished, this, [this, reply, pageSlug] {
             reply->deleteLater();
+            m_themeLookup.clear();
             const QByteArray body = reply->read(524288);
             const auto err = reply->error();
             m_themeBusySlug.clear();
             emit themesChanged();
+            if (m_themeCancelled) {
+                m_themeCancelled = false;
+                return;
+            }
             if (err != QNetworkReply::NoError) {
-                setError(tr("Could not look up that theme on omarchytheme.com."));
+                setError(tr("Couldn't reach omarchytheme.com to look up that theme. Check your connection and try again."));
                 return;
             }
             const auto obj = QJsonDocument::fromJson(body).object();
             const QString repoUrl = extractCatalogGitUrl(obj);
             if (repoUrl.isEmpty()) {
-                setError(tr("This theme cannot be installed automatically from omarchytheme.com."));
+                setError(tr("This theme can't be installed from here: omarchytheme.com doesn't list a Git repository for it. Open its page and install it by hand."));
                 return;
             }
             runThemeInstall(pageSlug, repoUrl);
@@ -4215,7 +4307,7 @@ void Backend::installTheme(const QString &gitUrl) {
     }
 
     if (!isValidGitUrl(trimmed)) {
-        setError(tr("Enter a valid Git repository or omarchytheme.com theme URL."));
+        setError(tr("That isn't a link Omagami can install from. Paste a Git repository URL or an omarchytheme.com/themes/… page."));
         return;
     }
     runThemeInstall(QStringLiteral("__install__"), trimmed);
@@ -4225,7 +4317,7 @@ void Backend::installCatalogTheme(const QString &slug, const QString &gitUrl) {
     const QString trimmed = gitUrl.trimmed();
     if (!isValidGitUrl(trimmed) || trimmed.contains(QLatin1String("/tree/"))
         || trimmed.contains(QLatin1String("/blob/"))) {
-        setError(tr("This theme cannot be installed automatically from omarchytheme.com."));
+        setError(tr("This theme can't be installed from here: omarchytheme.com doesn't list a Git repository for it. Open its page and install it by hand."));
         return;
     }
     const QString busyKey = isValidThemeSlug(slug) ? slug : QStringLiteral("__install__");
@@ -4420,13 +4512,13 @@ void Backend::fetchThemeCatalog(bool forceRefresh) {
         }
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
-            m_catalogError = tr("Could not load themes from omarchytheme.com.");
+            m_catalogError = tr("Couldn't reach omarchytheme.com. Check your connection, then press Refresh.");
             emit catalogChanged();
             return;
         }
         const QByteArray payload = reply->read(5 * 1024 * 1024 + 1);
         if (payload.isEmpty() || payload.size() > 5 * 1024 * 1024) {
-            m_catalogError = tr("Could not load themes from omarchytheme.com.");
+            m_catalogError = tr("Couldn't reach omarchytheme.com. Check your connection, then press Refresh.");
             emit catalogChanged();
             return;
         }
@@ -4434,7 +4526,7 @@ void Backend::fetchThemeCatalog(bool forceRefresh) {
         m_catalogError.clear();
         rebuildCatalogFromRaw();
         if (m_catalogThemes.isEmpty()) {
-            m_catalogError = tr("No installable themes were found on omarchytheme.com.");
+            m_catalogError = tr("omarchytheme.com didn't list any themes that can be installed from here. Try Refresh later.");
             emit catalogChanged();
             return;
         }
@@ -4451,7 +4543,7 @@ void Backend::fetchThemeCatalog(bool forceRefresh) {
 
 void Backend::removeTheme(const QString &slug) {
     if (!isValidThemeSlug(slug)) {
-        setError(tr("Invalid theme name."));
+        setError(tr("That theme name isn't valid. Pick the theme from the list instead."));
         return;
     }
     bool removable = false;
@@ -4463,7 +4555,7 @@ void Backend::removeTheme(const QString &slug) {
         }
     }
     if (!removable) {
-        setError(tr("Built-in themes cannot be removed."));
+        setError(tr("Built-in themes come with Omarchy and can't be removed."));
         return;
     }
     if (!m_themeBusySlug.isEmpty())
@@ -4481,7 +4573,7 @@ void Backend::removeTheme(const QString &slug) {
     runCommand(QStringLiteral("omarchy-theme-remove"), {slug}, [this](bool ok, const QByteArray &) {
         m_themeBusySlug.clear();
         if (!ok) {
-            setError(tr("Could not remove the selected theme."));
+            setError(tr("Couldn't remove that theme. It may be in use by another program; try again in a moment."));
             emit themesChanged();
             return;
         }
@@ -4498,7 +4590,7 @@ void Backend::setThemeAnimationMode(const QString &mode) {
         return;
     }
     if (!writePreference(QStringLiteral("theme-animation-mode"), normalized.toLatin1() + '\n')) {
-        setError(tr("Could not save your Omagami settings."));
+        setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
         return;
     }
     m_themeAnimationMode = normalized;

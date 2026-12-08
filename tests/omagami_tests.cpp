@@ -1,4 +1,8 @@
+#include <QAccessible>
 #include <QDir>
+#include <QDirIterator>
+#include <cmath>
+#include <functional>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -7,6 +11,7 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -56,6 +61,69 @@ bool hasItemWithText(QQuickItem *from, const QString &text) {
     return false;
 }
 
+
+// Every Tab stop on the shown page: (what it is, a problem or empty).
+// A stop must be visible, have an accessible name, and show the focus ring
+// (a text field shows its caret instead). Stops after the walk returns to
+// where it began, or after 400 steps, which would mean a focus trap.
+QStringList tabStopProblems(QQuickWindow *window, const QString &where, int *stops) {
+    QStringList problems;
+    QSet<QQuickItem *> seen;
+    QQuickItem *first = nullptr;
+    *stops = 0;
+    for (int i = 0; i < 400; ++i) {
+        QTest::keyClick(window, Qt::Key_Tab);
+        QQuickItem *focus = window->activeFocusItem();
+        if (!focus || focus == window->contentItem())
+            continue;
+        if (focus == first || seen.contains(focus))
+            return problems;
+        if (!first)
+            first = focus;
+        seen.insert(focus);
+        ++*stops;
+        const QString what = QString("%1: %2 \"%3\"").arg(where, QString::fromLatin1(focus->metaObject()->className()),
+                                                           focus->objectName());
+        if (!focus->isVisible() || focus->opacity() <= 0)
+            problems << what + " is focused while hidden";
+        QAccessibleInterface *a11y = QAccessible::queryAccessibleInterface(focus);
+        const bool textInput = focus->inherits("QQuickTextInput") || focus->inherits("QQuickTextEdit");
+        if (!a11y || a11y->text(QAccessible::Name).trimmed().isEmpty())
+            problems << what + " has no accessible name";
+        if (!textInput) {
+            bool ringShown = false;
+            std::function<void(QQuickItem *)> look = [&](QQuickItem *node) {
+                for (auto *child : node->childItems()) {
+                    if (QString::fromLatin1(child->metaObject()->className()).startsWith("FocusRing")
+                        && child->property("shown").toBool())
+                        ringShown = true;
+                    look(child);
+                }
+            };
+            look(window->contentItem());
+            if (!ringShown)
+                problems << what + " shows no focus ring";
+        }
+    }
+    problems << where + ": Tab never came back round (focus trap?)";
+    return problems;
+}
+
+
+// WCAG contrast of a over b, and colour a laid at alpha over b.
+double wcagLum(const QColor &c) {
+    auto lin = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+double contrast(const QColor &a, const QColor &b) {
+    const double x = wcagLum(a), y = wcagLum(b);
+    return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+}
+QColor over(const QColor &c, double alpha, const QColor &base) {
+    return QColor::fromRgbF(c.redF() * alpha + base.redF() * (1 - alpha), c.greenF() * alpha + base.greenF() * (1 - alpha),
+                            c.blueF() * alpha + base.blueF() * (1 - alpha));
+}
+
 // A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
     const QString command = directory + "/hyprctl";
@@ -86,7 +154,9 @@ QStringList placeholders(const QString &text) {
 // single quotes count. A text that isn't a literal can't be in a catalog.
 QMap<QString, bool> translatables(const QString &folder, QStringList *problems) {
     QMap<QString, bool> found;
-    for (const QFileInfo &info : QDir(folder).entryInfoList({"*.qml", "*.js", "*.cpp", "*.h"}, QDir::Files)) {
+    QDirIterator files(folder, {"*.qml", "*.js", "*.cpp", "*.h"}, QDir::Files, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const QFileInfo info(files.next());
         QFile file(info.filePath());
         if (!file.open(QIODevice::ReadOnly))
             continue;
@@ -298,6 +368,54 @@ private slots:
         QCOMPARE(reloaded.results().at(0).toMap().value("title").toString(), QString("Zeta"));
     }
 
+    void motionSettingHasThreeLevelsAndReadsTheOldToggle() {
+        // Full, Reduced or Off (docs/interaction-language-plan.md §6). A
+        // settings file from before keeps its choice: animations:false is Off.
+        QTemporaryDir dir;
+        QVERIFY(write(dir.filePath("settings.json"), R"({"animations":false})"));
+        {
+            Backend backend(dir.path());
+            QCOMPARE(backend.motion(), QString("off"));
+            QVERIFY(!backend.animations());
+            backend.setMotion("reduced");
+            QVERIFY(backend.animations());
+            backend.setMotion("sideways");
+            QCOMPARE(backend.motion(), QString("reduced"));
+        }
+        Backend reloaded(dir.path());
+        QCOMPARE(reloaded.motion(), QString("reduced"));
+        reloaded.setAnimations(true);
+        QCOMPARE(reloaded.motion(), QString("full"));
+    }
+
+    void resetSettingsCanBeUndone() {
+        // Reset acts at once and offers Undo (plan §6), so undoing must put
+        // back every value and preference file it replaced, and stay put.
+        QTemporaryDir dir;
+        {
+            Backend backend(dir.path());
+            backend.setWindowSize("spacious");
+            backend.setMotion("reduced");
+            backend.setEdgeTileOnDrag(false);
+            backend.setGlassOpacity(90);
+            backend.resetSettings();
+            QCOMPARE(backend.windowSize(), QString("standard"));
+            QCOMPARE(backend.motion(), QString("full"));
+            QVERIFY(backend.edgeTileOnDrag());
+            backend.undoResetSettings();
+            QCOMPARE(backend.windowSize(), QString("spacious"));
+            QCOMPARE(backend.motion(), QString("reduced"));
+            QVERIFY(!backend.edgeTileOnDrag());
+            QCOMPARE(backend.glassOpacity(), 90);
+            backend.undoResetSettings();  // a second undo has nothing to undo
+            QCOMPARE(backend.windowSize(), QString("spacious"));
+        }
+        Backend reloaded(dir.path());
+        QCOMPARE(reloaded.windowSize(), QString("spacious"));
+        QCOMPARE(reloaded.motion(), QString("reduced"));
+        QVERIFY(!reloaded.edgeTileOnDrag());
+    }
+
     void snapExpressionFormatsRemainingLayoutSlots() {
         const QVariantList halves{QVariantList{0, 0, 1}, QVariantList{1, 0, 1}};
         QCOMPARE(Backend::snapExpression("0x1a", 2, 1, halves, 0),
@@ -499,7 +617,8 @@ private slots:
             QVERIFY(ratio(theme.accentText(), theme.background()) >= 6.4);
         }
 
-        // Already high-contrast accent stays untouched.
+        // An accent that already reads well moves no more than it must: here
+        // a hair, so it also reads on its own selected tint (4.5:1).
         {
             QTemporaryDir dir;
             QVERIFY(QDir(dir.path()).mkpath("theme"));
@@ -508,7 +627,10 @@ private slots:
                           "background = \"#1a1b26\"\n"
                           "foreground = \"#c0caf5\"\n"));
             Theme theme(dir.path());
-            QCOMPARE(theme.accentText(), QColor("#7aa2f7"));
+            const QColor a = theme.accentText(), b("#7aa2f7");
+            QVERIFY(std::abs(a.red() - b.red()) <= 3 && std::abs(a.green() - b.green()) <= 3
+                    && std::abs(a.blue() - b.blue()) <= 3);
+            QVERIFY(ratio(a, over(theme.accent(), 0.23, theme.background())) >= 4.5);
         }
     }
 
@@ -623,13 +745,47 @@ private slots:
         const QString sources = QFileInfo(QFINDTESTDATA("../src/Main.qml")).absolutePath();
         const QRegularExpression raw(R"(motion\((?!1\))\d+\)|duration:\s*(?!550\b)\d+)");
         QStringList problems;
-        for (const QString &name : {QStringLiteral("Main.qml"), QStringLiteral("Hud.qml")}) {
+        QDirIterator qml(sources, {"*.qml"}, QDir::Files, QDirIterator::Subdirectories);
+        while (qml.hasNext()) {
+            const QString name = QDir(sources).relativeFilePath(qml.next());
             QFile file(sources + "/" + name);
             QVERIFY(file.open(QIODevice::ReadOnly));
             const QStringList lines = QString::fromUtf8(file.readAll()).split('\n');
             for (int i = 0; i < lines.size(); ++i)
                 if (raw.match(lines[i]).hasMatch())
                     problems << QString("%1:%2: %3").arg(name).arg(i + 1).arg(lines[i].trimmed());
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void barPluginSharesTheInteractionLanguage() {
+        // Phase 5: the bar plugin and the tray widget ship a copy of the app's
+        // tokens (a plugin can't import from the app), time everything through
+        // Style.duration(Ix.<token>) so Omarchy's animation switch still rules,
+        // and the two BarWidget copies differ only in their module name.
+        const QString root = QFileInfo(QFINDTESTDATA("../src/Interaction.js")).absolutePath() + "/..";
+        auto read = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        const QString tokens = read(root + "/src/Interaction.js");
+        QVERIFY(!tokens.isEmpty());
+        QCOMPARE(read(root + "/share/shell-plugin/Interaction.js"), tokens);
+        QCOMPARE(read(root + "/share/shell-widget/Interaction.js"), tokens);
+
+        QString widget = read(root + "/share/shell-widget/BarWidget.qml");
+        widget.replace("moduleName: \"luke.omagami-widget\"", "moduleName: \"luke.omagami\"");
+        QCOMPARE(widget, read(root + "/share/shell-plugin/BarWidget.qml"));
+
+        const QRegularExpression raw(R"(Style\.duration\((?!1\)|Ix\.)|duration:\s*\d|Easing\.(In[A-Z]|OutBack))");
+        QStringList problems;
+        for (const QString &dir : {QStringLiteral("shell-plugin"), QStringLiteral("shell-widget")}) {
+            for (const QFileInfo &info : QDir(root + "/share/" + dir).entryInfoList({"*.qml"}, QDir::Files)) {
+                const QStringList lines = read(info.filePath()).split('\n');
+                for (int i = 0; i < lines.size(); ++i)
+                    if (raw.match(lines[i]).hasMatch())
+                        problems << QString("%1/%2:%3: %4").arg(dir, info.fileName()).arg(i + 1).arg(lines[i].trimmed());
+            }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
@@ -897,6 +1053,162 @@ private slots:
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+    }
+
+    void everyTabStopIsNamedAndShowsFocus() {
+        // Phase 2 of docs/interaction-language-plan.md: walk Tab through each
+        // page and sub-tab; every stop is reachable, named and visibly focused.
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(dir.path());
+        backend.loadEntries(QJsonDocument::fromJson(R"([
+            {"address":"0x10","class":"Terminal","title":"Shell","workspace":{"id":1},"focusHistoryID":0},
+            {"address":"0x20","class":"Browser","title":"Docs","workspace":{"id":2},"focusHistoryID":1}
+        ])").array(), QJsonDocument::fromJson(R"([{"id":1,"name":"1"},{"id":2,"name":"2"}])").array());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        QStringList problems;
+        int total = 0;
+        auto walk = [&](const QString &where) {
+            QTest::qWait(50);
+            int stops = 0;
+            problems << tabStopProblems(window, where, &stops);
+            if (stops < 2)
+                problems << where + QString(": only %1 Tab stop(s)").arg(stops);
+            total += stops;
+        };
+        walk("Spaces");
+        QTest::keyClick(window, Qt::Key_F2);
+        for (int tab = 0; tab < 4; ++tab) {
+            QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, tab));
+            walk(QString("Settings tab %1").arg(tab));
+        }
+        QMetaObject::invokeMethod(window, "showDisplays");
+        walk("Displays");
+        QMetaObject::invokeMethod(window, "showThemes");
+        for (int tab = 0; tab < 3; ++tab) {
+            QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, tab));
+            walk(QString("Themes tab %1").arg(tab));
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+        QVERIFY(total > 30);
+    }
+
+    void stateLayersKeepContrastInEveryInstalledTheme() {
+        // Phase 5 of docs/interaction-language-plan.md: the state layers are
+        // alpha over the theme, so check them against every theme Omarchy has
+        // installed: text 4.5:1, focus ring 3:1 (WCAG 1.4.3, 1.4.11).
+        QStringList roots{"/usr/share/omarchy/themes",
+                          QDir::homePath() + "/.config/omarchy/themes"};
+        QStringList problems;
+        int checked = 0;
+        for (const QString &root : roots) {
+            for (const QFileInfo &info : QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                if (!QFileInfo::exists(info.filePath() + "/colors.toml"))
+                    continue;
+                QTemporaryDir dir;
+                QVERIFY(QFile::link(info.canonicalFilePath(), dir.path() + "/theme"));
+                Theme theme(dir.path());
+                const QColor bg = theme.background(), fg = theme.foreground();
+                const QColor danger = theme.dangerText();
+                const QColor hoverCard = over(fg, theme.light() ? 0.08 : 0.09, bg);
+                const QColor pressed = over(fg, 0.07 + 0.10, bg);
+                const QColor ring = contrast(theme.accentText(), bg) >= 3 ? theme.accentText() : fg;
+                struct Pair { const char *what; double got; double need; };
+                const Pair pairs[] = {
+                    {"text on a pressed button", contrast(fg, pressed), 4.5},
+                    {"subtle text on a hovered card", contrast(theme.subtleText(), hoverCard), 4.5},
+                    {"selected label on its tint", contrast(theme.accentText(), over(theme.accent(), 0.18 + 0.05, bg)), 4.5},
+                    {"primary button label", contrast(theme.accentForeground(), theme.accent()), 4.5},
+                    {"danger label on its tint", contrast(danger, over(danger, 0.09 + 0.10, bg)), 4.5},
+                    {"focus ring", contrast(ring, bg), 3.0},
+                };
+                for (const Pair &p : pairs)
+                    if (p.got + 1e-9 < p.need)
+                        problems << QString("%1: %2 is %3:1, needs %4:1").arg(info.fileName(), p.what)
+                                        .arg(p.got, 0, 'f', 2).arg(p.need);
+                ++checked;
+            }
+        }
+        if (!checked)
+            QSKIP("No Omarchy themes installed here");
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void safeApplyRevertsOnEscapeAndArrowsMoveWithinGroups() {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(dir.path());
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto run = [&](const QString &code) {
+            QQmlExpression expression(qmlContext(window), window, code);
+            const QVariant result = expression.evaluate();
+            if (expression.hasError())
+                qWarning() << expression.error().toString();
+            return result;
+        };
+
+        // A risky change waits for Keep; Esc puts it back (plan §6, Safe apply).
+        backend.setWindowSize("spacious");
+        run("applySafely('Test', function() { backend.windowSize = 'compact' })");
+        QVERIFY(window->property("safeApply").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QCOMPARE(backend.windowSize(), QString("compact"));
+        QVERIFY(!window->property("safeApply").toBool());
+        // Keep leaves it.
+        run("applySafely('Test', function() { backend.windowSize = 'standard' })");
+        run("finishUndo(true)");
+        QCOMPARE(backend.windowSize(), QString("compact"));
+
+        // Arrow keys move the choice within a segmented group.
+        QTest::keyClick(window, Qt::Key_F2);
+        QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, 1));
+        QTest::qWait(50);
+        auto *selector = item(window->contentItem(), "motionSelector");
+        QVERIFY(selector);
+        QQuickItem *full = nullptr;
+        std::function<void(QQuickItem *)> find = [&](QQuickItem *node) {
+            for (auto *child : node->childItems()) {
+                if (child->property("selected").toBool() && child->property("modelData").isValid())
+                    full = child;
+                find(child);
+            }
+        };
+        find(selector);
+        QVERIFY(full);
+        full->forceActiveFocus(Qt::TabFocusReason);
+        QCOMPARE(backend.motion(), QString("full"));
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(backend.motion(), QString("reduced"));
+        QTest::keyClick(window, Qt::Key_End);
+        QCOMPARE(backend.motion(), QString("off"));
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(backend.motion(), QString("full"));
     }
 
     void monitorsLuaAndBarSettingsPersistCleanly() {
