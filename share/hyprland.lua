@@ -1599,8 +1599,16 @@ workspace_modes.apply = function(...)
   hl.plugin.load = load
   if titlebars then
     titlebars.add_button = add_button
+    -- The titlebar takes the window's own background, so bar and window read as
+    -- one surface (Omarchy's default paints it in the lighter selection color).
+    local theme = read(state .. "/omarchy/current/theme/colors.toml", 16384)
+    local background = theme:match('\n%s*background%s*=%s*["\']?#(%x%x%x%x%x%x)')
+      or theme:match('^%s*background%s*=%s*["\']?#(%x%x%x%x%x%x)')
     hl.config({
-      plugin = { hyprbars = { on_double_click = [[hyprctl eval 'o.omagami_fullscreen("%WINDOW%")']] } },
+      plugin = { hyprbars = {
+        on_double_click = [[hyprctl eval 'o.omagami_fullscreen("%WINDOW%")']],
+        bar_color = background and ("rgb(" .. background .. ")") or nil,
+      } },
     })
     hl.window_rule({ match = { class = "^omagami$" }, ["hyprbars:no_bar"] = true })
   end
