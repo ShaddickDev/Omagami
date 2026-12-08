@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "omagami.bar",
   "name": "Omagami",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Omagami",
   "license": "MIT",
   "description": "Per-monitor Omarchy status bar with Omagami workspace, display, and quick bar controls",
