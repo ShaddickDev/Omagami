@@ -1084,7 +1084,7 @@ ApplicationWindow {
                 visible: !window.hudMode
                 spacing: 10
 
-                // Omagami continuously rotating iridescent origami prism diamond emblem (side view).
+                // Omagami continuously rotating origami prism diamond emblem (side view): dark glass, white light in, a spectrum out.
                 // Uses rigid 3D front-hemisphere projection + VSync momentum integration for zero-pop motion.
                 Item {
                     id: origamiEmblem
@@ -1129,7 +1129,7 @@ ApplicationWindow {
                     readonly property color accentCol: theme.accent
                     readonly property color fgCol: theme.foreground
                     readonly property color bgCol: theme.background
-                    // The prism look, when the theme's colors.toml asks for it (see Prism.js)
+                    // The mark's colors, which a theme may retune (see Prism.js)
                     readonly property var prismPal: Prism.palette(theme.colors)
                     onPrismPalChanged: emblemCanvas.requestPaint()
                     onAccentColChanged: emblemCanvas.requestPaint()
@@ -1153,49 +1153,16 @@ ApplicationWindow {
                             const liftScale = 1.0 + flash * 0.055
                             const floatY = Math.sin(origamiEmblem.rotPhase * 2.0) * 0.35
 
-                            // Seamless pearlescent iridescent opal palette
-                            const iridStops = [
-                                [174, 0.86, 0.72], // mint aqua
-                                [198, 0.90, 0.70], // ice cyan
-                                [228, 0.86, 0.68], // periwinkle sapphire
-                                [268, 0.84, 0.70], // opal violet
-                                [318, 0.86, 0.72], // iridescent rose
-                                [350, 0.84, 0.76], // pearl blush
-                                [38,  0.86, 0.74], // champagne gold
-                                [174, 0.86, 0.72]  // exact wrap
-                            ]
                             const pal = origamiEmblem.prismPal
                             let facetU = 0.0
-                            function iridColor(tVal, satScale, lightShift, alpha) {
-                                if (pal)
-                                    return Prism.spectrum(pal, tVal, lightShift, alpha)
-                                const t = ((tVal % 1.0) + 1.0) % 1.0
-                                const pos = t * (iridStops.length - 1)
-                                const idx = Math.floor(pos)
-                                const frac = pos - idx
-                                const a = iridStops[idx]
-                                const b = iridStops[idx + 1]
-                                let dh = b[0] - a[0]
-                                if (dh > 180) dh -= 360
-                                if (dh < -180) dh += 360
-                                const h = (((a[0] + dh * frac) % 360.0) + 360.0) % 360.0
-                                const sat = Math.max(0.25, Math.min(0.98, (a[1] + (b[1] - a[1]) * frac) * satScale))
-                                const baseL = a[2] + (b[2] - a[2]) * frac + lightShift - (theme.light ? 0.08 : 0.0)
-                                const light = Math.max(0.26, Math.min(0.94, baseL))
-                                return Qt.hsla(h / 360.0, sat, light, alpha)
+                            function bandColor(tVal, satScale, lightShift, alpha) {
+                                return Prism.spectrum(pal, tVal, lightShift, alpha)
                             }
 
                             function fillTri(x0, y0, x1, y1, x2, y2, tA, tB, lit, depth) {
                                 const grad = ctx.createLinearGradient(x0, y0, x2, y2)
-                                const shiftTop = (lit - 0.45) * 0.26 - depth * 0.16 + 0.06 + flash * 0.05
-                                const shiftBot = (lit - 0.45) * 0.22 - depth * 0.22 - 0.04
-                                if (pal) {
-                                    grad.addColorStop(0.0, Prism.facet(pal, tA, lit, depth, facetU, flash, 0.97))
-                                    grad.addColorStop(1.0, Prism.facet(pal, tB, lit * 0.7, depth + 0.1, facetU, flash, 0.97))
-                                } else {
-                                    grad.addColorStop(0.0, iridColor(tA, 0.96, shiftTop, 0.97))
-                                    grad.addColorStop(1.0, iridColor(tB, 1.0, shiftBot, 0.97))
-                                }
+                                grad.addColorStop(0.0, Prism.facet(pal, tA, lit, depth, facetU, flash, 0.97))
+                                grad.addColorStop(1.0, Prism.facet(pal, tB, lit * 0.7, depth + 0.1, facetU, flash, 0.97))
                                 ctx.beginPath()
                                 ctx.moveTo(x0, y0)
                                 ctx.lineTo(x1, y1)
@@ -1223,10 +1190,10 @@ ApplicationWindow {
                             const girdleHalfW = 13.8
                             const midPavHalfW = 7.6
 
-                            // Soft continuous pearlescent aura glow
+                            // Soft continuous spectral aura glow
                             const glow = ctx.createRadialGradient(cx, 15.5, 2.0, cx, 15.5, 14.8)
-                            glow.addColorStop(0.0, iridColor(0.14 + tShift, 1.0, 0.05, 0.24 + flash * 0.16))
-                            glow.addColorStop(0.55, iridColor(0.56 + tShift, 0.95, -0.04, 0.10))
+                            glow.addColorStop(0.0, bandColor(0.14 + tShift, 1.0, 0.05, 0.24 + flash * 0.16))
+                            glow.addColorStop(0.55, bandColor(0.56 + tShift, 0.95, -0.04, 0.10))
                             glow.addColorStop(1.0, "transparent")
                             ctx.fillStyle = glow
                             ctx.fillRect(0, 0, 32, 32)
@@ -1273,7 +1240,7 @@ ApplicationWindow {
                                 const cmx = cx + uMid * midCrownHalfW
                                 const pmx = cx + uMid * midPavHalfW
 
-                                // Continuous cosine shading & smooth iridescent dispersion per 3D face
+                                // Continuous cosine shading & smooth spectral dispersion per 3D face
                                 const lit = Math.max(0.0, Math.cos(clampedMidA + 0.36))
                                 const litL = Math.max(0.0, Math.cos(clampedMidA + 0.62))
                                 const litR = Math.max(0.0, Math.cos(clampedMidA + 0.08))
@@ -1313,16 +1280,15 @@ ApplicationWindow {
 
                             // The prism's light: a white beam in, a spectrum out
                             const prismGeom = { cx: cx, crownY: crownY, girdleY: girdleY, culetY: culetY, girdleHalfW: girdleHalfW }
-                            if (pal)
-                                Prism.fan(ctx, pal, prismGeom, origamiEmblem.rotPhase, flash, false)
+                            Prism.fan(ctx, pal, prismGeom, origamiEmblem.rotPhase, flash, false)
 
                             // Primary glossy sweeping mirror reflection band (continuous, never jumps)
                             const sweepX1 = -12.0 + sheen * 56.0
                             const refl1 = ctx.createLinearGradient(sweepX1 - 8.5, 2.0, sweepX1 + 8.5, 24.0)
                             refl1.addColorStop(0.0, "transparent")
-                            refl1.addColorStop(0.30, iridColor(0.12 + tShift, 1.0, 0.16, (0.24 + flash * 0.18) * (pal ? 0.4 : 1.0)))
-                            refl1.addColorStop(0.50, Qt.rgba(1, 1, 1, (0.64 + flash * 0.24) * (pal ? 0.32 : 1.0)))
-                            refl1.addColorStop(0.70, iridColor(0.64 + tShift, 1.0, 0.16, (0.22 + flash * 0.16) * (pal ? 0.4 : 1.0)))
+                            refl1.addColorStop(0.30, bandColor(0.12 + tShift, 1.0, 0.16, (0.24 + flash * 0.18) * 0.4))
+                            refl1.addColorStop(0.50, Qt.rgba(1, 1, 1, (0.64 + flash * 0.24) * 0.32))
+                            refl1.addColorStop(0.70, bandColor(0.64 + tShift, 1.0, 0.16, (0.22 + flash * 0.16) * 0.4))
                             refl1.addColorStop(1.0, "transparent")
                             ctx.fillStyle = refl1
                             ctx.fillRect(0, 0, 32, 32)
@@ -1332,14 +1298,14 @@ ApplicationWindow {
                             const sweepX2 = -10.0 + sheen2 * 52.0
                             const refl2 = ctx.createLinearGradient(sweepX2 - 3.6, 3.0, sweepX2 + 3.6, 22.0)
                             refl2.addColorStop(0.0, "transparent")
-                            refl2.addColorStop(0.50, Qt.rgba(1, 1, 1, (0.34 + flash * 0.18) * (pal ? 0.32 : 1.0)))
+                            refl2.addColorStop(0.50, Qt.rgba(1, 1, 1, (0.34 + flash * 0.18) * 0.32))
                             refl2.addColorStop(1.0, "transparent")
                             ctx.fillStyle = refl2
                             ctx.fillRect(0, 0, 32, 32)
 
                             // Luminous origami fold creases (smoothly fading near edges)
                             ctx.lineWidth = 0.68
-                            ctx.strokeStyle = Qt.rgba(1, 1, 1, pal ? 0.30 : (theme.light ? 0.58 : 0.52))
+                            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.30)
                             ctx.beginPath()
                             ctx.moveTo(cx - girdleHalfW, girdleY)
                             ctx.lineTo(cx + girdleHalfW, girdleY)
@@ -1358,8 +1324,7 @@ ApplicationWindow {
 
                             ctx.restore() // end diamond clip
 
-                            if (pal)
-                                Prism.beamIn(ctx, pal, prismGeom, 0.2, flash, false)
+                            Prism.beamIn(ctx, pal, prismGeom, 0.2, flash, false)
 
                             // Crisp outer side-view diamond contour
                             ctx.lineWidth = 1.25

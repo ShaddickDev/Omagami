@@ -1,58 +1,53 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <title>Omagami</title>
-  <desc>A side-view iridescent origami prism diamond with folded triangular crown and pavilion creases, a diagonal glossy reflection sheen, and a crisp four-point star catchlight, cast with a hard papercraft drop shadow.</desc>
+  <desc>The Omagami mark in papercraft: a folded diamond of dark paper, a white beam folding in from the left and a spectrum of paper bands fanning out over the right pavilion, with a hard drop shadow.</desc>
   <defs>
     <clipPath id="diamondClip">
       <polygon points="122,78 390,78 472,202 256,456 40,202"/>
     </clipPath>
-    <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="{{ icon_main }}"/>
-      <stop offset="1" stop-color="{{ icon_main_end }}"/>
-    </linearGradient>
-    <linearGradient id="iridBlend" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="{{ icon_mark }}"/>
-      <stop offset="0.55" stop-color="{{ icon_main }}"/>
-      <stop offset="1" stop-color="{{ icon_paper }}"/>
-    </linearGradient>
-    <linearGradient id="mirrorSheen" x1="0" y1="0" x2="1" y2="0.7">
-      <stop offset="0" stop-color="{{ icon_paper }}" stop-opacity="0"/>
-      <stop offset="0.46" stop-color="{{ icon_paper }}" stop-opacity=".62"/>
-      <stop offset="0.62" stop-color="{{ icon_paper }}" stop-opacity="0"/>
-      <stop offset="1" stop-color="{{ icon_paper }}" stop-opacity="0"/>
-    </linearGradient>
   </defs>
   <g transform="translate(256 256) scale(0.857142857) translate(-256 -256)">
     <!-- Hard papercraft drop shadow -->
     <polygon points="122,94 390,94 472,218 256,472 40,218" fill="{{ icon_shadow }}"/>
 
-    <!-- Folded origami triangular prism facets -->
+    <!-- The beam before the stone -->
+    <polygon points="0,180 40,160 40,174 0,194" fill="{{ icon_paper }}"/>
+
     <g clip-path="url(#diamondClip)">
-      <polygon points="122,78 196,78 164,202" fill="{{ icon_paper }}"/>
-      <polygon points="122,78 164,202 40,202" fill="url(#main)"/>
-      <polygon points="196,78 316,78 256,144" fill="{{ icon_paper }}"/>
-      <polygon points="196,78 256,144 164,202" fill="{{ icon_mark }}"/>
-      <polygon points="316,78 348,202 256,144" fill="url(#iridBlend)"/>
-      <polygon points="256,144 348,202 164,202" fill="url(#main)"/>
-      <polygon points="316,78 390,78 348,202" fill="{{ icon_mark }}"/>
-      <polygon points="390,78 472,202 348,202" fill="{{ icon_main_end }}"/>
+      <!-- Dark glass, its folded facets catching the light -->
+      <polygon points="122,78 390,78 472,202 256,456 40,202" fill="{{ icon_contrast }}"/>
+      <polygon points="122,78 196,78 164,202" fill="{{ icon_paper }}" fill-opacity="0.20"/>
+      <polygon points="122,78 164,202 40,202" fill="{{ icon_paper }}" fill-opacity="0.12"/>
+      <polygon points="196,78 316,78 256,144" fill="{{ icon_paper }}" fill-opacity="0.24"/>
+      <polygon points="196,78 256,144 164,202" fill="{{ icon_paper }}" fill-opacity="0.14"/>
+      <polygon points="316,78 348,202 256,144" fill="{{ icon_paper }}" fill-opacity="0.08"/>
+      <polygon points="256,144 348,202 164,202" fill="{{ icon_paper }}" fill-opacity="0.10"/>
+      <polygon points="316,78 390,78 348,202" fill="{{ icon_paper }}" fill-opacity="0.12"/>
+      <polygon points="390,78 472,202 348,202" fill="{{ icon_paper }}" fill-opacity="0.05"/>
+      <polygon points="40,202 164,202 128,304" fill="{{ icon_paper }}" fill-opacity="0.08"/>
+      <polygon points="40,202 128,304 256,456" fill="{{ icon_paper }}" fill-opacity="0.03"/>
+      <polygon points="164,202 256,312 128,304" fill="{{ icon_paper }}" fill-opacity="0.06"/>
+      <polygon points="128,304 256,312 256,456" fill="{{ icon_paper }}" fill-opacity="0.02"/>
+      <polygon points="164,202 348,202 256,312" fill="{{ icon_paper }}" fill-opacity="0.05"/>
+      <polygon points="348,202 384,304 256,312" fill="{{ icon_paper }}" fill-opacity="0.03"/>
+      <polygon points="256,312 384,304 256,456" fill="{{ icon_paper }}" fill-opacity="0.02"/>
+      <polygon points="348,202 472,202 384,304" fill="{{ icon_paper }}" fill-opacity="0.04"/>
+      <polygon points="384,304 472,202 256,456" fill="{{ icon_paper }}" fill-opacity="0.02"/>
 
-      <polygon points="40,202 164,202 128,304" fill="url(#main)"/>
-      <polygon points="40,202 128,304 256,456" fill="{{ icon_body }}"/>
-      <polygon points="164,202 256,312 128,304" fill="{{ icon_paper }}"/>
-      <polygon points="128,304 256,312 256,456" fill="{{ icon_main_end }}"/>
+      <!-- The spectrum, fanning from the heart down the right pavilion -->
+      <polygon points="230,232 462,227 438,256" fill="{{ icon_red }}"/>
+      <polygon points="230,232 438,256 413,285" fill="{{ icon_orange }}"/>
+      <polygon points="230,232 413,285 389,314" fill="{{ yellow }}"/>
+      <polygon points="230,232 389,314 364,343" fill="{{ green }}"/>
+      <polygon points="230,232 364,343 340,371" fill="{{ blue }}"/>
+      <polygon points="230,232 340,371 316,400" fill="{{ magenta }}"/>
 
-      <polygon points="164,202 348,202 256,312" fill="url(#iridBlend)"/>
-      <polygon points="348,202 384,304 256,312" fill="{{ icon_mark }}"/>
-      <polygon points="256,312 384,304 256,456" fill="url(#main)"/>
-
-      <polygon points="348,202 472,202 384,304" fill="{{ icon_main_end }}"/>
-      <polygon points="384,304 472,202 256,456" fill="{{ icon_body }}"/>
-
-      <rect x="20" y="60" width="472" height="410" fill="url(#mirrorSheen)"/>
+      <!-- The beam through the stone -->
+      <polygon points="36,160 230,226 230,238 36,174" fill="{{ icon_paper }}"/>
     </g>
 
-    <!-- Crisp origami fold creases -->
-    <g fill="none" stroke="{{ icon_paper }}" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round" opacity=".75">
+    <!-- Origami fold creases -->
+    <g fill="none" stroke="{{ icon_paper }}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity=".32">
       <line x1="40" y1="202" x2="472" y2="202"/>
       <polyline points="122,78 164,202 128,304 256,456"/>
       <polyline points="196,78 164,202 256,312 348,202 316,78"/>
@@ -67,10 +62,10 @@
 
     <!-- Crisp outer contour -->
     <polygon points="122,78 390,78 472,202 256,456 40,202"
-             fill="none" stroke="{{ icon_body }}" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+             fill="none" stroke="{{ icon_paper }}" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
 
-    <!-- 4-point specular reflection glint -->
-    <polygon points="164,158 174,192 208,202 174,212 164,246 154,212 120,202 154,192"
+    <!-- 4-point glint where the light meets the heart -->
+    <polygon points="230,188 240,222 274,232 240,242 230,276 220,242 186,232 220,222"
              fill="{{ icon_paper }}"/>
   </g>
 </svg>

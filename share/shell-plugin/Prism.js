@@ -1,16 +1,18 @@
 .pragma library
 
-// The Omagami mark's prism look. A theme opts in from its colors.toml:
+// The Omagami mark: a diamond of dark glass. White light comes in on the
+// left, splits at the heart of the stone, and leaves as a spectrum fanning
+// over the right-hand pavilion, while the facets turn beneath it.
 //
-//   omagami_glass      = "#0a0a0f"   the diamond's body, dark glass
-//   omagami_beam       = "#f5f5f7"   the white light that enters it
+// Its colors are the defaults below. A theme may retune them from its
+// colors.toml, each key on its own:
+//
+//   omagami_glass      = "#0a0a10"   the diamond's body
+//   omagami_beam       = "#f6f6f8"   the white light that enters it
 //   omagami_spectrum_1 = "#e8455a"   ...and the bands it leaves as, in
 //   omagami_spectrum_2 = ...          order, two or more (up to 9)
 //
-// With those keys the mark is drawn as a dark prism: white light comes in on
-// the left, splits at the heart of the stone, and leaves as a spectrum fanning
-// over the right-hand pavilion, while the facets turn beneath it. Without
-// them, palette() returns null and the mark keeps its iridescent look.
+// share/omagami.svg is a still frame of it, from bin/render-logo.
 //
 // Only the coloring lives here. The geometry and every animation state (the
 // idle turn, the faster turn while open, the fold spin and flash, and the
@@ -46,23 +48,28 @@ function parseToml(text) {
     return out
 }
 
-// A palette from a map of colors (QColor values from the app's Theme, or hex
-// strings from parseToml), or null when the theme doesn't ask for the prism.
+const defaults = {
+    glass: "#0a0a10",
+    beam: "#f6f6f8",
+    spectrum: ["#e8455a", "#f08a3c", "#f2d14b", "#5fd68a", "#5b8ff0", "#a36cf0"]
+}
+
+// The mark's palette: the defaults, with whatever a theme retunes from a map
+// of colors (QColor values from the app's Theme, or hex strings from parseToml).
 function palette(colors) {
-    if (!colors)
-        return null
-    const spectrum = []
+    const c = colors || {}
+    let spectrum = []
     for (let i = 1; i <= 9; ++i) {
-        const c = _rgb(colors["omagami_spectrum_" + i])
-        if (!c)
+        const band = _rgb(c["omagami_spectrum_" + i])
+        if (!band)
             break
-        spectrum.push(c)
+        spectrum.push(band)
     }
     if (spectrum.length < 2)
-        return null
+        spectrum = defaults.spectrum.map(_rgb)
     return {
-        glass: _rgb(colors["omagami_glass"]) || [0.04, 0.04, 0.06],
-        beam: _rgb(colors["omagami_beam"]) || [0.96, 0.96, 0.97],
+        glass: _rgb(c["omagami_glass"]) || _rgb(defaults.glass),
+        beam: _rgb(c["omagami_beam"]) || _rgb(defaults.beam),
         spectrum: spectrum
     }
 }
@@ -80,7 +87,7 @@ function _band(p, t) {
     return _mix(s[i], s[(i + 1) % s.length], u - Math.floor(u))
 }
 
-// Stands in for the iridescent palette's color at t: a spectrum band, lifted
+// The light's color at t, for the glow and the sheen: a spectrum band, lifted
 // toward the beam by a positive shift and sunk toward the glass by a negative one.
 function spectrum(p, t, lightShift, alpha) {
     const c = _band(p, t)

@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Draw share/omagami.svg: a still frame of the Omagami mark.
+
+The mark is drawn live by the Canvas in src/Main.qml with the colors and the
+light of src/Prism.js. This draws the same 32-unit diamond, at the same turn
+the app opens on, with the defaults read from Prism.js, so the icon and the
+live mark stay one logo. Run it after changing either: bin/render-logo
+"""
+import math, pathlib, re
+
+root = pathlib.Path(__file__).resolve().parent.parent
+prism_js = (root / "src/Prism.js").read_text()
+block = re.search(r"const defaults = \{(.*?)\n\}", prism_js, re.S).group(1)
+hexes = lambda s: re.findall(r'"(#[0-9a-fA-F]{6})"', s)
+GLASS = hexes(re.search(r"glass:.*", block).group(0))[0]
+BEAM = hexes(re.search(r"beam:.*", block).group(0))[0]
+SPECTRUM = hexes(re.search(r"spectrum:.*", block).group(0))
+
+def rgb(h): return [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+def clamp(v, lo, hi): return max(lo, min(hi, v))
+def mix(a, b, t): return [a[i] + (b[i] - a[i]) * t for i in range(3)]
+def hexc(c): return "#%02x%02x%02x" % tuple(round(clamp(x, 0, 1) * 255) for x in c)
+
+glass, beam, spectrum = rgb(GLASS), rgb(BEAM), [rgb(h) for h in SPECTRUM]
+
+# Prism.js, line for line
+def band(t):
+    n = len(spectrum)
+    u = (t % 1.0) * n
+    i = int(math.floor(u)) % n
+    return mix(spectrum[i], spectrum[(i + 1) % n], u - math.floor(u))
+
+def spectral(t, shift):
+    c = band(t)
+    return mix(c, beam, clamp(shift * 1.4, 0, 0.8)) if shift >= 0 else mix(c, glass, clamp(-shift * 1.6, 0, 0.8))
+
+def facet(t, lit, depth, u, flash=0.0):
+    exit_ = clamp((u + 0.25) / 1.25, 0, 1)
+    disperse = clamp(exit_ * exit_ * 0.58 + depth * 0.22 + flash * 0.10, 0, 0.78)
+    sheen = clamp(0.03 + lit * lit * 0.13 + flash * 0.07, 0, 0.30)
+    body = mix(glass, beam, sheen)
+    b = mix(band(t), glass, clamp(0.42 - lit * 0.30, 0.1, 0.42))
+    return mix(body, b, disperse)
+
+# The frame the app opens on (src/Main.qml, origamiEmblem)
+rot_phase, t_shift, sheen = 0.32, 0.08, 0.22
+step = math.pi / 3.0
+rot = rot_phase % step
+cx, crownY, midCrownY, girdleY, midPavY, culetY = 16.0, 4.2, 8.4, 12.6, 19.8, 28.8
+crownHalfW, midCrownHalfW, girdleHalfW, midPavHalfW = 8.6, 11.4, 13.8, 7.6
+
+defs, body, creases, ridges = [], [], [], []
+gid = 0
+def grad(x1, y1, x2, y2, stops):
+    global gid
+    gid += 1
+    s = "".join('<stop offset="%.2f" stop-color="%s" stop-opacity="%.3f"/>' % (o, hexc(c), a) for o, c, a in stops)
+    defs.append('<linearGradient id="g%d" gradientUnits="userSpaceOnUse" x1="%.3f" y1="%.3f" x2="%.3f" y2="%.3f">%s</linearGradient>'
+                % (gid, x1, y1, x2, y2, s))
+    return "url(#g%d)" % gid
+def poly(pts, fill, extra=""):
+    body.append('<polygon points="%s" fill="%s"%s/>' % (" ".join("%.3f,%.3f" % p for p in pts), fill, extra))
+
+def fill_tri(p0, p1, p2, tA, tB, lit, depth, u):
+    g = grad(p0[0], p0[1], p2[0], p2[1], [(0, facet(tA, lit, depth, u), 0.97), (1, facet(tB, lit * 0.7, depth + 0.1, u), 0.97)])
+    poly([p0, p1, p2], g)
+
+for k in range(-2, 3):
+    rawA0 = -math.pi / 2 + rot + k * step
+    rawA1 = rawA0 + step
+    if rawA1 <= -math.pi / 2 + 0.001 or rawA0 >= math.pi / 2 - 0.001:
+        continue
+    a0, a1 = max(-math.pi / 2, rawA0), min(math.pi / 2, rawA1)
+    mid = clamp((rawA0 + rawA1) / 2, -math.pi / 2, math.pi / 2)
+    u0, u1, uMid = math.sin(a0), math.sin(a1), math.sin(mid)
+    if -math.pi / 2 < rawA0 < math.pi / 2:
+        ridges.append(rawA0)
+    tx0, tx1 = cx + u0 * crownHalfW, cx + u1 * crownHalfW
+    gx0, gx1 = cx + u0 * girdleHalfW, cx + u1 * girdleHalfW
+    cmx, pmx = cx + uMid * midCrownHalfW, cx + uMid * midPavHalfW
+    lit = max(0, math.cos(mid + 0.36)); litL = max(0, math.cos(mid + 0.62)); litR = max(0, math.cos(mid + 0.08))
+    t = (uMid + 1) * 0.32 + t_shift
+    fill_tri((tx0, crownY), (tx1, crownY), (cmx, midCrownY), t - 0.06, t + 0.08, min(1, lit + 0.30), 0.0, uMid)
+    fill_tri((tx0, crownY), (cmx, midCrownY), (gx0, girdleY), t + 0.08, t + 0.24, min(1, litL + 0.14), 0.10, uMid)
+    fill_tri((tx1, crownY), (gx1, girdleY), (cmx, midCrownY), t + 0.20, t + 0.36, max(0.14, litR), 0.16, uMid)
+    fill_tri((gx0, girdleY), (cmx, midCrownY), (gx1, girdleY), t + 0.30, t + 0.46, min(1, lit + 0.08), 0.12, uMid)
+    fill_tri((gx0, girdleY), (gx1, girdleY), (pmx, midPavY), t + 0.12, t + 0.30, min(1, lit + 0.12), 0.16, uMid)
+    fill_tri((gx0, girdleY), (pmx, midPavY), (cx, culetY), t + 0.34, t + 0.52, max(0.08, litL * 0.72), 0.44, uMid)
+    fill_tri((pmx, midPavY), (gx1, girdleY), (cx, culetY), t - 0.10, t + 0.14, max(0.12, litR * 0.84), 0.30, uMid)
+    if math.cos(mid) > 0.08:
+        creases += [(tx0, crownY, cmx, midCrownY), (tx1, crownY, cmx, midCrownY), (gx0, girdleY, cmx, midCrownY),
+                    (gx1, girdleY, cmx, midCrownY), (gx0, girdleY, pmx, midPavY), (gx1, girdleY, pmx, midPavY),
+                    (pmx, midPavY, cx, culetY)]
+
+# Prism.fan: the beam to the heart, and the spectrum down the right pavilion
+hx, hy = cx - girdleHalfW * 0.12, girdleY + (culetY - girdleY) * 0.12
+ex, ey = cx - girdleHalfW, girdleY - (girdleY - crownY) * 0.28
+breathe = math.sin(rot_phase * 3.0) * 0.04
+n = len(spectrum)
+rx = cx + girdleHalfW
+top, bottom = 0.10 + breathe, 0.78 - breathe
+fan = []
+for i in range(n):
+    f0, f1 = top + (bottom - top) * i / n, top + (bottom - top) * (i + 1) / n
+    x0, y0 = rx + (cx - rx) * f0, girdleY + (culetY - girdleY) * f0
+    x1, y1 = rx + (cx - rx) * f1, girdleY + (culetY - girdleY) * f1
+    g = grad(hx, hy, (x0 + x1) / 2, (y0 + y1) / 2, [(0, spectrum[i], 0), (0.25, spectrum[i], 0.40), (1, spectrum[i], 0.90)])
+    fan.append('<polygon points="%.3f,%.3f %.3f,%.3f %.3f,%.3f" fill="%s"/>' % (hx, hy, x0 + 2, y0 - 0.5, x1 + 2, y1 - 0.5, g))
+body.append('<g style="mix-blend-mode:screen">' + "".join(fan) +
+            '<line x1="%.3f" y1="%.3f" x2="%.3f" y2="%.3f" stroke="%s" stroke-opacity="0.62" stroke-width="1.15" stroke-linecap="round"/></g>'
+            % (ex - 1, ey, hx, hy, hexc(beam)))
+
+# The mirror sheen, toned down as in the app
+sx = -12.0 + sheen * 56.0
+g = grad(sx - 8.5, 2, sx + 8.5, 24, [(0, beam, 0), (0.30, spectral(0.12 + t_shift, 0.16), 0.096), (0.5, beam, 0.205),
+                                    (0.70, spectral(0.64 + t_shift, 0.16), 0.088), (1, beam, 0)])
+body.append('<rect width="32" height="32" fill="%s"/>' % g)
+
+crease_d = "M%.3f %.3fL%.3f %.3f" % (cx - girdleHalfW, girdleY, cx + girdleHalfW, girdleY)
+for a in ridges:
+    u = math.sin(a)
+    crease_d += "M%.3f %.3fL%.3f %.3fL%.3f %.3f" % (cx + u * crownHalfW, crownY, cx + u * girdleHalfW, girdleY, cx, culetY)
+for s in creases:
+    crease_d += "M%.3f %.3fL%.3f %.3f" % s
+body.append('<path d="%s" fill="none" stroke="#ffffff" stroke-opacity="0.30" stroke-width="0.68" stroke-linecap="round" stroke-linejoin="round"/>' % crease_d)
+
+outline = "%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" % (cx - crownHalfW, crownY, cx + crownHalfW, crownY, cx + girdleHalfW, girdleY, cx, culetY, cx - girdleHalfW, girdleY)
+
+# Prism.beamIn, from the canvas edge to the stone
+bg = grad(0.2, ey, ex, ey, [(0, beam, 0), (1, beam, 0.85)])
+beam_in = '<line x1="0.2" y1="%.3f" x2="%.3f" y2="%.3f" stroke="%s" stroke-width="1.15" stroke-linecap="round"/>' % (ey + (ex - 0.2) * 0.12, ex, ey, bg)
+
+sparks = []
+for a in ridges:
+    spark = max(0.0, math.cos(a + 0.42)) ** 10
+    if spark > 0.04:
+        sx_, sy_ = cx + math.sin(a) * girdleHalfW, girdleY
+        arm = 1.6 + 2.4 * spark; w = arm * 0.23
+        pts = [(sx_, sy_ - arm), (sx_ + w, sy_ - w), (sx_ + arm, sy_), (sx_ + w, sy_ + w), (sx_, sy_ + arm), (sx_ - w, sy_ + w), (sx_ - arm, sy_), (sx_ - w, sy_ - w)]
+        sparks.append('<polygon points="%s" fill="#ffffff" fill-opacity="%.3f"/>' % (" ".join("%.3f,%.3f" % p for p in pts), min(1, spark * 0.95)))
+
+glow = ('<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="16" cy="15.5" r="14.8"><stop offset="0" stop-color="%s" stop-opacity="0.24"/>'
+        '<stop offset="0.55" stop-color="%s" stop-opacity="0.10"/><stop offset="1" stop-color="%s" stop-opacity="0"/></radialGradient>'
+        % (hexc(spectral(0.14 + t_shift, 0.05)), hexc(spectral(0.56 + t_shift, -0.04)), hexc(spectral(0.56 + t_shift, -0.04))))
+
+svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Omagami</title>
+  <desc>The Omagami mark: a diamond of dark glass, white light in, a spectrum out. A still frame of the live mark, drawn by bin/render-logo from src/Prism.js.</desc>
+  <defs>
+    {glow}
+    {"".join(chr(10) + "    " + d for d in defs)}
+    <clipPath id="diamondClip"><polygon points="{outline}"/></clipPath>
+  </defs>
+  <g transform="translate(256 256) scale(0.857142857) translate(-256 -256) scale(16.0)">
+    <rect width="32" height="32" fill="url(#glow)"/>
+    <g clip-path="url(#diamondClip)">
+      {(chr(10) + "      ").join(body)}
+    </g>
+    {beam_in}
+    <polygon points="{outline}" fill="none" stroke="#eeeef4" stroke-opacity="0.86" stroke-width="1.25" stroke-linejoin="round"/>
+    {(chr(10) + "    ").join(sparks)}
+  </g>
+</svg>
+'''
+(root / "share/omagami.svg").write_text(svg)
+print("wrote", root / "share/omagami.svg")
