@@ -812,6 +812,11 @@ private slots:
         QVERIFY(!tokens.isEmpty());
         QCOMPARE(read(root + "/share/shell-plugin/Interaction.js"), tokens);
         QCOMPARE(read(root + "/share/shell-widget/Interaction.js"), tokens);
+        // The mark's prism look (Prism.js) is shared the same way.
+        const QString prism = read(root + "/src/Prism.js");
+        QVERIFY(!prism.isEmpty());
+        QCOMPARE(read(root + "/share/shell-plugin/Prism.js"), prism);
+        QCOMPARE(read(root + "/share/shell-widget/Prism.js"), prism);
 
         QString widget = read(root + "/share/shell-widget/BarWidget.qml");
         widget.replace("moduleName: \"omagami.widget\"", "moduleName: \"omagami.bar\"");
