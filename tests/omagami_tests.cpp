@@ -289,7 +289,7 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(data);
         };
-        const QByteArray legacy = R"({"bar":{"id":"luke.omagami","layout":{"left":["luke.menu","luke.omagami"],
+        const QByteArray legacy = R"({"bar":{"id":"luke.omagami","layout":{"left":["acme.menu","luke.omagami"],
             "tray":["luke.omagami-widget"]}},"plugins":{"luke.omagami":{"x":1}}})";
         write("shell.json", legacy);
         // Plugin not updated yet: the config must keep pointing at what is installed.
@@ -313,7 +313,7 @@ private slots:
         const QJsonObject cfg = QJsonDocument::fromJson(out.readAll()).object();
         const QJsonObject bar = cfg.value("bar").toObject();
         QCOMPARE(bar.value("id").toString(), QString("omagami.bar"));
-        QCOMPARE(bar.value("layout").toObject().value("left").toArray().at(0).toString(), QString("luke.menu"));
+        QCOMPARE(bar.value("layout").toObject().value("left").toArray().at(0).toString(), QString("acme.menu"));
         QCOMPARE(bar.value("layout").toObject().value("left").toArray().at(1).toString(), QString("omagami.bar"));
         QCOMPARE(bar.value("layout").toObject().value("tray").toArray().at(0).toString(), QString("omagami.widget"));
         QVERIFY(cfg.value("plugins").toObject().contains("omagami.bar"));
