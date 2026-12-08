@@ -797,6 +797,27 @@ BarWidget {
       }
     }
 
+    // A crease between the Omagami mark and the workspaces: the mark opens
+    // the app, the numbers switch spaces, so they read as two things.
+    Item {
+      id: stripCrease
+      visible: root.showWorkspacePills && root.pillKeys.length > 0
+      Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
+      Layout.leftMargin: root.vertical ? 0 : Style.space(5)
+      Layout.rightMargin: root.vertical ? 0 : Style.space(5)
+      Layout.topMargin: root.vertical ? Style.space(5) : 0
+      Layout.bottomMargin: root.vertical ? Style.space(5) : 0
+      implicitWidth: root.vertical ? Math.round(root.barSize * 0.42) : 1
+      implicitHeight: root.vertical ? 1 : Math.round(root.barSize * 0.42)
+      Layout.preferredWidth: implicitWidth
+      Layout.preferredHeight: implicitHeight
+      Rectangle {
+        anchors.fill: parent
+        color: Color.bar.text
+        opacity: 0.28
+      }
+    }
+
     Repeater {
       model: ScriptModel { values: root.showWorkspacePills ? root.pillKeys : [] }
       delegate: Item {

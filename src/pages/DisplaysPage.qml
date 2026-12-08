@@ -348,22 +348,55 @@ ColumnLayout {
                     }
                 }
 
-                // Subtle hairline guides only when gentle snap engages
+                // Ruler guides when a gentle snap engages: a dashed hairline,
+                // and at each edge it meets a caret over a few fading ticks.
                 if (dragging && (arrangementCanvas.hasSnapGuideX || arrangementCanvas.hasSnapGuideY)) {
-                    ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.42)
+                    const ruler = function(px, py, dx, dy) {
+                        // (px, py) on the edge; (dx, dy) points into the canvas.
+                        const ax = -dy, ay = dx
+                        for (let i = -4; i <= 4; ++i) {
+                            if (i === 0) continue
+                            const len = i % 4 === 0 ? 6 : 3.5
+                            ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.6 * (1 - Math.abs(i) / 5.5))
+                            ctx.beginPath()
+                            ctx.moveTo(px + ax * i * 5, py + ay * i * 5)
+                            ctx.lineTo(px + ax * i * 5 + dx * len, py + ay * i * 5 + dy * len)
+                            ctx.stroke()
+                        }
+                        ctx.fillStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.95)
+                        ctx.beginPath()
+                        ctx.moveTo(px + ax * 4, py + ay * 4)
+                        ctx.lineTo(px - ax * 4, py - ay * 4)
+                        ctx.lineTo(px + dx * 7, py + dy * 7)
+                        ctx.closePath()
+                        ctx.fill()
+                    }
                     ctx.lineWidth = 1
+                    ctx.setLineDash([4, 3])
+                    ctx.strokeStyle = Qt.rgba(ac.r, ac.g, ac.b, 0.7)
                     ctx.beginPath()
                     if (arrangementCanvas.hasSnapGuideX) {
                         const sx = Math.round(arrangementCanvas.snapGuideX) + 0.5
-                        ctx.moveTo(sx, 8)
-                        ctx.lineTo(sx, height - 8)
+                        ctx.moveTo(sx, 1)
+                        ctx.lineTo(sx, height - 1)
                     }
                     if (arrangementCanvas.hasSnapGuideY) {
                         const sy = Math.round(arrangementCanvas.snapGuideY) + 0.5
-                        ctx.moveTo(8, sy)
-                        ctx.lineTo(width - 8, sy)
+                        ctx.moveTo(1, sy)
+                        ctx.lineTo(width - 1, sy)
                     }
                     ctx.stroke()
+                    ctx.setLineDash([])
+                    if (arrangementCanvas.hasSnapGuideX) {
+                        const sx = Math.round(arrangementCanvas.snapGuideX) + 0.5
+                        ruler(sx, 0, 0, 1)
+                        ruler(sx, height, 0, -1)
+                    }
+                    if (arrangementCanvas.hasSnapGuideY) {
+                        const sy = Math.round(arrangementCanvas.snapGuideY) + 0.5
+                        ruler(0, sy, 1, 0)
+                        ruler(width, sy, -1, 0)
+                    }
                 }
             }
         }
