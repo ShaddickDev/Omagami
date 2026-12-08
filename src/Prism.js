@@ -1,18 +1,21 @@
 .pragma library
 
-// The Omagami mark: a diamond of dark glass. White light comes in on the
-// left, splits at the heart of the stone, and leaves as a spectrum fanning
-// over the right-hand pavilion, while the facets turn beneath it.
+// The Omagami mark: a diamond of dark glass. Light comes in on the left,
+// splits at the heart of the stone, and leaves as a spectrum fanning over the
+// right-hand pavilion, while the facets turn beneath it.
 //
-// Its colors are the defaults below. A theme may retune them from its
-// colors.toml, each key on its own:
+// It reflects the wallpaper and nothing else. The app takes these colors from
+// the current background (Theme::markColors in src/theme.cpp) and writes them
+// to ~/.local/state/omagami/mark-colors.toml for the bar:
 //
-//   omagami_glass      = "#0a0a10"   the diamond's body
-//   omagami_beam       = "#f6f6f8"   the white light that enters it
-//   omagami_spectrum_1 = "#e8455a"   ...and the bands it leaves as, in
-//   omagami_spectrum_2 = ...          order, two or more (up to 9)
+//   omagami_glass      the wallpaper's darkest tone, the diamond's body
+//   omagami_beam       its brightest light, which enters the stone and
+//                      draws its contour, creases, sheen and glints
+//   omagami_spectrum_n its strongest hues, warm to cool, which the light
+//                      leaves as (its greys, for a wallpaper without color)
 //
-// share/omagami.svg is a still frame of it, from bin/render-logo.
+// The defaults below stand in until a wallpaper has been read, and are what
+// share/omagami.svg shows (from bin/render-logo).
 //
 // Only the coloring lives here. The geometry and every animation state (the
 // idle turn, the faster turn while open, the fold spin and flash, and the
@@ -65,8 +68,10 @@ function palette(colors) {
             break
         spectrum.push(band)
     }
-    if (spectrum.length < 2)
+    if (spectrum.length === 0)
         spectrum = defaults.spectrum.map(_rgb)
+    else if (spectrum.length === 1)
+        spectrum.push(spectrum[0])
     return {
         glass: _rgb(c["omagami_glass"]) || _rgb(defaults.glass),
         beam: _rgb(c["omagami_beam"]) || _rgb(defaults.beam),
@@ -85,6 +90,11 @@ function _band(p, t) {
     const u = ((t % 1.0) + 1.0) % 1.0 * s.length
     const i = Math.floor(u) % s.length
     return _mix(s[i], s[(i + 1) % s.length], u - Math.floor(u))
+}
+
+// The light itself, for the contour, creases, sheen and glints.
+function light(p, alpha) {
+    return _rgba(p.beam, alpha)
 }
 
 // The light's color at t, for the glow and the sheen: a spectrum band, lifted

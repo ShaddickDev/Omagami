@@ -102,12 +102,12 @@ BarWidget {
     id: shellConfigFile
     path: root.configHome + "/omarchy/shell.json"
   }
-  // The current theme's palette, which may retune the mark's colors (see Prism.js)
+  // The mark's colors, taken from the wallpaper by the Omagami app (see Prism.js)
   WatchedFile {
-    id: themeColorsFile
-    path: root.stateHome + "/omarchy/current/theme/colors.toml"
+    id: markColorsFile
+    path: root.stateHome + "/omagami/mark-colors.toml"
   }
-  readonly property var prismPal: Prism.palette(Prism.parseToml(themeColorsFile.text))
+  readonly property var prismPal: Prism.palette(Prism.parseToml(markColorsFile.text))
   WatchedFile {
     id: monitorWorkspacesFile
     path: root.stateHome + "/omarchy/monitors/workspaces"
@@ -601,7 +601,6 @@ BarWidget {
           var ctx = getContext("2d")
           ctx.clearRect(0, 0, width, height)
           var s = Math.min(width, height) / 20.0
-          var ink = origamiWrap.inkColor
           var step = Math.PI / 3.0
           var rot = ((origamiWrap.rot % step) + step) % step
           var tShift = origamiWrap.colorShift
@@ -720,13 +719,13 @@ BarWidget {
           var sweepX = -6.0 + sheen * 32.0
           var refl = ctx.createLinearGradient(sweepX - 5.2, 2.0, sweepX + 5.2, 16.0)
           refl.addColorStop(0.0, "transparent")
-          refl.addColorStop(0.5, Qt.rgba(1, 1, 1, (0.58 + flash * 0.28) * 0.32))
+          refl.addColorStop(0.5, Prism.light(pal, (0.58 + flash * 0.28) * 0.32))
           refl.addColorStop(1.0, "transparent")
           ctx.fillStyle = refl
           ctx.fillRect(0, 0, 20, 20)
 
           // Internal origami fold creases
-          ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.30)
+          ctx.strokeStyle = Prism.light(pal, 0.30)
           ctx.lineWidth = 0.55
           ctx.beginPath()
           ctx.moveTo(cx - girdleHalfW, girdleY)
@@ -749,7 +748,7 @@ BarWidget {
           Prism.beamIn(ctx, pal, prismGeom, 0.0, flash, origamiWrap.active)
 
           // Crisp outer side-view diamond contour
-          ctx.strokeStyle = Qt.rgba(ink.r, ink.g, ink.b, 0.88)
+          ctx.strokeStyle = Prism.light(pal, 0.88)
           ctx.lineWidth = 1.05
           ctx.beginPath()
           ctx.moveTo(cx - crownHalfW, crownY)
@@ -769,7 +768,7 @@ BarWidget {
               var sy = girdleY
               var arm = (1.1 + 1.5 * spark) * (1.0 + flash * 0.30)
               var waist = arm * 0.24
-              ctx.fillStyle = Qt.rgba(1, 1, 1, Math.min(1.0, spark * 0.95))
+              ctx.fillStyle = Prism.light(pal, Math.min(1.0, spark * 0.95))
               ctx.beginPath()
               ctx.moveTo(sx, sy - arm)
               ctx.lineTo(sx + waist, sy - waist)

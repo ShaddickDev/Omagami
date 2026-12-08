@@ -53,6 +53,10 @@ public:
         bool light = false;
     };
     static Palette readThemeColors(const QString &path);
+    // The Omagami mark's colors, taken from a wallpaper (see src/Prism.js):
+    // omagami_glass, omagami_beam and omagami_spectrum_1..n. Empty when the
+    // file isn't a still image.
+    static QHash<QString, QColor> markColors(const QString &imagePath);
 
 signals:
     void changed();
@@ -64,11 +68,16 @@ private:
     QColor color(const QString &key) const;
     void rebuildColorCache();
     void reload();
+    void writeMarkFile();
     void watchStationConfig();
 
     QString m_directory;
     QString m_stationConfig;
     QString m_omagamiSettings;
+    // Where the mark's wallpaper colors are written for the bar plugin.
+    QString m_markFile;
+    QString m_backgroundSignature;
+    QHash<QString, QColor> m_markColors;
     QHash<QString, QColor> m_colors;
     QVariantMap m_colorsMap;
     QColor m_accentForeground;

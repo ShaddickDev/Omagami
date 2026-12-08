@@ -1287,7 +1287,7 @@ ApplicationWindow {
                             const refl1 = ctx.createLinearGradient(sweepX1 - 8.5, 2.0, sweepX1 + 8.5, 24.0)
                             refl1.addColorStop(0.0, "transparent")
                             refl1.addColorStop(0.30, bandColor(0.12 + tShift, 1.0, 0.16, (0.24 + flash * 0.18) * 0.4))
-                            refl1.addColorStop(0.50, Qt.rgba(1, 1, 1, (0.64 + flash * 0.24) * 0.32))
+                            refl1.addColorStop(0.50, Prism.light(pal, (0.64 + flash * 0.24) * 0.32))
                             refl1.addColorStop(0.70, bandColor(0.64 + tShift, 1.0, 0.16, (0.22 + flash * 0.16) * 0.4))
                             refl1.addColorStop(1.0, "transparent")
                             ctx.fillStyle = refl1
@@ -1298,14 +1298,14 @@ ApplicationWindow {
                             const sweepX2 = -10.0 + sheen2 * 52.0
                             const refl2 = ctx.createLinearGradient(sweepX2 - 3.6, 3.0, sweepX2 + 3.6, 22.0)
                             refl2.addColorStop(0.0, "transparent")
-                            refl2.addColorStop(0.50, Qt.rgba(1, 1, 1, (0.34 + flash * 0.18) * 0.32))
+                            refl2.addColorStop(0.50, Prism.light(pal, (0.34 + flash * 0.18) * 0.32))
                             refl2.addColorStop(1.0, "transparent")
                             ctx.fillStyle = refl2
                             ctx.fillRect(0, 0, 32, 32)
 
                             // Luminous origami fold creases (smoothly fading near edges)
                             ctx.lineWidth = 0.68
-                            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.30)
+                            ctx.strokeStyle = Prism.light(pal, 0.30)
                             ctx.beginPath()
                             ctx.moveTo(cx - girdleHalfW, girdleY)
                             ctx.lineTo(cx + girdleHalfW, girdleY)
@@ -1328,7 +1328,7 @@ ApplicationWindow {
 
                             // Crisp outer side-view diamond contour
                             ctx.lineWidth = 1.25
-                            ctx.strokeStyle = Qt.alpha(theme.foreground, theme.light ? 0.72 : 0.86)
+                            ctx.strokeStyle = Prism.light(pal, 0.86)
                             ctx.beginPath()
                             ctx.moveTo(cx - crownHalfW, crownY)
                             ctx.lineTo(cx + crownHalfW, crownY)
@@ -1348,7 +1348,7 @@ ApplicationWindow {
                                     const sy = girdleY
                                     const arm = (1.6 + 2.4 * spark) * (1.0 + flash * 0.35)
                                     const waist = arm * 0.23
-                                    ctx.fillStyle = Qt.rgba(1, 1, 1, Math.min(1.0, spark * (0.95 + flash * 0.25)))
+                                    ctx.fillStyle = Prism.light(pal, Math.min(1.0, spark * (0.95 + flash * 0.25)))
                                     ctx.beginPath()
                                     ctx.moveTo(sx, sy - arm)
                                     ctx.lineTo(sx + waist, sy - waist)
