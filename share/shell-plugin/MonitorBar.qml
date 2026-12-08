@@ -59,30 +59,71 @@ Item {
     return ["solid", "blur", "transparent"].indexOf(bg) !== -1 ? bg : "solid"
   }
   readonly property string barStyle: String(barConfig && barConfig.style || "default") === "pill" ? "pill" : "default"
-  // While an edge is dragged these hold the size being shown; on release it
-  // is written to the config and they go back to -1.
-  property int liveWidthPercent: -1
+  // While an edge is dragged, the size being shown: the length in pixels
+  // (smooth, not in whole-percent steps) and the thickness. After release
+  // they hold until the saved config says the same, so the bar never snaps
+  // back to the old size while the write goes round.
+  property real liveLength: -1
   property int liveHeight: -1
-  readonly property bool resizing: liveWidthPercent >= 0 || liveHeight >= 0
-  readonly property int widthPercent: {
-    if (liveWidthPercent >= 0) return liveWidthPercent
+  property bool resizeHeld: false
+  readonly property bool resizing: liveLength >= 0 || liveHeight >= 0
+  // What was saved, waiting to come back from the config.
+  property real pendingWidthPercent: -1
+  property int pendingHeight: -1
+  // The space reserved for the bar is frozen during a drag: changing it
+  // on every move would make Hyprland re-tile every window each time.
+  property int frozenReserve: -1
+
+  readonly property real configWidthPercent: {
     var w = Number(barConfig && barConfig.widthPercent)
-    return isFinite(w) && w >= 15 && w <= 100 ? Math.round(w) : 100
+    return isFinite(w) && w >= 15 && w <= 100 ? Math.round(w * 10) / 10 : 100
   }
-  readonly property int requestedHeight: {
-    if (liveHeight >= 0) return liveHeight
+  readonly property int configHeight: {
     var h = Number(barConfig && barConfig.height)
     return isFinite(h) && h > 0 ? Math.round(h) : 0
   }
+  readonly property real widthPercent: liveLength >= 0 && barWindow && barWindow.screenLength > 0
+    ? Math.max(15, Math.min(100, liveLength / barWindow.screenLength * 100)) : configWidthPercent
+  readonly property int requestedHeight: liveHeight >= 0 ? liveHeight : configHeight
+
+  function beginResize() {
+    resizeTimeout.stop()
+    pendingWidthPercent = -1
+    pendingHeight = -1
+    if (frozenReserve < 0) frozenReserve = reservedThickness
+  }
+  function releaseLive() {
+    resizeTimeout.stop()
+    liveLength = -1
+    liveHeight = -1
+    pendingWidthPercent = -1
+    pendingHeight = -1
+    frozenReserve = -1
+  }
+  // Let go of the live size once the config has caught up.
+  function settleResize() {
+    if (!resizing) return
+    var widthDone = pendingWidthPercent < 0 || Math.abs(configWidthPercent - pendingWidthPercent) < 0.05
+    var heightDone = pendingHeight < 0 || configHeight === pendingHeight
+    if (widthDone && heightDone) releaseLive()
+  }
+  onConfigWidthPercentChanged: settleResize()
+  onConfigHeightChanged: settleResize()
+  Timer { id: resizeTimeout; interval: 1500; onTriggered: root.releaseLive() }
 
   // Writes a size dragged out on the bar's edges. Displays that shared this
   // bar's size before the drag keep sharing it.
   function commitResize(widthPercent, height) {
-    liveWidthPercent = -1
-    liveHeight = -1
-    if (widthPercent < 0 && height < 0) return
-    if (!targetScreenName || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    if (widthPercent < 0 && height < 0) { releaseLive(); return }
+    pendingWidthPercent = widthPercent >= 0 ? Math.round(widthPercent * 10) / 10 : -1
+    pendingHeight = height
+    // Already what the config says: nothing to wait for.
+    if ((pendingWidthPercent < 0 || Math.abs(configWidthPercent - pendingWidthPercent) < 0.05)
+        && (pendingHeight < 0 || configHeight === pendingHeight)) { releaseLive(); return }
+    resizeTimeout.restart()
+    if (!targetScreenName || !root.shell || typeof root.shell.mutateShellConfig !== "function") { releaseLive(); return }
     var name = targetScreenName
+    var newW = pendingWidthPercent, newH = pendingHeight
     root.shell.mutateShellConfig(function(config) {
       if (!config.bar || typeof config.bar !== "object") config.bar = {}
       if (!config.bar.monitors || typeof config.bar.monitors !== "object") config.bar.monitors = {}
@@ -104,8 +145,8 @@ Item {
           enabled: true, position: root.position, background: root.backgroundMode,
           style: root.barStyle, contentSize: 0
         }
-        if (widthPercent >= 0) r.width = widthPercent
-        if (height >= 0) r.height = height
+        if (newW >= 0) r.width = newW
+        if (newH >= 0) r.height = newH
         rows[targets[j]] = r
       }
     })
@@ -119,7 +160,8 @@ Item {
   // the rest is transparent and click-through), so changing the bar's height
   // or style animates in place instead of resizing the surface.
   readonly property int maxPanelThickness: 80 + Math.round(Style.space(8))
-  readonly property int reservedThickness: barHidden || !targetScreen ? 0 : panelThickness
+  readonly property int reservedThickness: barHidden || !targetScreen ? 0
+    : (frozenReserve >= 0 ? frozenReserve : panelThickness)
 
   property bool barReady: false
   Component.onCompleted: {
@@ -1312,6 +1354,7 @@ Item {
     onPressed: function(mouse) {
       root.hideTooltip(null)
       root.closeActivePopout()
+      root.beginResize()
       startPos = along(mouse)
       startLength = barWindow.effectiveLength
       startThickness = root.barSize
@@ -1321,19 +1364,20 @@ Item {
       var delta = (along(mouse) - startPos) * sign
       if (axis === "length") {
         var screenLen = Math.max(1, barWindow.screenLength)
-        var pct = Math.round((startLength + delta * 2) / screenLen * 100)
-        root.liveWidthPercent = Math.max(15, Math.min(100, pct))
+        root.liveLength = Math.max(screenLen * 0.15, Math.min(screenLen, startLength + delta * 2))
       } else {
-        var h = Math.round(startThickness + delta)
-        root.liveHeight = Math.max(root.baseBarSize, Math.min(80, h))
+        root.liveHeight = Math.max(root.baseBarSize, Math.min(80, Math.round(startThickness + delta)))
       }
     }
     onReleased: {
-      if (axis === "length") root.commitResize(root.liveWidthPercent, -1)
-      else root.commitResize(-1, root.liveHeight === root.baseBarSize ? 0 : root.liveHeight)
+      if (axis === "length") root.commitResize(root.liveLength >= 0 ? root.widthPercent : -1, -1)
+      else root.commitResize(-1, root.liveHeight < 0 ? -1 : (root.liveHeight === root.baseBarSize ? 0 : root.liveHeight))
     }
-    onCanceled: { root.liveWidthPercent = -1; root.liveHeight = -1 }
-    onDoubleClicked: root.commitResize(axis === "length" ? 100 : -1, axis === "length" ? -1 : 0)
+    onCanceled: root.releaseLive()
+    onDoubleClicked: {
+      root.beginResize()
+      root.commitResize(axis === "length" ? 100 : -1, axis === "length" ? -1 : 0)
+    }
   }
 
   // Reusable widget slot for every section. Claims its persistent WidgetHost

@@ -189,7 +189,7 @@ Item {
     var copy = JSON.parse(JSON.stringify(barConfig || {}))
     var entry = monitorEntry(screen ? screen.name : "")
     copy.position = validPosition(entry.position || copy.position)
-    copy.widthPercent = Number(entry.width) >= 15 ? Math.min(100, Math.round(Number(entry.width))) : 100
+    copy.widthPercent = Number(entry.width) >= 15 ? Math.min(100, Math.round(Number(entry.width) * 10) / 10) : 100
     copy.height = Number(entry.height) > 0 ? Math.round(Number(entry.height)) : 0
     copy.background = ["solid", "blur", "transparent"].indexOf(entry.background) !== -1
       ? entry.background : defaultBackground()
