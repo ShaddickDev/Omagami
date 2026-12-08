@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <functional>
 
@@ -67,6 +68,14 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList catalogThemes READ catalogThemes NOTIFY catalogChanged)
     Q_PROPERTY(bool catalogLoading READ catalogLoading NOTIFY catalogChanged)
     Q_PROPERTY(QString catalogError READ catalogError NOTIFY catalogChanged)
+    Q_PROPERTY(QVariantList wallhavenResults READ wallhavenResults NOTIFY wallhavenChanged)
+    Q_PROPERTY(bool wallhavenLoading READ wallhavenLoading NOTIFY wallhavenChanged)
+    Q_PROPERTY(QString wallhavenError READ wallhavenError NOTIFY wallhavenChanged)
+    Q_PROPERTY(int wallhavenPage READ wallhavenPage NOTIFY wallhavenChanged)
+    Q_PROPERTY(int wallhavenLastPage READ wallhavenLastPage NOTIFY wallhavenChanged)
+    Q_PROPERTY(int wallhavenTotal READ wallhavenTotal NOTIFY wallhavenChanged)
+    Q_PROPERTY(QVariantList wallhavenLibrary READ wallhavenLibrary NOTIFY wallhavenLibraryChanged)
+    Q_PROPERTY(QStringList wallhavenDownloading READ wallhavenDownloading NOTIFY wallhavenLibraryChanged)
 
 public:
     enum class Mode { Full, Hud, Popup, Cli };
@@ -123,6 +132,14 @@ public:
     QVariantList catalogThemes() const { return m_catalogThemes; }
     bool catalogLoading() const { return m_catalogLoading; }
     QString catalogError() const { return m_catalogError; }
+    QVariantList wallhavenResults() const { return m_wallhavenResults; }
+    bool wallhavenLoading() const { return m_wallhavenLoading; }
+    QString wallhavenError() const { return m_wallhavenError; }
+    int wallhavenPage() const { return m_wallhavenPage; }
+    int wallhavenLastPage() const { return m_wallhavenLastPage; }
+    int wallhavenTotal() const { return m_wallhavenTotal; }
+    QVariantList wallhavenLibrary() const { return m_wallhavenLibrary; }
+    QStringList wallhavenDownloading() const { return QStringList(m_wallhavenDownloading.begin(), m_wallhavenDownloading.end()); }
 
     Q_INVOKABLE static QString normalizeShortcut(const QString &text);
     Q_INVOKABLE static QString shortcutFromKeyEvent(int key, int modifiers);
@@ -200,11 +217,22 @@ public:
     Q_INVOKABLE void installCatalogTheme(const QString &slug, const QString &gitUrl);
     Q_INVOKABLE void removeTheme(const QString &slug);
     Q_INVOKABLE void fetchThemeCatalog(bool forceRefresh = false);
+    // Wallhaven (wallhaven.cc): search with every sorting the API offers, and
+    // keep downloads in the current theme's user backgrounds folder, where
+    // Omarchy's own wallpaper cycling finds them too.
+    Q_INVOKABLE void searchWallhaven(const QVariantMap &filters, int page = 1);
+    Q_INVOKABLE void downloadWallhaven(const QString &id, bool apply = false);
+    Q_INVOKABLE void deleteWallhaven(const QString &path);
+    Q_INVOKABLE void refreshWallhavenLibrary();
     void setThemeAnimationMode(const QString &mode);
     Q_INVOKABLE void applyThemeAnimationPolicy(bool waitForIntro = false);
     Q_INVOKABLE void probeOweStatus();
     static QString normalizeThemeAnimationMode(const QString &mode);
     static QString deriveInstalledSlug(const QString &gitUrl);
+    static QUrl wallhavenSearchUrl(const QVariantMap &filters, int page, const QString &seed = {});
+    static QVariantMap parseWallhavenSearchJson(const QByteArray &data, const QSet<QString> &downloadedIds);
+    static QVariantList scanWallhavenLibrary(const QString &directory, const QString &currentBackground);
+    static bool isWallhavenImage(const QByteArray &head);
     static QVariantList parseThemeCatalogJson(const QByteArray &data,
                                               const QSet<QString> &installedSlugs,
                                               const QString &currentTheme);
@@ -229,6 +257,8 @@ signals:
     void themesChanged();
     void themeAnimationChanged();
     void catalogChanged();
+    void wallhavenChanged();
+    void wallhavenLibraryChanged();
 
 private:
     void runCommand(const QString &program, const QStringList &args, std::function<void(bool, QByteArray)> callback,
@@ -264,6 +294,8 @@ private:
     void rebuildCatalogFromRaw();
     void patchCatalogFlags();
     void runThemeInstall(const QString &busyKey, const QString &gitUrl);
+    QString wallhavenDirectory() const;
+    void patchWallhavenDownloaded();
 
     QString m_directory;
     bool m_isolatedTest = false;
@@ -294,6 +326,18 @@ private:
     QVariantList m_catalogThemes;
     bool m_catalogLoading = false;
     QString m_catalogError;
+    QVariantList m_wallhavenResults;
+    QHash<QString, QVariantMap> m_wallhavenById;
+    bool m_wallhavenLoading = false;
+    QString m_wallhavenError;
+    int m_wallhavenPage = 0;
+    int m_wallhavenLastPage = 0;
+    int m_wallhavenTotal = 0;
+    QString m_wallhavenSeed;
+    QVariantList m_wallhavenLibrary;
+    QSet<QString> m_wallhavenDownloading;
+    QString m_wallhavenLibraryTheme;
+    QPointer<QNetworkReply> m_wallhavenReply;
     QString m_omarchyMonitorSettings;
     QString m_omarchyMonitorWorkspaces;
     QHash<QString, int> m_omarchyBlocks;

@@ -13,6 +13,8 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QImage>
+#include <QUrlQuery>
 #include <QtTest>
 
 #include "backend.h"
@@ -1510,14 +1512,15 @@ private slots:
         auto *searchField = item(window->contentItem(), "themeSearchField");
         QVERIFY(pages && themesPage && themesTabBar && modeBar && searchField);
         QCOMPARE(pages->property("currentIndex").toInt(), 4);
-        // Bar is the first tab under Themes, followed by Installed and Discover
+        // Bar is the first tab under Themes, followed by Installed, Discover and Wallpapers
         QCOMPARE(window->property("themesTab").toInt(), 0);
         QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
         const QVariantList tabItems = themesTabBar->property("items").toList();
-        QCOMPARE(tabItems.size(), 3);
+        QCOMPARE(tabItems.size(), 4);
         QCOMPARE(tabItems.at(0).toMap().value("key").toString(), QString("bar"));
         QCOMPARE(tabItems.at(1).toMap().value("key").toString(), QString("installed"));
         QCOMPARE(tabItems.at(2).toMap().value("key").toString(), QString("discover"));
+        QCOMPARE(tabItems.at(3).toMap().value("key").toString(), QString("wallhaven"));
 
         QMetaObject::invokeMethod(window, "openInstalledThemes");
         QTest::qWait(50);
@@ -1589,6 +1592,22 @@ private slots:
         QVERIFY(discoverTab && discoverGrid);
         QCOMPARE(discoverGrid->property("count").toInt(), 2);
 
+        // Wallpapers · wallhaven.cc lists this theme's downloads
+        QVERIFY(root.mkpath("backgrounds/everforest"));
+        QImage pixel(4, 3, QImage::Format_RGB32);
+        pixel.fill(Qt::darkGreen);
+        QVERIFY(pixel.save(dir.path() + "/backgrounds/everforest/wallhaven-abc123.png"));
+        QMetaObject::invokeMethod(window, "openWallhaven");
+        QTest::qWait(50);
+        QCOMPARE(window->property("themesTab").toInt(), 3);
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("wallhaven"));
+        QVERIFY(item(window->contentItem(), "wallhavenTab"));
+        window->setProperty("wallhavenView", "library");
+        QTest::qWait(50);
+        auto *libraryGrid = item(window->contentItem(), "wallhavenLibraryGrid");
+        QVERIFY(libraryGrid);
+        QCOMPARE(libraryGrid->property("count").toInt(), 1);
+
         // Exercise Bar tab under Themes (including multi-display selector)
         backend.loadMonitors(QJsonDocument::fromJson(R"([
             {"id":0,"name":"DP-1","description":"Primary","make":"A","model":"M1","serial":"1","width":2560,"height":1440,"refreshRate":144.0,"x":0,"y":0,"scale":1.0,"transform":0,"disabled":false,"focused":true,"mirrorOf":"none","currentFormat":"XRGB8888","availableModes":["2560x1440@144.00Hz"]},
@@ -1606,6 +1625,147 @@ private slots:
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+    }
+
+    void wallhavenSearchUrlOffersEverySortingAndChecksFilters() {
+        auto query = [](const QVariantMap &filters, int page = 1, const QString &seed = {}) {
+            const QUrl url = Backend::wallhavenSearchUrl(filters, page, seed);
+            [&] { QCOMPARE(url.host(), QString("wallhaven.cc")); QCOMPARE(url.scheme(), QString("https")); }();
+            return QUrlQuery(url);
+        };
+        for (const QString sorting : {"toplist", "hot", "date_added", "views", "favorites", "random"})
+            QCOMPARE(query({{"sorting", sorting}}).queryItemValue("sorting"), sorting);
+        QCOMPARE(query({{"sorting", "relevance"}, {"query", "lake"}}).queryItemValue("sorting"), QString("relevance"));
+        // Relevance needs words to rank by; anything unknown is the toplist.
+        QCOMPARE(query({{"sorting", "relevance"}}).queryItemValue("sorting"), QString("date_added"));
+        QCOMPARE(query({{"sorting", "evil"}}).queryItemValue("sorting"), QString("toplist"));
+
+        const QUrlQuery top = query({{"sorting", "toplist"}, {"topRange", "1y"}, {"order", "asc"}});
+        QCOMPARE(top.queryItemValue("topRange"), QString("1y"));
+        QCOMPARE(top.queryItemValue("order"), QString("asc"));
+        QCOMPARE(query({{"topRange", "forever"}}).queryItemValue("topRange"), QString("1M"));
+        QVERIFY(!query({{"sorting", "views"}, {"topRange", "1y"}}).hasQueryItem("topRange"));
+        QCOMPARE(query({{"order", "sideways"}}).queryItemValue("order"), QString("desc"));
+
+        // Safe for work only, and filters outside what Wallhaven knows are dropped.
+        const QUrlQuery filtered = query({{"categories", "010"}, {"atleast", "2560x1440"},
+                                          {"ratios", "21x9,bogus,16x9,21x9"}, {"color", "#0066CC"},
+                                          {"query", QString("dunes\n\t") + QString(300, 'x')}});
+        QCOMPARE(filtered.queryItemValue("purity"), QString("100"));
+        QCOMPARE(filtered.queryItemValue("categories"), QString("010"));
+        QCOMPARE(filtered.queryItemValue("atleast"), QString("2560x1440"));
+        QCOMPARE(filtered.queryItemValue("ratios"), QString("21x9,16x9"));
+        QCOMPARE(filtered.queryItemValue("colors"), QString("0066cc"));
+        QVERIFY(filtered.queryItemValue("q", QUrl::FullyDecoded).size() <= 100);
+        QVERIFY(!filtered.queryItemValue("q", QUrl::FullyDecoded).contains('\n'));
+        const QUrlQuery junk = query({{"categories", "000"}, {"atleast", "big"}, {"color", "123456"}});
+        QCOMPARE(junk.queryItemValue("categories"), QString("111"));
+        QVERIFY(!junk.hasQueryItem("atleast"));
+        QVERIFY(!junk.hasQueryItem("colors"));
+
+        // A random order keeps its seed from page to page, and only a random one.
+        QCOMPARE(query({{"sorting", "random"}}, 2, "fWO7kX").queryItemValue("seed"), QString("fWO7kX"));
+        QVERIFY(!query({{"sorting", "views"}}, 2, "fWO7kX").hasQueryItem("seed"));
+        QVERIFY(!query({{"sorting", "random"}}, 2, "&q=x").hasQueryItem("seed"));
+        QCOMPARE(query({}, 3).queryItemValue("page"), QString("3"));
+        QCOMPARE(query({}, -4).queryItemValue("page"), QString("1"));
+    }
+
+    void wallhavenResultsAreCheckedBeforeUse() {
+        auto entry = [](const QString &id, const QString &path, const QString &purity = "sfw") {
+            return QJsonObject{
+                {"id", id}, {"purity", purity}, {"category", "general"}, {"path", path},
+                {"dimension_x", 3840}, {"dimension_y", 2160}, {"favorites", 119}, {"views", 11165},
+                {"file_size", 9790507}, {"created_at", "2026-11-08 18:17:39"},
+                {"colors", QJsonArray{"#66cccc", "url(x)", "#333399"}},
+                {"thumbs", QJsonObject{{"small", "https://th.wallhaven.cc/small/" + id.left(2) + "/" + id + ".jpg"},
+                                       {"large", "https://evil.example/lg.jpg"}}},
+            };
+        };
+        const QJsonObject response{
+            {"data", QJsonArray{
+                entry("yqw577", "https://w.wallhaven.cc/full/yq/wallhaven-yqw577.png"),
+                entry("k7abcd", "https://w.wallhaven.cc/full/k7/wallhaven-k7abcd.jpg"),
+                entry("zz1111", "https://evil.example/full/zz/wallhaven-zz1111.jpg"),
+                entry("ab2222", "https://w.wallhaven.cc/full/ab/wallhaven-OTHER1.jpg"),
+                entry("cd3333", "https://w.wallhaven.cc/full/cd/wallhaven-cd3333.jpg", "nsfw"),
+                entry("../etc", "https://w.wallhaven.cc/full/../wallhaven-../etc.jpg"),
+            }},
+            {"meta", QJsonObject{{"current_page", 2}, {"last_page", 9}, {"total", 196}, {"seed", "bad seed!"}}},
+        };
+        const QVariantMap parsed = Backend::parseWallhavenSearchJson(QJsonDocument(response).toJson(), {"k7abcd"});
+        const QVariantList items = parsed.value("items").toList();
+        QCOMPARE(items.size(), 2);
+        const QVariantMap first = items.at(0).toMap();
+        QCOMPARE(first.value("id").toString(), QString("yqw577"));
+        QCOMPARE(first.value("url").toString(), QString("https://wallhaven.cc/w/yqw577"));
+        QCOMPARE(first.value("resolution").toString(), QString("3840×2160"));
+        QCOMPARE(first.value("thumbLarge").toString(), first.value("thumb").toString());
+        QCOMPARE(first.value("colors").toStringList(), QStringList({"#66cccc", "#333399"}));
+        QCOMPARE(first.value("downloaded").toBool(), false);
+        QCOMPARE(items.at(1).toMap().value("downloaded").toBool(), true);
+        QCOMPARE(parsed.value("page").toInt(), 2);
+        QCOMPARE(parsed.value("lastPage").toInt(), 9);
+        QCOMPARE(parsed.value("total").toInt(), 196);
+        QVERIFY(parsed.value("seed").toString().isEmpty());
+        QVERIFY(Backend::parseWallhavenSearchJson("<html>", {}).value("items").toList().isEmpty());
+
+        QVERIFY(Backend::isWallhavenImage(QByteArray("\xFF\xD8\xFF\xE0rest", 8)));
+        QVERIFY(Backend::isWallhavenImage(QByteArray("\x89PNG\r\n\x1A\n", 8)));
+        QVERIFY(!Backend::isWallhavenImage("<!doctype html>"));
+    }
+
+    void wallhavenDownloadsAreManagedInTheThemeFolder() {
+        QTemporaryDir dir;
+        QDir root(dir.path());
+        QVERIFY(root.mkpath("stock-themes/everforest/backgrounds"));
+        QVERIFY(root.mkpath("backgrounds/everforest"));
+        QVERIFY(write(dir.path() + "/stock-themes/everforest/colors.toml", "background = \"#2d353b\"\n"));
+        QVERIFY(write(dir.path() + "/theme.name", "everforest\n"));
+        QImage image(64, 36, QImage::Format_RGB32);
+        image.fill(Qt::darkCyan);
+        QVERIFY(image.save(dir.path() + "/backgrounds/everforest/wallhaven-abc123.png"));
+        QVERIFY(image.scaled(32, 18).save(dir.path() + "/backgrounds/everforest/wallhaven-def456.jpg"));
+        QVERIFY(write(dir.path() + "/backgrounds/everforest/my-own.jpg", "mine"));
+        QVERIFY(write(dir.path() + "/keep.png", "outside"));
+        QVERIFY(QFile::link(dir.path() + "/keep.png", dir.path() + "/backgrounds/everforest/wallhaven-link00.png"));
+
+        Backend backend(dir.path());
+        QCOMPARE(backend.wallhavenLibrary().size(), 2);
+        QVariantMap big;
+        for (const auto &v : backend.wallhavenLibrary())
+            if (v.toMap().value("id") == "abc123")
+                big = v.toMap();
+        QCOMPARE(big.value("width").toInt(), 64);
+        QCOMPARE(big.value("height").toInt(), 36);
+        QCOMPARE(big.value("pixels").toLongLong(), 64 * 36);
+        QCOMPARE(big.value("url").toString(), QString("https://wallhaven.cc/w/abc123"));
+
+        // Only a Wallhaven download in this theme's folder can be deleted.
+        backend.deleteWallhaven(dir.path() + "/backgrounds/everforest/my-own.jpg");
+        QVERIFY(!backend.error().isEmpty());
+        backend.clearError();
+        backend.deleteWallhaven(dir.path() + "/backgrounds/everforest/../../keep.png");
+        QVERIFY(!backend.error().isEmpty());
+        backend.clearError();
+        backend.deleteWallhaven(dir.path() + "/backgrounds/everforest/wallhaven-link00.png");
+        QVERIFY(!backend.error().isEmpty());
+        QVERIFY(QFileInfo::exists(dir.path() + "/keep.png"));
+        QVERIFY(QFileInfo::exists(dir.path() + "/backgrounds/everforest/my-own.jpg"));
+        backend.clearError();
+
+        backend.deleteWallhaven(big.value("path").toString());
+        QVERIFY(backend.error().isEmpty());
+        QVERIFY(!QFileInfo::exists(big.value("path").toString()));
+        QCOMPARE(backend.wallhavenLibrary().size(), 1);
+
+        // A download needs an id the search returned.
+        backend.downloadWallhaven("zzz999");
+        QVERIFY(!backend.error().isEmpty());
+        backend.clearError();
+        backend.downloadWallhaven("../../x");
+        QVERIFY(backend.error().isEmpty());
+        QVERIFY(backend.wallhavenDownloading().isEmpty());
     }
 
     void hudSwitcherCyclesAllWindowsMruAndCommitsOnRelease() {

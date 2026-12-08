@@ -33,7 +33,9 @@ ApplicationWindow {
 
     width: titlebarPopup ? 386 : hudMode ? hudWidth : Math.min(preferredWidth, screenW * 0.90)
     height: titlebarPopup ? 224 : hudMode ? hudHeight : Math.min(preferredHeight, screenH * 0.88)
-    visible: !titlebarPopup
+    // Set by `omagami --background`: loaded and ready, but not shown yet.
+    property bool startHidden: false
+    visible: !titlebarPopup && !startHidden
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     title: "Omagami"
     color: "transparent"
@@ -65,6 +67,19 @@ ApplicationWindow {
     property string discoverQuery: ""
     property string discoverTone: "all"
     property string discoverSort: "stars"
+    // Wallpapers · wallhaven.cc: what the search asks for, and how downloads sort
+    property string wallhavenView: "browse"
+    property string wallhavenQuery: ""
+    property string wallhavenSorting: "toplist"
+    property string wallhavenOrder: "desc"
+    property string wallhavenRange: "1M"
+    property string wallhavenCategories: "111"
+    property string wallhavenAtleast: ""
+    property string wallhavenRatio: ""
+    property string wallhavenColor: ""
+    property string wallhavenLibrarySort: "newest"
+    property bool wallhavenSearched: false
+    property string confirmDeleteWallpaper: ""
     property bool showInstallThemeRow: false
     property string confirmRemoveThemeSlug: ""
     property bool confirmResetSettings: false
@@ -366,8 +381,10 @@ ApplicationWindow {
             themesPage.forceActiveFocus()
         else if (themesTab === 1)
             themeSearchField.forceActiveFocus()
-        else
+        else if (themesTab === 2)
             discoverSearchField.forceActiveFocus()
+        else
+            openWallhaven()
     }
 
     function openThemeBar() {
@@ -388,6 +405,85 @@ ApplicationWindow {
         backend.clearError()
         backend.fetchThemeCatalog(false)
         discoverSearchField.forceActiveFocus()
+    }
+
+    function openWallhaven() {
+        themesTab = 3
+        backend.clearError()
+        confirmDeleteWallpaper = ""
+        backend.refreshWallhavenLibrary()
+        if (!wallhavenSearched)
+            searchWallhaven(1)
+        wallhavenSearchField.forceActiveFocus()
+    }
+
+    function wallhavenFilters() {
+        return {
+            query: wallhavenQuery,
+            sorting: wallhavenSorting,
+            order: wallhavenOrder,
+            topRange: wallhavenRange,
+            categories: wallhavenCategories,
+            atleast: wallhavenAtleast,
+            ratios: wallhavenRatio,
+            color: wallhavenColor
+        }
+    }
+
+    function searchWallhaven(page) {
+        wallhavenDebounce.stop()
+        wallhavenSearched = true
+        backend.searchWallhaven(wallhavenFilters(), page)
+    }
+
+    // Each filter change searches again, once the user stops changing them:
+    // Wallhaven allows about 45 searches a minute.
+    function queueWallhavenSearch() {
+        if (themesTab === 3)
+            wallhavenDebounce.restart()
+    }
+
+    function toggleWallhavenCategory(index) {
+        const flags = wallhavenCategories.split("")
+        flags[index] = flags[index] === "1" ? "0" : "1"
+        const next = flags.join("")
+        if (next === "000")
+            return
+        wallhavenCategories = next
+        queueWallhavenSearch()
+    }
+
+    function wallhavenCount(n) {
+        if (n >= 1000000)
+            return qsTr("%1M").arg(Number(n / 1000000).toLocaleString(Qt.locale(), "f", 1))
+        if (n >= 1000)
+            return qsTr("%1k").arg(Number(n / 1000).toLocaleString(Qt.locale(), "f", 1))
+        return Number(n).toLocaleString(Qt.locale(), "f", 0)
+    }
+
+    function wallhavenBytes(n) {
+        if (n >= 1048576)
+            return qsTr("%1 MB").arg(Number(n / 1048576).toLocaleString(Qt.locale(), "f", 1))
+        return qsTr("%1 KB").arg(Number(Math.max(1, Math.round(n / 1024))).toLocaleString(Qt.locale(), "f", 0))
+    }
+
+    readonly property var sortedWallhavenLibrary: {
+        const list = backend.wallhavenLibrary.slice()
+        if (wallhavenLibrarySort === "oldest")
+            return list.sort((a, b) => a.modified - b.modified)
+        if (wallhavenLibrarySort === "resolution")
+            return list.sort((a, b) => (b.pixels - a.pixels) || (b.modified - a.modified))
+        if (wallhavenLibrarySort === "size")
+            return list.sort((a, b) => (b.fileSize - a.fileSize) || (b.modified - a.modified))
+        if (wallhavenLibrarySort === "name")
+            return list.sort((a, b) => a.id.localeCompare(b.id))
+        return list.sort((a, b) => b.modified - a.modified)
+    }
+
+    Timer {
+        id: wallhavenDebounce
+        interval: 450
+        onTriggered: window.searchWallhaven(1)
     }
 
     readonly property var filteredDiscoverThemes: {
@@ -618,16 +714,18 @@ ApplicationWindow {
         if (pages.currentIndex === 1 && index >= 0 && index <= 3) {
             window.settingsTab = index
             if (index === 0) mainShortcutEditor.focusInput()
-        } else if (pages.currentIndex === 4 && index >= 0 && index <= 2) {
+        } else if (pages.currentIndex === 4 && index >= 0 && index <= 3) {
             window.themesTab = index
             if (index === 0) {
                 window.syncDraftMonitors(false)
                 themesPage.forceActiveFocus()
             } else if (index === 1) {
                 themeSearchField.forceActiveFocus()
-            } else {
+            } else if (index === 2) {
                 backend.fetchThemeCatalog(false)
                 discoverSearchField.forceActiveFocus()
+            } else {
+                window.openWallhaven()
             }
         }
     }
@@ -684,7 +782,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+1"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(0) }
     Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(1) }
     Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(2) }
-    Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && pages.currentIndex === 1 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(3) }
+    Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(3) }
     Shortcut {
         sequence: "Up"
         enabled: !window.titlebarPopup && pages.currentIndex === 0 && !help.opened && !workspacePicker.activeFocus
@@ -1168,7 +1266,9 @@ ApplicationWindow {
         property real value: 0
         property bool sliderEnabled: true
         property bool resettable: false
-        property string resetLabel: qsTr("Theme")
+        // True while the value comes from the theme rather than the user.
+        property bool followsTheme: false
+        property string resetLabel: qsTr("Use theme")
         readonly property bool effectiveEnabled: enabled && sliderEnabled
         signal moved(real newValue)
         signal resetRequested()
@@ -1192,23 +1292,23 @@ ApplicationWindow {
                 color: resetHover.hovered ? Qt.alpha(theme.foreground, 0.14) : Qt.alpha(theme.foreground, 0.07)
                 border.width: 1
                 border.color: Qt.alpha(theme.foreground, 0.18)
-                implicitWidth: resetChipLabel.implicitWidth + 10
+                implicitWidth: resetChipLabel.implicitWidth + 12
                 implicitHeight: 20
                 RelayLabel {
                     id: resetChipLabel
                     anchors.centerIn: parent
-                    text: sliderRow.resetLabel
+                    text: "↺ " + sliderRow.resetLabel
                     font.pixelSize: 10
                     font.weight: Font.Medium
-                    color: window.subtleForeground
+                    color: resetHover.hovered ? theme.foreground : window.subtleForeground
                 }
                 HoverHandler { id: resetHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: sliderRow.resetRequested() }
             }
             Rectangle {
                 radius: window.chipRadius
-                color: Qt.alpha(theme.accent, 0.14)
-                border.color: Qt.alpha(theme.accent, 0.35)
+                color: sliderRow.followsTheme ? Qt.alpha(theme.foreground, 0.06) : Qt.alpha(theme.accent, 0.14)
+                border.color: sliderRow.followsTheme ? Qt.alpha(theme.foreground, 0.14) : Qt.alpha(theme.accent, 0.35)
                 implicitWidth: sliderBadge.implicitWidth + 12
                 implicitHeight: 20
                 RelayLabel {
@@ -1217,7 +1317,7 @@ ApplicationWindow {
                     text: sliderRow.valueText
                     font.pixelSize: 11
                     font.weight: Font.DemiBold
-                    color: theme.accentText
+                    color: sliderRow.followsTheme ? window.subtleForeground : theme.accentText
                 }
             }
         }
@@ -1784,7 +1884,10 @@ ApplicationWindow {
     Rectangle {
         id: shell
         anchors.fill: parent
-        radius: theme.radius
+        // Hyprland clips the window to `rounding` with an anti-aliased edge that
+        // eats the outermost pixel at each corner. Curving our edge line one
+        // pixel tighter keeps it inside that clip so the corners stay unbroken.
+        radius: theme.radius > 0 ? theme.radius + 1 : 0
         color: theme.background
         gradient: backend.glass ? frost : null
         border.color: theme.borderSize > 0
@@ -3640,7 +3743,7 @@ ApplicationWindow {
 
                                             SettingSliderRow {
                                                 objectName: "blurStrengthSlider"
-                                                title: qsTr("Strength")
+                                                title: qsTr("Blur")
                                                 valueText: backend.blurStrength <= 0
                                                     ? qsTr("Off")
                                                     : qsTr("%1 px · %2×")
@@ -3922,21 +4025,49 @@ ApplicationWindow {
                                         anchors.margins: window.cardPadding
                                         spacing: window.cardSpacing
 
-                                        ColumnLayout {
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            spacing: 2
-                                            RelayLabel {
+                                            spacing: 12
+                                            ColumnLayout {
                                                 Layout.fillWidth: true
-                                                text: qsTr("Corners & borders")
-                                                font.pixelSize: 13
-                                                font.weight: Font.Medium
+                                                spacing: 2
+                                                RelayLabel {
+                                                    Layout.fillWidth: true
+                                                    text: qsTr("Window shape")
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.Medium
+                                                }
+                                                RelayLabel {
+                                                    Layout.fillWidth: true
+                                                    text: qsTr("Rounding and outline for every window, Omagami and Super+Tab")
+                                                    font.pixelSize: 11
+                                                    color: window.subtleForeground
+                                                    wrapMode: Text.WordWrap
+                                                }
                                             }
-                                            RelayLabel {
-                                                Layout.fillWidth: true
-                                                text: qsTr("Applied live across desktop windows, Omagami, and Super+Tab")
-                                                font.pixelSize: 11
-                                                color: window.subtleForeground
-                                                wrapMode: Text.WordWrap
+                                            // Live preview of the current corner radius and border width.
+                                            Rectangle {
+                                                id: shapePreview
+                                                objectName: "windowShapePreview"
+                                                readonly property int previewRadius: backend.cornerStrength >= 0 ? backend.cornerStrength : theme.radius
+                                                readonly property int previewBorder: backend.borderStrength >= 0 ? backend.borderStrength : theme.borderSize
+                                                implicitWidth: 56
+                                                implicitHeight: 38
+                                                radius: Math.min(previewRadius, height / 2)
+                                                color: Qt.alpha(theme.foreground, 0.08)
+                                                border.width: Math.max(previewBorder, 1)
+                                                border.color: previewBorder > 0 ? theme.accent : Qt.alpha(theme.foreground, 0.22)
+                                                Behavior on radius { NumberAnimation { duration: window.motion(120); easing.type: Easing.OutCubic } }
+                                                Rectangle {
+                                                    x: 8; y: 8
+                                                    width: parent.width * 0.45; height: 3; radius: 1.5
+                                                    color: Qt.alpha(theme.foreground, 0.30)
+                                                }
+                                                Rectangle {
+                                                    x: 8; y: 15
+                                                    width: parent.width * 0.3; height: 3; radius: 1.5
+                                                    color: Qt.alpha(theme.foreground, 0.18)
+                                                }
                                             }
                                         }
 
@@ -3944,12 +4075,13 @@ ApplicationWindow {
 
                                         SettingSliderRow {
                                             objectName: "cornerStrengthSlider"
-                                            title: qsTr("Corner strength")
-                                            valueText: backend.cornerStrength < 0
-                                                ? qsTr("Theme (%1)").arg(theme.radius <= 0 ? qsTr("Sharp") : qsTr("%1 px").arg(theme.radius))
-                                                : backend.cornerStrength <= 0
-                                                    ? qsTr("Sharp")
-                                                    : qsTr("%1 px").arg(backend.cornerStrength)
+                                            title: qsTr("Corner radius")
+                                            followsTheme: backend.cornerStrength < 0
+                                            valueText: {
+                                                const v = backend.cornerStrength >= 0 ? backend.cornerStrength : theme.radius
+                                                const shown = v <= 0 ? qsTr("Square") : qsTr("%1 px").arg(v)
+                                                return followsTheme ? qsTr("Theme · %1").arg(shown) : shown
+                                            }
                                             from: 0
                                             to: 24
                                             stepSize: 1
@@ -3961,12 +4093,13 @@ ApplicationWindow {
 
                                         SettingSliderRow {
                                             objectName: "borderStrengthSlider"
-                                            title: qsTr("Border strength")
-                                            valueText: backend.borderStrength < 0
-                                                ? qsTr("Theme (%1)").arg(theme.borderSize <= 0 ? qsTr("Off") : qsTr("%1 px").arg(theme.borderSize))
-                                                : backend.borderStrength <= 0
-                                                    ? qsTr("Off")
-                                                    : qsTr("%1 px").arg(backend.borderStrength)
+                                            title: qsTr("Border width")
+                                            followsTheme: backend.borderStrength < 0
+                                            valueText: {
+                                                const v = backend.borderStrength >= 0 ? backend.borderStrength : theme.borderSize
+                                                const shown = v <= 0 ? qsTr("None") : qsTr("%1 px").arg(v)
+                                                return followsTheme ? qsTr("Theme · %1").arg(shown) : shown
+                                            }
                                             from: 0
                                             to: 8
                                             stepSize: 1
@@ -5912,15 +6045,19 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         variant: "tabs"
                         currentId: window.themesTab === 0 ? "bar"
-                                 : window.themesTab === 1 ? "installed" : "discover"
+                                 : window.themesTab === 1 ? "installed"
+                                 : window.themesTab === 2 ? "discover" : "wallhaven"
                         items: [
                             { key: "bar", label: qsTr("Bar") },
                             { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length) },
-                            { key: "discover", label: qsTr("Discover · omarchytheme.com") }
+                            { key: "discover", label: qsTr("Discover · omarchytheme.com") },
+                            { key: "wallhaven", label: qsTr("Wallpapers · wallhaven.cc") }
                         ]
                         onPicked: function(value) {
                             if (value === "bar") {
                                 window.openThemeBar()
+                            } else if (value === "wallhaven") {
+                                window.openWallhaven()
                             } else if (value === "discover") {
                                 window.openDiscoverThemes()
                             } else {
@@ -7343,6 +7480,726 @@ ApplicationWindow {
                                         text: qsTr("Retry")
                                         primary: true
                                         onClicked: backend.fetchThemeCatalog(true)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Themes Tab 3: Wallpapers from wallhaven.cc, and the ones downloaded
+                        ColumnLayout {
+                            objectName: "wallhavenTab"
+                            spacing: window.cardSpacing
+
+                            // Search, Browse / Downloaded, Refresh
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 36
+                                    radius: window.uiRadius
+                                    opacity: window.wallhavenView === "browse" ? 1.0 : 0.5
+                                    color: wallhavenSearchField.activeFocus
+                                        ? Qt.alpha(theme.background, theme.light ? 0.85 : 0.62)
+                                        : wallhavenSearchHover.hovered
+                                            ? Qt.alpha(theme.background, theme.light ? 0.74 : 0.50)
+                                            : Qt.alpha(theme.background, theme.light ? 0.62 : 0.42)
+                                    border.width: wallhavenSearchField.activeFocus ? 1.5 : 1
+                                    border.color: wallhavenSearchField.activeFocus
+                                        ? theme.accentText
+                                        : wallhavenSearchHover.hovered
+                                            ? Qt.alpha(theme.foreground, 0.24)
+                                            : Qt.alpha(theme.foreground, theme.light ? 0.15 : 0.14)
+                                    Behavior on color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    Behavior on border.color { ColorAnimation { duration: window.motion(100); easing.type: Easing.OutCubic } }
+                                    HoverHandler { id: wallhavenSearchHover }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 11
+                                        anchors.rightMargin: 8
+                                        spacing: 8
+
+                                        RelayLabel {
+                                            text: "⌕"
+                                            font.pixelSize: 15
+                                            color: wallhavenSearchField.activeFocus ? theme.accentText : window.subtleForeground
+                                        }
+
+                                        TextField {
+                                            id: wallhavenSearchField
+                                            objectName: "wallhavenSearchField"
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            leftPadding: 0
+                                            rightPadding: 0
+                                            topPadding: 0
+                                            bottomPadding: 0
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            font.pixelSize: 12
+                                            color: theme.foreground
+                                            selectByMouse: true
+                                            maximumLength: 100
+                                            background: Item {}
+                                            onTextChanged: {
+                                                window.wallhavenQuery = text
+                                                window.wallhavenView = "browse"
+                                                window.queueWallhavenSearch()
+                                            }
+                                            onAccepted: window.searchWallhaven(1)
+
+                                            RelayLabel {
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                visible: wallhavenSearchField.text.length === 0 && wallhavenSearchField.preeditText.length === 0
+                                                text: qsTr("Search wallhaven.cc: mountains, +tag, -tag, @uploader…")
+                                                font.pixelSize: 12
+                                                color: window.subtleForeground
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: wallhavenSearchField.text.length > 0
+                                            implicitWidth: 20
+                                            implicitHeight: 20
+                                            radius: 10
+                                            color: wallhavenClearHover.hovered ? Qt.alpha(theme.foreground, 0.16) : Qt.alpha(theme.foreground, 0.08)
+                                            RelayLabel {
+                                                anchors.centerIn: parent
+                                                text: "✕"
+                                                font.pixelSize: 9
+                                                color: window.subtleForeground
+                                            }
+                                            TapHandler { onTapped: { wallhavenSearchField.clear(); wallhavenSearchField.forceActiveFocus() } }
+                                            HoverHandler { id: wallhavenClearHover; cursorShape: Qt.PointingHandCursor }
+                                        }
+                                    }
+                                }
+
+                                SegmentedBar {
+                                    objectName: "wallhavenViewBar"
+                                    implicitWidth: 236
+                                    Layout.alignment: Qt.AlignVCenter
+                                    currentId: window.wallhavenView
+                                    items: [
+                                        { key: "browse", label: qsTr("Browse") },
+                                        { key: "library", label: qsTr("Downloaded (%1)").arg(backend.wallhavenLibrary.length) }
+                                    ]
+                                    onPicked: function(value) {
+                                        window.wallhavenView = value
+                                        window.confirmDeleteWallpaper = ""
+                                        if (value === "library")
+                                            backend.refreshWallhavenLibrary()
+                                    }
+                                }
+
+                                ActionButton {
+                                    text: backend.wallhavenLoading ? qsTr("Loading…") : qsTr("Refresh")
+                                    buttonHeight: 36
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    enabled: !backend.wallhavenLoading
+                                    onClicked: {
+                                        if (window.wallhavenView === "library")
+                                            backend.refreshWallhavenLibrary()
+                                        else
+                                            window.searchWallhaven(1)
+                                    }
+                                }
+                            }
+
+                            // Browse: sorting, order, and the toplist's time range
+                            RowLayout {
+                                visible: window.wallhavenView === "browse"
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                SegmentedBar {
+                                    objectName: "wallhavenSortBar"
+                                    variant: "pills"
+                                    Layout.alignment: Qt.AlignVCenter
+                                    currentId: window.wallhavenSorting
+                                    items: [
+                                        { key: "toplist", label: qsTr("Top") },
+                                        { key: "hot", label: qsTr("Hot") },
+                                        { key: "date_added", label: qsTr("Latest") },
+                                        { key: "views", label: qsTr("Views") },
+                                        { key: "favorites", label: qsTr("Favorites") },
+                                        { key: "random", label: qsTr("Random") },
+                                        { key: "relevance", label: qsTr("Relevance") }
+                                    ]
+                                    onPicked: function(value) {
+                                        window.wallhavenSorting = value
+                                        window.searchWallhaven(1)
+                                    }
+                                }
+
+                                ActionButton {
+                                    objectName: "wallhavenOrderButton"
+                                    visible: window.wallhavenSorting !== "random"
+                                    text: window.wallhavenOrder === "desc" ? qsTr("↓ Descending") : qsTr("↑ Ascending")
+                                    buttonHeight: 30
+                                    leftPadding: 10
+                                    rightPadding: 10
+                                    onClicked: {
+                                        window.wallhavenOrder = window.wallhavenOrder === "desc" ? "asc" : "desc"
+                                        window.searchWallhaven(1)
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Rectangle {
+                                    visible: !backend.wallhavenLoading && backend.wallhavenTotal > 0
+                                    Layout.alignment: Qt.AlignVCenter
+                                    radius: height / 2
+                                    color: Qt.alpha(theme.foreground, theme.light ? 0.05 : 0.06)
+                                    border.width: 1
+                                    border.color: Qt.alpha(theme.foreground, 0.10)
+                                    implicitWidth: wallhavenTotalLbl.implicitWidth + 16
+                                    implicitHeight: 24
+
+                                    RelayLabel {
+                                        id: wallhavenTotalLbl
+                                        anchors.centerIn: parent
+                                        text: qsTr("%1 wallpapers").arg(Number(backend.wallhavenTotal).toLocaleString(Qt.locale(), "f", 0))
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: window.subtleForeground
+                                    }
+                                }
+                            }
+
+                            // Browse: filters (toplist range, categories, resolution, ratio, color)
+                            Flow {
+                                visible: window.wallhavenView === "browse"
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                SegmentedBar {
+                                    visible: window.wallhavenSorting === "toplist"
+                                    variant: "pills"
+                                    currentId: window.wallhavenRange
+                                    items: [
+                                        { key: "1d", label: qsTr("Day") },
+                                        { key: "3d", label: qsTr("3 days") },
+                                        { key: "1w", label: qsTr("Week") },
+                                        { key: "1M", label: qsTr("Month") },
+                                        { key: "3M", label: qsTr("3 months") },
+                                        { key: "6M", label: qsTr("6 months") },
+                                        { key: "1y", label: qsTr("Year") }
+                                    ]
+                                    onPicked: function(value) {
+                                        window.wallhavenRange = value
+                                        window.searchWallhaven(1)
+                                    }
+                                }
+
+                                Repeater {
+                                    model: [qsTr("General"), qsTr("Anime"), qsTr("People")]
+                                    delegate: ActionButton {
+                                        required property int index
+                                        required property string modelData
+                                        text: modelData
+                                        active: window.wallhavenCategories.charAt(index) === "1"
+                                        buttonHeight: 30
+                                        leftPadding: 10
+                                        rightPadding: 10
+                                        onClicked: window.toggleWallhavenCategory(index)
+                                    }
+                                }
+
+                                SegmentedBar {
+                                    variant: "pills"
+                                    currentId: window.wallhavenAtleast
+                                    items: [
+                                        { key: "", label: qsTr("Any size") },
+                                        { key: "1920x1080", label: "1080p+" },
+                                        { key: "2560x1440", label: "1440p+" },
+                                        { key: "3840x2160", label: "4K+" }
+                                    ]
+                                    onPicked: function(value) {
+                                        window.wallhavenAtleast = value
+                                        window.searchWallhaven(1)
+                                    }
+                                }
+
+                                SegmentedBar {
+                                    variant: "pills"
+                                    currentId: window.wallhavenRatio
+                                    items: [
+                                        { key: "", label: qsTr("Any ratio") },
+                                        { key: "16x9", label: "16:9" },
+                                        { key: "16x10", label: "16:10" },
+                                        { key: "21x9", label: "21:9" },
+                                        { key: "32x9", label: "32:9" },
+                                        { key: "portrait", label: qsTr("Portrait") }
+                                    ]
+                                    onPicked: function(value) {
+                                        window.wallhavenRatio = value
+                                        window.searchWallhaven(1)
+                                    }
+                                }
+
+                                // Wallhaven searches by its own palette only
+                                Row {
+                                    spacing: 4
+                                    height: 30
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 20
+                                        height: 20
+                                        radius: 10
+                                        color: "transparent"
+                                        border.width: window.wallhavenColor === "" ? 2 : 1
+                                        border.color: window.wallhavenColor === "" ? theme.accent : Qt.alpha(theme.foreground, 0.3)
+                                        RelayLabel {
+                                            anchors.centerIn: parent
+                                            text: "∅"
+                                            font.pixelSize: 10
+                                            color: window.subtleForeground
+                                        }
+                                        TapHandler { onTapped: { window.wallhavenColor = ""; window.searchWallhaven(1) } }
+                                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        ToolTip.visible: anyColorHover.hovered
+                                        ToolTip.text: qsTr("Any color")
+                                        HoverHandler { id: anyColorHover }
+                                    }
+
+                                    Repeater {
+                                        model: ["660000", "cc0000", "ea4c88", "993399", "333399", "0066cc", "0099cc", "66cccc",
+                                                "77cc33", "336600", "999900", "ffff00", "ff9900", "cc6633", "663300", "000000",
+                                                "999999", "ffffff", "424153"]
+                                        delegate: Rectangle {
+                                            required property string modelData
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 20
+                                            height: 20
+                                            radius: 10
+                                            color: "#" + modelData
+                                            border.width: window.wallhavenColor === modelData ? 2 : 1
+                                            border.color: window.wallhavenColor === modelData ? theme.accent : Qt.alpha(theme.foreground, 0.25)
+                                            scale: window.wallhavenColor === modelData ? 1.12 : 1.0
+                                            Behavior on scale { NumberAnimation { duration: window.motion(120); easing.type: Easing.OutCubic } }
+                                            TapHandler {
+                                                onTapped: {
+                                                    window.wallhavenColor = window.wallhavenColor === modelData ? "" : modelData
+                                                    window.searchWallhaven(1)
+                                                }
+                                            }
+                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Downloaded: how to sort, and where they live
+                            RowLayout {
+                                visible: window.wallhavenView === "library"
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                SegmentedBar {
+                                    objectName: "wallhavenLibrarySortBar"
+                                    variant: "pills"
+                                    Layout.alignment: Qt.AlignVCenter
+                                    currentId: window.wallhavenLibrarySort
+                                    items: [
+                                        { key: "newest", label: qsTr("Newest") },
+                                        { key: "oldest", label: qsTr("Oldest") },
+                                        { key: "resolution", label: qsTr("Resolution") },
+                                        { key: "size", label: qsTr("File size") },
+                                        { key: "name", label: qsTr("Name") }
+                                    ]
+                                    onPicked: function(value) { window.wallhavenLibrarySort = value }
+                                }
+
+                                RelayLabel {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Saved with the %1 theme's wallpapers").arg(backend.currentTheme)
+                                    font.pixelSize: 11
+                                    color: window.subtleForeground
+                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignRight
+                                }
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                // Browse grid
+                                GridView {
+                                    id: wallhavenGrid
+                                    objectName: "wallhavenGrid"
+                                    anchors.fill: parent
+                                    clip: true
+                                    visible: window.wallhavenView === "browse" && count > 0
+                                    readonly property int cols: window.isCompact ? 2 : 3
+                                    cellWidth: Math.max(1, Math.floor((width - 4) / cols))
+                                    cellHeight: Math.round(cellWidth * 0.62) + 38
+                                    cacheBuffer: 400
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    model: (!window.titlebarPopup && pages.currentIndex === 4 && window.themesTab === 3)
+                                        ? backend.wallhavenResults : []
+                                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                                    // The next page arrives as the last row comes into view.
+                                    onAtYEndChanged: {
+                                        if (atYEnd && count > 0 && !backend.wallhavenLoading
+                                                && backend.wallhavenPage < backend.wallhavenLastPage)
+                                            window.searchWallhaven(backend.wallhavenPage + 1)
+                                    }
+
+                                    delegate: Item {
+                                        id: wSlot
+                                        required property var modelData
+                                        width: wallhavenGrid.cellWidth
+                                        height: wallhavenGrid.cellHeight
+                                        readonly property bool downloading: backend.wallhavenDownloading.indexOf(modelData.id) >= 0
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            anchors.rightMargin: 10
+                                            anchors.bottomMargin: 10
+                                            radius: window.cardRadius
+                                            color: wHover.hovered ? window.cardHoverFill : window.cardFill
+                                            border.width: 1
+                                            border.color: wHover.hovered ? Qt.alpha(theme.foreground, 0.28) : window.cardBorder
+                                            clip: true
+                                            HoverHandler { id: wHover }
+
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                spacing: 0
+
+                                                Item {
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+
+                                                    Rectangle {
+                                                        anchors.fill: parent
+                                                        color: wSlot.modelData.colors.length > 0 ? wSlot.modelData.colors[0] : window.cardFill
+                                                    }
+
+                                                    Image {
+                                                        anchors.fill: parent
+                                                        source: wSlot.modelData.thumb
+                                                        sourceSize: Qt.size(300, 200)
+                                                        fillMode: Image.PreserveAspectCrop
+                                                        asynchronous: true
+                                                        cache: true
+                                                    }
+
+                                                    TapHandler {
+                                                        enabled: !wSlot.downloading
+                                                        onTapped: backend.downloadWallhaven(wSlot.modelData.id, true)
+                                                    }
+                                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                                                    Rectangle {
+                                                        visible: wSlot.modelData.downloaded || wSlot.downloading
+                                                        anchors.top: parent.top
+                                                        anchors.left: parent.left
+                                                        anchors.margins: 6
+                                                        radius: window.chipRadius
+                                                        color: wSlot.downloading ? theme.accent : Qt.rgba(0, 0, 0, 0.68)
+                                                        implicitWidth: wStatusLbl.implicitWidth + 10
+                                                        implicitHeight: 18
+                                                        RelayLabel {
+                                                            id: wStatusLbl
+                                                            anchors.centerIn: parent
+                                                            text: wSlot.downloading ? qsTr("Downloading…") : qsTr("Downloaded")
+                                                            font.pixelSize: 10
+                                                            font.weight: Font.DemiBold
+                                                            color: wSlot.downloading ? theme.accentForeground : "#ffffff"
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        anchors.top: parent.top
+                                                        anchors.right: parent.right
+                                                        anchors.margins: 6
+                                                        radius: 4
+                                                        color: Qt.rgba(0, 0, 0, 0.66)
+                                                        implicitWidth: wStatsLbl.implicitWidth + 8
+                                                        implicitHeight: 16
+                                                        RelayLabel {
+                                                            id: wStatsLbl
+                                                            anchors.centerIn: parent
+                                                            text: "♥ " + window.wallhavenCount(wSlot.modelData.favorites)
+                                                                  + "   ◉ " + window.wallhavenCount(wSlot.modelData.views)
+                                                            font.pixelSize: 9
+                                                            color: "#ffffff"
+                                                        }
+                                                    }
+                                                }
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.leftMargin: 8
+                                                    Layout.rightMargin: 6
+                                                    Layout.preferredHeight: 36
+                                                    spacing: 4
+
+                                                    RelayLabel {
+                                                        Layout.fillWidth: true
+                                                        text: wSlot.modelData.resolution
+                                                        font.pixelSize: 11
+                                                        font.weight: Font.Medium
+                                                        color: theme.foreground
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    ActionButton {
+                                                        text: "↗"
+                                                        ToolTip.visible: hovered
+                                                        ToolTip.text: qsTr("Open on wallhaven.cc")
+                                                        ghost: true
+                                                        buttonHeight: 24
+                                                        leftPadding: 6
+                                                        rightPadding: 6
+                                                        implicitWidth: 28
+                                                        onClicked: Qt.openUrlExternally(wSlot.modelData.url)
+                                                    }
+
+                                                    ActionButton {
+                                                        visible: !wSlot.modelData.downloaded
+                                                        text: "↓"
+                                                        ToolTip.visible: hovered
+                                                        ToolTip.text: qsTr("Download")
+                                                        buttonHeight: 24
+                                                        leftPadding: 6
+                                                        rightPadding: 6
+                                                        implicitWidth: 28
+                                                        enabled: !wSlot.downloading
+                                                        onClicked: backend.downloadWallhaven(wSlot.modelData.id, false)
+                                                    }
+
+                                                    ActionButton {
+                                                        text: qsTr("Set")
+                                                        primary: true
+                                                        buttonHeight: 24
+                                                        leftPadding: 8
+                                                        rightPadding: 8
+                                                        implicitWidth: 44
+                                                        enabled: !wSlot.downloading
+                                                        onClicked: backend.downloadWallhaven(wSlot.modelData.id, true)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    footer: Item {
+                                        width: wallhavenGrid.width
+                                        height: backend.wallhavenLoading && wallhavenGrid.count > 0 ? 36 : 0
+                                        RelayLabel {
+                                            anchors.centerIn: parent
+                                            visible: parent.height > 0
+                                            text: qsTr("Loading more…")
+                                            font.pixelSize: 11
+                                            color: window.subtleForeground
+                                        }
+                                    }
+                                }
+
+                                // Downloaded grid
+                                GridView {
+                                    id: wallhavenLibraryGrid
+                                    objectName: "wallhavenLibraryGrid"
+                                    anchors.fill: parent
+                                    clip: true
+                                    visible: window.wallhavenView === "library" && count > 0
+                                    readonly property int cols: window.isCompact ? 2 : 3
+                                    cellWidth: Math.max(1, Math.floor((width - 4) / cols))
+                                    cellHeight: Math.round(cellWidth * 0.62) + 38
+                                    cacheBuffer: 400
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    model: (!window.titlebarPopup && pages.currentIndex === 4 && window.themesTab === 3)
+                                        ? window.sortedWallhavenLibrary : []
+                                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                                    delegate: Item {
+                                        id: lSlot
+                                        required property var modelData
+                                        width: wallhavenLibraryGrid.cellWidth
+                                        height: wallhavenLibraryGrid.cellHeight
+                                        readonly property bool confirming: window.confirmDeleteWallpaper === modelData.path
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            anchors.rightMargin: 10
+                                            anchors.bottomMargin: 10
+                                            radius: window.cardRadius
+                                            color: lSlot.modelData.active ? Qt.alpha(theme.accent, 0.14)
+                                                : lHover.hovered ? window.cardHoverFill : window.cardFill
+                                            border.width: lSlot.modelData.active ? 2 : 1
+                                            border.color: lSlot.modelData.active ? theme.accent
+                                                : lHover.hovered ? Qt.alpha(theme.foreground, 0.28) : window.cardBorder
+                                            clip: true
+                                            HoverHandler { id: lHover }
+
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                spacing: 0
+
+                                                Item {
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+
+                                                    Image {
+                                                        anchors.fill: parent
+                                                        source: lSlot.modelData.fileUrl
+                                                        sourceSize: Qt.size(320, 200)
+                                                        fillMode: Image.PreserveAspectCrop
+                                                        asynchronous: true
+                                                        cache: true
+                                                    }
+
+                                                    TapHandler {
+                                                        enabled: !lSlot.modelData.active
+                                                        onTapped: backend.setBackground(lSlot.modelData.path)
+                                                    }
+                                                    HoverHandler { cursorShape: lSlot.modelData.active ? Qt.ArrowCursor : Qt.PointingHandCursor }
+
+                                                    Rectangle {
+                                                        visible: lSlot.modelData.active
+                                                        anchors.top: parent.top
+                                                        anchors.left: parent.left
+                                                        anchors.margins: 6
+                                                        radius: window.chipRadius
+                                                        color: theme.accent
+                                                        implicitWidth: lActiveLbl.implicitWidth + 10
+                                                        implicitHeight: 18
+                                                        RelayLabel {
+                                                            id: lActiveLbl
+                                                            anchors.centerIn: parent
+                                                            text: qsTr("Active")
+                                                            font.pixelSize: 10
+                                                            font.weight: Font.DemiBold
+                                                            color: theme.accentForeground
+                                                        }
+                                                    }
+                                                }
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.leftMargin: 8
+                                                    Layout.rightMargin: 6
+                                                    Layout.preferredHeight: 36
+                                                    spacing: 4
+
+                                                    RelayLabel {
+                                                        Layout.fillWidth: true
+                                                        text: lSlot.confirming ? qsTr("Delete this wallpaper?")
+                                                            : lSlot.modelData.resolution.length > 0
+                                                                ? qsTr("%1 · %2").arg(lSlot.modelData.resolution).arg(window.wallhavenBytes(lSlot.modelData.fileSize))
+                                                                : window.wallhavenBytes(lSlot.modelData.fileSize)
+                                                        font.pixelSize: 11
+                                                        font.weight: Font.Medium
+                                                        color: lSlot.confirming ? window.dangerColor : theme.foreground
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    ActionButton {
+                                                        visible: !lSlot.confirming
+                                                        text: "↗"
+                                                        ToolTip.visible: hovered
+                                                        ToolTip.text: qsTr("Open on wallhaven.cc")
+                                                        ghost: true
+                                                        buttonHeight: 24
+                                                        leftPadding: 6
+                                                        rightPadding: 6
+                                                        implicitWidth: 28
+                                                        onClicked: Qt.openUrlExternally(lSlot.modelData.url)
+                                                    }
+
+                                                    ActionButton {
+                                                        text: lSlot.confirming ? qsTr("Delete") : "✕"
+                                                        ToolTip.visible: hovered && !lSlot.confirming
+                                                        ToolTip.text: qsTr("Delete")
+                                                        danger: true
+                                                        buttonHeight: 24
+                                                        leftPadding: 6
+                                                        rightPadding: 6
+                                                        implicitWidth: lSlot.confirming ? 56 : 28
+                                                        onClicked: {
+                                                            if (lSlot.confirming) {
+                                                                window.confirmDeleteWallpaper = ""
+                                                                backend.deleteWallhaven(lSlot.modelData.path)
+                                                            } else {
+                                                                window.confirmDeleteWallpaper = lSlot.modelData.path
+                                                            }
+                                                        }
+                                                    }
+
+                                                    ActionButton {
+                                                        visible: lSlot.confirming
+                                                        text: qsTr("Cancel")
+                                                        buttonHeight: 24
+                                                        leftPadding: 8
+                                                        rightPadding: 8
+                                                        onClicked: window.confirmDeleteWallpaper = ""
+                                                    }
+
+                                                    ActionButton {
+                                                        visible: !lSlot.confirming
+                                                        text: lSlot.modelData.active ? qsTr("Active") : qsTr("Set")
+                                                        primary: !lSlot.modelData.active
+                                                        buttonHeight: 24
+                                                        leftPadding: 8
+                                                        rightPadding: 8
+                                                        enabled: !lSlot.modelData.active
+                                                        onClicked: backend.setBackground(lSlot.modelData.path)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Loading / error / empty states
+                                ColumnLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 10
+                                    visible: window.wallhavenView === "browse"
+                                        ? wallhavenGrid.count === 0
+                                        : wallhavenLibraryGrid.count === 0
+
+                                    RelayLabel {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: window.wallhavenView === "library"
+                                            ? qsTr("No wallpapers downloaded for this theme yet")
+                                            : backend.wallhavenLoading
+                                                ? qsTr("Loading wallpapers from wallhaven.cc…")
+                                                : backend.wallhavenError.length > 0
+                                                    ? backend.wallhavenError
+                                                    : window.wallhavenSearched ? qsTr("No matching wallpapers") : ""
+                                        font.pixelSize: 13
+                                        color: window.wallhavenView === "browse" && backend.wallhavenError.length > 0
+                                            ? window.dangerColor : window.subtleForeground
+                                    }
+
+                                    ActionButton {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        visible: window.wallhavenView === "browse" && !backend.wallhavenLoading
+                                            && backend.wallhavenError.length > 0
+                                        text: qsTr("Retry")
+                                        primary: true
+                                        onClicked: window.searchWallhaven(1)
+                                    }
+
+                                    ActionButton {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        visible: window.wallhavenView === "library"
+                                        text: qsTr("Browse wallhaven.cc")
+                                        primary: true
+                                        onClicked: window.wallhavenView = "browse"
                                     }
                                 }
                             }

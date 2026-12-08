@@ -4003,6 +4003,8 @@ void Backend::refreshThemes() {
     m_themes = list;
     m_currentThemeBackgrounds = currentBgs;
     emit themesChanged();
+    // Downloads live in the current theme's folder, and one may be the wallpaper.
+    refreshWallhavenLibrary();
     if (!m_catalogThemes.isEmpty())
         patchCatalogFlags();
     else if (!m_catalogRawJson.isEmpty())

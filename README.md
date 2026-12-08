@@ -16,10 +16,11 @@ Omagami is a customizable per-monitor status bar (`luke.omagami`) and a native Q
 The desktop app (`omagami`) has a launcher entry with an origami prism icon. Its pages share one navigation sidebar:
 
 - **Themes & Bar** (`F6`) — Installed and community themes (Discover · omarchytheme.com), wallpapers, per-display bar settings, and per-app frosted glass.
+- **Wallpapers · wallhaven.cc** (`Ctrl+4` in Themes) — Search wallhaven.cc by every sorting it offers (Top with its time range, Hot, Latest, Views, Favorites, Random, Relevance; ascending or descending), filtered by category, minimum resolution, aspect ratio and color. Downloads go to `~/.config/omarchy/backgrounds/<theme>/`, so Omarchy's wallpaper cycling includes them, and the Downloaded view sets, opens or deletes them, sorted by date, resolution, file size or name. Safe-for-work results only.
 - **Spaces** (`F3`) — Switch each space between Tiling, Scrolling and Floating.
 - **Snap layouts** (`F4`) — Snap floating windows into layouts or a dynamic Tile frame.
 - **Displays** (`F5`) — Drag and drop your monitors into place. A change rolls back after 12 seconds unless you confirm it.
-- **Settings** (`F2`) — Appearance (corner and border strength) and Advanced options.
+- **Settings** (`F2`) — Appearance (window corner radius and border width) and Advanced options.
 - **`Super+Tab` HUD** — A minimal frosted-glass window switcher across spaces and monitors.
 - **`Super+Backspace`** — Turns frosted glass on or off for the focused window.
 

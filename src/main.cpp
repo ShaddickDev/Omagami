@@ -608,6 +608,10 @@ int main(int argc, char *argv[]) {
     const bool displaysArgument = arguments.contains("--displays");
     const bool themesArgument = arguments.contains("--themes");
     const bool settingsArgument = arguments.contains("--settings");
+    // --toggle shows the window, or hides it if it is showing. --background
+    // starts the app hidden and warm, so the first open is instant too.
+    const bool toggleArgument = arguments.contains("--toggle");
+    const bool backgroundArgument = arguments.contains("--background");
     const auto cycleFields = cycleArgument < 0 ? QStringList{} : arguments.mid(cycleArgument + 1, 2);
     const bool titlebarPopup = snapArgument >= 0;
     const auto snapFields = arguments.mid(snapArgument + 1);
@@ -758,6 +762,9 @@ int main(int argc, char *argv[]) {
     QLocalServer server;
     if (shot.isEmpty()) {
         if (!lock.tryLock()) {
+            // Already running and warm: nothing to start.
+            if (backgroundArgument)
+                return 0;
             QLocalSocket client;
             client.connectToServer(instance);
             if (!client.waitForConnected(450))
@@ -769,6 +776,7 @@ int main(int argc, char *argv[]) {
                                       : themesArgument ? QStringList{QStringLiteral("themes")}
                                       : workspacesArgument ? QStringList{QStringLiteral("workspaces")}
                                       : settingsArgument ? QStringList{QStringLiteral("settings")}
+                                      : toggleArgument ? QStringList{QStringLiteral("toggle")}
                                       : QStringList{QStringLiteral("raise")};
             client.write(payload.join('\t').toLatin1() + '\n');
             return client.waitForBytesWritten(450) ? 0 : 1;
@@ -808,6 +816,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.setInitialProperties({{"titlebarPopup", titlebarPopup},
+                                 {"startHidden", backgroundArgument && !titlebarPopup && shot.isEmpty()},
                                  {"initialCycling", cycleArgument >= 0},
                                  {"appIconsEnabled", true}});
     engine.load(QUrl("qrc:/Main.qml"));
@@ -919,7 +928,12 @@ int main(int argc, char *argv[]) {
             if (!openSnap(*snapRequest))
                 return 1;
         } else {
-            const auto bringToFront = [window, signature]() {
+            // Closing the window only hides it: the app stays warm, so opening
+            // it again is instant instead of a fresh Qt and QML start.
+            app.setQuitOnLastWindowClosed(false);
+            const auto bringToFront = [window, signature, &backend]() {
+                if (!window->isVisible())
+                    backend.refresh();
                 window->show();
                 window->raise();
                 window->requestActivate();
@@ -931,6 +945,13 @@ int main(int argc, char *argv[]) {
             };
             handleRequest = [window, bringToFront](const QStringList &fields) {
                 if (fields.size() == 1) {
+                    if (fields[0] == "toggle") {
+                        if (window->isVisible())
+                            window->close();
+                        else
+                            bringToFront();
+                        return;
+                    }
                     if (fields[0] == "raise") {
                         bringToFront();
                         return;
@@ -983,7 +1004,8 @@ int main(int argc, char *argv[]) {
                     QMetaObject::invokeMethod(window, "showWorkspaces");
                 else if (settingsArgument)
                     QMetaObject::invokeMethod(window, "showSettings");
-                QTimer::singleShot(0, window, bringToFront);
+                if (!backgroundArgument)
+                    QTimer::singleShot(0, window, bringToFront);
             }
         }
         QObject::connect(&server, &QLocalServer::newConnection, &app, [&server, handleRequest] {

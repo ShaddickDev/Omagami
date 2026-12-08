@@ -268,6 +268,8 @@ else
 end
 
 o.exec_on_start("omagami --hud-daemon")
+-- The app itself, loaded hidden, so the first open from the bar is instant.
+o.exec_on_start("omagami --background")
 
 if search_shortcut and search_chord then
   o.bind(search_chord, "Omagami Search", open_search)
