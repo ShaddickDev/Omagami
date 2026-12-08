@@ -797,99 +797,110 @@ BarWidget {
       }
     }
 
-    // A crease between the Omagami mark and the workspaces: the mark opens
-    // the app, the numbers switch spaces, so they read as two things.
+    // The workspaces are their own element, apart from the Omagami mark:
+    // a tray of their own, a full widget gap away from it.
     Item {
-      id: stripCrease
+      id: spaceTray
       visible: root.showWorkspacePills && root.pillKeys.length > 0
       Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
-      Layout.leftMargin: root.vertical ? 0 : Style.space(5)
-      Layout.rightMargin: root.vertical ? 0 : Style.space(5)
-      Layout.topMargin: root.vertical ? Style.space(5) : 0
-      Layout.bottomMargin: root.vertical ? Style.space(5) : 0
-      implicitWidth: root.vertical ? Math.round(root.barSize * 0.42) : 1
-      implicitHeight: root.vertical ? 1 : Math.round(root.barSize * 0.42)
+      Layout.leftMargin: root.vertical ? 0 : Style.space(7)
+      Layout.topMargin: root.vertical ? Style.space(7) : 0
+      implicitWidth: root.vertical ? root.barSize : pillRow.implicitWidth + Style.space(4)
+      implicitHeight: root.vertical ? pillRow.implicitHeight + Style.space(4) : root.barSize
       Layout.preferredWidth: implicitWidth
       Layout.preferredHeight: implicitHeight
+
       Rectangle {
-        anchors.fill: parent
-        color: Color.bar.text
-        opacity: 0.28
+        anchors.centerIn: parent
+        width: root.vertical ? Math.min(root.barSize - Style.space(2), Style.space(26)) : parent.width
+        height: root.vertical ? parent.height : Math.min(root.barSize - Style.space(2), Style.space(26))
+        radius: root.chipRadius + Style.space(2)
+        color: Util.alpha(root.fg, 0.05)
+        border.width: 1
+        border.color: Util.alpha(root.fg, 0.11)
       }
-    }
 
-    Repeater {
-      model: ScriptModel { values: root.showWorkspacePills ? root.pillKeys : [] }
-      delegate: Item {
-        id: wsPill
-        required property string modelData
-        readonly property var pillData: root.pillByKey[modelData] || null
-        readonly property bool isActive: !!(pillData && pillData.active)
-        readonly property bool isOccupied: !!(pillData && pillData.occupied)
-        readonly property string labelText: pillData ? String(pillData.label || "") : ""
-        readonly property string tipText: pillData ? String(pillData.tip || "") : ""
-        readonly property bool tooltipHovered: visible && pillArea.containsMouse
-        property var registeredBar: null
+      GridLayout {
+        id: pillRow
+        anchors.centerIn: parent
+        flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
+        rowSpacing: Style.space(1)
+        columnSpacing: Style.space(1)
 
-        implicitWidth: root.vertical ? root.barSize : Math.max(Style.space(22), pillText.implicitWidth + Style.space(10))
-        implicitHeight: root.vertical ? Style.space(22) : root.barSize
-        Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
-        Layout.preferredWidth: implicitWidth
-        Layout.preferredHeight: implicitHeight
+        Repeater {
+          model: ScriptModel { values: root.showWorkspacePills ? root.pillKeys : [] }
+          delegate: Item {
+            id: wsPill
+            required property string modelData
+            readonly property var pillData: root.pillByKey[modelData] || null
+            readonly property bool isActive: !!(pillData && pillData.active)
+            readonly property bool isOccupied: !!(pillData && pillData.occupied)
+            readonly property string labelText: pillData ? String(pillData.label || "") : ""
+            readonly property string tipText: pillData ? String(pillData.tip || "") : ""
+            readonly property bool tooltipHovered: visible && pillArea.containsMouse
+            property var registeredBar: null
 
-        function triggerPress(button) {
-          if (button === Qt.LeftButton && wsPill.pillData) root.activatePill(wsPill.pillData)
-        }
-        function syncClickTarget() {
-          if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(wsPill)
-          registeredBar = root.bar
-          if (registeredBar && registeredBar.registerClickTarget) registeredBar.registerClickTarget(wsPill)
-        }
-        Component.onCompleted: syncClickTarget()
-        Component.onDestruction: if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(wsPill)
-        Connections {
-          target: root
-          function onBarChanged() { wsPill.syncClickTarget() }
-        }
+            implicitWidth: root.vertical ? root.barSize : Math.max(Style.space(22), pillText.implicitWidth + Style.space(10))
+            implicitHeight: root.vertical ? Style.space(22) : root.barSize
+            Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
+            Layout.preferredWidth: implicitWidth
+            Layout.preferredHeight: implicitHeight
 
-        Rectangle {
-          anchors.centerIn: parent
-          width: root.vertical ? Math.min(root.barSize - Style.space(4), Style.space(22)) : (parent.width - Style.space(2))
-          height: root.vertical ? Style.space(20) : Math.min(root.barSize - Style.space(6), Style.space(20))
-          radius: root.chipRadius
-          color: wsPill.isActive
-            ? Util.alpha(root.accent, 0.24)
-            : pillArea.containsMouse ? Util.alpha(root.fg, 0.12) : "transparent"
-          border.width: wsPill.isActive ? 1 : 0
-          border.color: Util.alpha(root.accent, 0.7)
-          Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+            function triggerPress(button) {
+              if (button === Qt.LeftButton && wsPill.pillData) root.activatePill(wsPill.pillData)
+            }
+            function syncClickTarget() {
+              if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(wsPill)
+              registeredBar = root.bar
+              if (registeredBar && registeredBar.registerClickTarget) registeredBar.registerClickTarget(wsPill)
+            }
+            Component.onCompleted: syncClickTarget()
+            Component.onDestruction: if (registeredBar && registeredBar.unregisterClickTarget) registeredBar.unregisterClickTarget(wsPill)
+            Connections {
+              target: root
+              function onBarChanged() { wsPill.syncClickTarget() }
+            }
 
-          Text {
-            id: pillText
-            anchors.centerIn: parent
-            text: wsPill.labelText
-            textFormat: Text.PlainText
-            font.family: root.monoFont
-            font.pixelSize: Style.font.caption
-            font.weight: wsPill.isActive ? Font.DemiBold : Font.Normal
-            color: wsPill.isActive ? root.accent
-              : wsPill.isOccupied ? root.fg : Util.alpha(root.fg, 0.45)
+            Rectangle {
+              anchors.centerIn: parent
+              width: root.vertical ? Math.min(root.barSize - Style.space(4), Style.space(22)) : (parent.width - Style.space(2))
+              height: root.vertical ? Style.space(20) : Math.min(root.barSize - Style.space(6), Style.space(20))
+              radius: root.chipRadius
+              color: wsPill.isActive
+                ? Util.alpha(root.accent, 0.24)
+                : pillArea.containsMouse ? Util.alpha(root.fg, 0.12) : "transparent"
+              border.width: wsPill.isActive ? 1 : 0
+              border.color: Util.alpha(root.accent, 0.7)
+              Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+
+              Text {
+                id: pillText
+                anchors.centerIn: parent
+                text: wsPill.labelText
+                textFormat: Text.PlainText
+                font.family: root.monoFont
+                font.pixelSize: Style.font.caption
+                font.weight: wsPill.isActive ? Font.DemiBold : Font.Normal
+                color: wsPill.isActive ? root.accent
+                  : wsPill.isOccupied ? root.fg : Util.alpha(root.fg, 0.45)
+              }
+            }
+
+            Accessible.role: Accessible.Button
+            Accessible.name: wsPill.tipText || wsPill.labelText
+            Accessible.checked: wsPill.isActive
+            Accessible.onPressAction: if (wsPill.pillData) root.activatePill(wsPill.pillData)
+
+            MouseArea {
+              id: pillArea
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: if (wsPill.pillData) root.activatePill(wsPill.pillData)
+              onEntered: if (root.bar && typeof root.bar.showTooltip === "function" && wsPill.tipText) root.bar.showTooltip(wsPill, wsPill.tipText)
+              onExited: if (root.bar && typeof root.bar.hideTooltip === "function") root.bar.hideTooltip(wsPill)
+            }
           }
-        }
-
-        Accessible.role: Accessible.Button
-        Accessible.name: wsPill.tipText || wsPill.labelText
-        Accessible.checked: wsPill.isActive
-        Accessible.onPressAction: if (wsPill.pillData) root.activatePill(wsPill.pillData)
-
-        MouseArea {
-          id: pillArea
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: if (wsPill.pillData) root.activatePill(wsPill.pillData)
-          onEntered: if (root.bar && typeof root.bar.showTooltip === "function" && wsPill.tipText) root.bar.showTooltip(wsPill, wsPill.tipText)
-          onExited: if (root.bar && typeof root.bar.hideTooltip === "function") root.bar.hideTooltip(wsPill)
         }
       }
     }
