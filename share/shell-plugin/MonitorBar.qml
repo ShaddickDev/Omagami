@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -92,7 +93,7 @@ Item {
     if (!island || dragSource || barDragActive || resizing) return ""
     if (islandNote) return "note"
     var asked = (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
-    return asked && islandCardShown ? "media" : ""
+    return asked ? "control" : ""
   }
   readonly property bool islandOpen: islandExpansion !== ""
   // Kept through the fold back, so the content fades with the island.
@@ -156,8 +157,124 @@ Item {
   }
   // How far the open island reaches past the bar row for its card.
   // The same thickness on every edge: on a side edge it is drawn sideways.
-  readonly property int islandCardSize: 84
+  readonly property int islandCardSize: Math.ceil(islandControl.implicitHeight + Style.space(14) * 2)
   readonly property int islandNoteSize: 92
+  // The most the island can drop out (the surface is made this thick).
+  readonly property int islandMaxDrop: 340
+
+  // ---- the control centre's switches, sliders and actions ----
+  function islandService(id) {
+    return island && shell && typeof shell.firstPartyServiceFor === "function" ? shell.firstPartyServiceFor(id) : null
+  }
+  readonly property var islandQuiet: islandService("omarchy.notifications")
+  readonly property var islandNight: islandService("omarchy.nightlight")
+  readonly property var islandIdle: islandService("omarchy.idle")
+  function islandSwitchOn(key) {
+    if (key === "dnd") return !!(islandQuiet && islandQuiet.doNotDisturb)
+    if (key === "nightlight") return !!(islandNight && islandNight.enabled)
+    if (key === "awake") return !!(islandIdle && islandIdle.stayAwake)
+    return false
+  }
+  function islandSwitch(key) {
+    if (key === "wifi") islandRun(["omarchy-shell", "-q", "shell", "toggle", "omarchy.network"])
+    else if (key === "bluetooth") islandRun(["omarchy-shell", "-q", "shell", "toggle", "omarchy.bluetooth"])
+    else if (key === "dnd" && islandQuiet) islandQuiet.setDoNotDisturb(!islandQuiet.doNotDisturb)
+    else if (key === "nightlight" && islandNight) islandNight.setNightlight(!islandNight.enabled)
+    // Staying awake is idling switched off.
+    else if (key === "awake" && islandIdle) islandIdle.setIdleEnabled(islandIdle.stayAwake)
+  }
+  function islandRun(argv) {
+    islandClicked = false
+    Quickshell.execDetached(argv)
+  }
+  readonly property var islandSink: island ? Pipewire.defaultAudioSink : null
+  PwObjectTracker { objects: root.islandSink ? [root.islandSink] : [] }
+  readonly property real islandVolume: islandSink && islandSink.audio ? Number(islandSink.audio.volume) || 0 : 0
+  readonly property bool islandSinkMuted: !!(islandSink && islandSink.audio && islandSink.audio.muted)
+
+  // A switch or action in the control centre: on shows in the accent.
+  component IslandTile: Rectangle {
+    id: tile
+    property string glyph: ""
+    property string label: ""
+    property bool on: false
+    property bool compact: false
+    signal activated()
+    implicitHeight: compact ? 36 : 50
+    implicitWidth: compact ? 44 : 72
+    radius: 12
+    color: on ? Commons.Color.accent
+      : (tileArea.containsMouse ? Util.alpha(root.barForeground, 0.16) : Util.alpha(root.barForeground, 0.08))
+    Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+    scale: tileArea.pressed ? Ix.pressScale : 1
+    Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+    Column {
+      anchors.centerIn: parent
+      spacing: 2
+      Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: tile.glyph
+        font.family: root.fontFamily
+        font.pixelSize: 16
+        color: tile.on ? Commons.Color.bar.background : root.barForeground
+      }
+      Text {
+        visible: !tile.compact
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(implicitWidth, tile.width - 8)
+        elide: Text.ElideRight
+        horizontalAlignment: Text.AlignHCenter
+        text: tile.label
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        color: tile.on ? Commons.Color.bar.background : Util.alpha(root.barForeground, 0.8)
+      }
+    }
+    MouseArea {
+      id: tileArea
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: tile.activated()
+      onContainsMouseChanged: if (tile.compact) { if (containsMouse) root.showTooltip(tile, tile.label); else root.hideTooltip(tile) }
+    }
+    Accessible.role: Accessible.Button
+    Accessible.name: tile.label
+    Accessible.checkable: !tile.compact
+    Accessible.checked: tile.on
+    Accessible.onPressAction: tile.activated()
+  }
+  component IslandIconButton: Item {
+    id: iconButton
+    property string glyph: ""
+    property string label: ""
+    signal activated()
+    implicitWidth: 28
+    implicitHeight: 28
+    Rectangle {
+      anchors.fill: parent
+      radius: width / 2
+      color: iconArea.containsMouse ? Util.alpha(root.barForeground, 0.16) : "transparent"
+      Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+    }
+    Text {
+      anchors.centerIn: parent
+      text: iconButton.glyph
+      font.family: root.fontFamily
+      font.pixelSize: 16
+      color: root.barForeground
+    }
+    MouseArea {
+      id: iconArea
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: iconButton.activated()
+    }
+    Accessible.role: Accessible.Button
+    Accessible.name: iconButton.label
+    Accessible.onPressAction: iconButton.activated()
+  }
   readonly property bool islandCardShown: island && islandCard && islandCardPlayer !== null
   readonly property int islandExtraSize: islandShowing === "note" ? islandNoteSize : islandCardSize
   // While an edge is dragged, the size being shown: the length in pixels
@@ -261,7 +378,7 @@ Item {
   // the rest is transparent and click-through), so changing the bar's height
   // or style animates in place instead of resizing the surface.
   readonly property int maxPanelThickness: island
-    ? Math.max(80 + Math.round(Style.space(8)), barSize + Math.max(islandCardSize, islandNoteSize) + 2)
+    ? Math.max(80 + Math.round(Style.space(8)), barSize + islandMaxDrop + 2)
     : 80 + Math.round(Style.space(8))
   readonly property int reservedThickness: barHidden || !targetScreen ? 0
     : (frozenReserve >= 0 ? frozenReserve : panelThickness)
@@ -2152,13 +2269,16 @@ Item {
       // sets its thickness. Thin strips over the very edges, above the
       // widgets, so they never cover a button.
       // The two ends.
+      // The Island is as long as its widgets: no length grips on it.
       EdgeGrip {
+        enabled: !root.island
         axis: "length"; sign: -1
         x: 0; y: 0
         width: root.vertical ? parent.width : grab
         height: root.vertical ? grab : parent.height
       }
       EdgeGrip {
+        enabled: !root.island
         axis: "length"; sign: 1
         x: root.vertical ? 0 : parent.width - grab
         y: root.vertical ? parent.height - grab : 0
@@ -2167,6 +2287,7 @@ Item {
       }
       // The edge facing the screen.
       EdgeGrip {
+        enabled: !root.island || !root.islandOpen
         axis: "thickness"
         sign: root.position === "top" || root.position === "left" ? 1 : -1
         x: root.position === "left" ? parent.width - grab : 0
@@ -2340,7 +2461,7 @@ Item {
         z: 20
         // Steps aside while the player card itself is out.
         readonly property real shown: root.islandMedia
-          ? (root.islandShowing === "media" ? Math.max(0, 1 - barWindow.islandT * 1.8) : 1) : 0
+          ? (root.islandShowing === "control" && root.islandCardShown ? Math.max(0, 1 - barWindow.islandT * 1.8) : 1) : 0
         visible: shown > 0.01
         opacity: shown
         readonly property int art: barWindow.islandArt
@@ -2438,7 +2559,7 @@ Item {
       Item {
         id: islandCardZone
         readonly property int size: root.islandCardSize
-        visible: root.islandShowing === "media" && root.islandCardShown && barWindow.islandT > 0.01
+        visible: root.islandShowing === "control" && barWindow.islandT > 0.01
         opacity: Math.max(0, barWindow.islandT * 2 - 1)
         enabled: barWindow.islandT > 0.8
         x: !root.vertical ? 0 : (root.position === "left" ? root.barSize : parent.width - root.barSize - size)
@@ -2466,133 +2587,258 @@ Item {
             height: 1
           }
 
-          RowLayout {
-            id: islandCardRow
-            width: Math.min(460, islandCardFace.width - Style.space(14) * 2)
+          // The control centre: what is playing, the quick switches, the
+          // volume, and the things you reach for.
+          ColumnLayout {
+            id: islandControl
+            width: Math.min(560, islandCardFace.width - Style.space(14) * 2)
             anchors.centerIn: parent
-            spacing: Style.space(12)
+            spacing: Style.space(10)
 
-            ClippingRectangle {
-              id: islandCardCover
-              implicitWidth: 56
-              implicitHeight: 56
-              radius: 10
-              color: Util.alpha(root.barForeground, 0.14)
-              readonly property string url: islandCardZone.player && islandCardZone.player.trackArtUrl ? String(islandCardZone.player.trackArtUrl) : ""
-              Image {
-                id: islandCardImage
-                anchors.fill: parent
-                source: islandCardCover.url
-                visible: status === Image.Ready
-                fillMode: Image.PreserveAspectCrop
-                sourceSize.width: 112
-                sourceSize.height: 112
-                asynchronous: true
-              }
-              Text {
-                anchors.centerIn: parent
-                visible: islandCardImage.status !== Image.Ready
-                text: "\u{F075A}"
-                font.family: root.fontFamily
-                font.pixelSize: 26
-                color: root.barForeground
-              }
-            }
-
-            ColumnLayout {
+            RowLayout {
+              id: islandCardRow
               Layout.fillWidth: true
-              spacing: Style.space(3)
-              Text {
-                Layout.fillWidth: true
-                text: islandCardZone.player ? String(islandCardZone.player.trackTitle || "") : ""
-                elide: Text.ElideRight
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.body
-                font.weight: Font.DemiBold
-                color: root.barForeground
-              }
-              Text {
-                Layout.fillWidth: true
-                text: islandCardZone.player ? String(islandCardZone.player.trackArtist || "") : ""
-                elide: Text.ElideRight
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                color: Util.alpha(root.barForeground, 0.62)
-              }
-              Item {
-                id: islandProgress
-                Layout.fillWidth: true
-                Layout.topMargin: Style.space(4)
-                implicitHeight: 4
-                readonly property real len: islandCardZone.player && islandCardZone.player.lengthSupported ? Number(islandCardZone.player.length) : 0
-                readonly property real pos: islandCardZone.player && islandCardZone.player.positionSupported ? Number(islandCardZone.player.position) : 0
-                visible: len > 0
-                Rectangle { anchors.fill: parent; radius: 2; color: Util.alpha(root.barForeground, 0.16) }
-                Rectangle {
-                  width: parent.width * Math.max(0, Math.min(1, islandProgress.pos / Math.max(1, islandProgress.len)))
-                  height: parent.height
-                  radius: 2
-                  color: Commons.Color.accent
-                }
-                // Mpris reports position only when asked.
-                Timer {
-                  running: islandCardZone.visible && islandCardZone.playing
-                  repeat: true
-                  interval: 1000
-                  triggeredOnStart: true
-                  onTriggered: if (islandCardZone.player) islandCardZone.player.positionChanged()
-                }
-              }
-            }
+              visible: !!islandCardZone.player
+              spacing: Style.space(12)
 
-            Repeater {
-              model: [
-                { glyph: "\u{F04AE}", label: "Previous", act: "previous" },
-                { glyph: "", label: "", act: "toggle" },
-                { glyph: "\u{F04AD}", label: "Next", act: "next" }
-              ]
-              delegate: Item {
-                id: islandControl
-                required property var modelData
-                readonly property bool big: modelData.act === "toggle"
-                readonly property var p: islandCardZone.player
-                readonly property bool can: !!p && (modelData.act === "previous" ? p.canGoPrevious
-                  : modelData.act === "next" ? p.canGoNext : p.canTogglePlaying)
-                implicitWidth: big ? 36 : 30
-                implicitHeight: implicitWidth
-                opacity: can ? 1 : Ix.disabledOpacity
-                scale: controlArea.pressed ? Ix.pressScale : 1
-                Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
-                function act() {
-                  if (!can) return
-                  if (modelData.act === "previous") p.previous()
-                  else if (modelData.act === "next") p.next()
-                  else p.togglePlaying()
-                }
-                Rectangle {
+              ClippingRectangle {
+                id: islandCardCover
+                implicitWidth: 56
+                implicitHeight: 56
+                radius: 10
+                color: Util.alpha(root.barForeground, 0.14)
+                readonly property string url: islandCardZone.player && islandCardZone.player.trackArtUrl ? String(islandCardZone.player.trackArtUrl) : ""
+                Image {
+                  id: islandCardImage
                   anchors.fill: parent
-                  radius: width / 2
-                  color: islandControl.big ? Commons.Color.accent
-                    : (controlArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent")
-                  Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                  source: islandCardCover.url
+                  visible: status === Image.Ready
+                  fillMode: Image.PreserveAspectCrop
+                  sourceSize.width: 112
+                  sourceSize.height: 112
+                  asynchronous: true
                 }
                 Text {
                   anchors.centerIn: parent
-                  text: islandControl.big ? (islandCardZone.playing ? "\u{F03E4}" : "\u{F040A}") : islandControl.modelData.glyph
+                  visible: islandCardImage.status !== Image.Ready
+                  text: "\u{F075A}"
                   font.family: root.fontFamily
-                  font.pixelSize: islandControl.big ? 18 : 16
-                  color: islandControl.big ? Commons.Color.bar.background : root.barForeground
+                  font.pixelSize: 26
+                  color: root.barForeground
+                }
+              }
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Style.space(3)
+                Text {
+                  Layout.fillWidth: true
+                  text: islandCardZone.player ? String(islandCardZone.player.trackTitle || "") : ""
+                  elide: Text.ElideRight
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.weight: Font.DemiBold
+                  color: root.barForeground
+                }
+                Text {
+                  Layout.fillWidth: true
+                  text: islandCardZone.player ? String(islandCardZone.player.trackArtist || "") : ""
+                  elide: Text.ElideRight
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  color: Util.alpha(root.barForeground, 0.62)
+                }
+                Item {
+                  id: islandProgress
+                  Layout.fillWidth: true
+                  Layout.topMargin: Style.space(4)
+                  implicitHeight: 4
+                  readonly property real len: islandCardZone.player && islandCardZone.player.lengthSupported ? Number(islandCardZone.player.length) : 0
+                  readonly property real pos: islandCardZone.player && islandCardZone.player.positionSupported ? Number(islandCardZone.player.position) : 0
+                  visible: len > 0
+                  Rectangle { anchors.fill: parent; radius: 2; color: Util.alpha(root.barForeground, 0.16) }
+                  Rectangle {
+                    width: parent.width * Math.max(0, Math.min(1, islandProgress.pos / Math.max(1, islandProgress.len)))
+                    height: parent.height
+                    radius: 2
+                    color: Commons.Color.accent
+                  }
+                  // Mpris reports position only when asked.
+                  Timer {
+                    running: islandCardZone.visible && islandCardZone.playing
+                    repeat: true
+                    interval: 1000
+                    triggeredOnStart: true
+                    onTriggered: if (islandCardZone.player) islandCardZone.player.positionChanged()
+                  }
+                }
+              }
+
+              Repeater {
+                model: [
+                  { glyph: "\u{F04AE}", label: "Previous", act: "previous" },
+                  { glyph: "", label: "", act: "toggle" },
+                  { glyph: "\u{F04AD}", label: "Next", act: "next" }
+                ]
+                delegate: Item {
+                  id: islandControl
+                  required property var modelData
+                  readonly property bool big: modelData.act === "toggle"
+                  readonly property var p: islandCardZone.player
+                  readonly property bool can: !!p && (modelData.act === "previous" ? p.canGoPrevious
+                    : modelData.act === "next" ? p.canGoNext : p.canTogglePlaying)
+                  implicitWidth: big ? 36 : 30
+                  implicitHeight: implicitWidth
+                  opacity: can ? 1 : Ix.disabledOpacity
+                  scale: controlArea.pressed ? Ix.pressScale : 1
+                  Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                  function act() {
+                    if (!can) return
+                    if (modelData.act === "previous") p.previous()
+                    else if (modelData.act === "next") p.next()
+                    else p.togglePlaying()
+                  }
+                  Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: islandControl.big ? Commons.Color.accent
+                      : (controlArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent")
+                    Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                  }
+                  Text {
+                    anchors.centerIn: parent
+                    text: islandControl.big ? (islandCardZone.playing ? "\u{F03E4}" : "\u{F040A}") : islandControl.modelData.glyph
+                    font.family: root.fontFamily
+                    font.pixelSize: islandControl.big ? 18 : 16
+                    color: islandControl.big ? Commons.Color.bar.background : root.barForeground
+                  }
+                  MouseArea {
+                    id: controlArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: islandControl.act()
+                  }
+                  Accessible.role: Accessible.Button
+                  Accessible.name: islandControl.big ? (islandCardZone.playing ? "Pause" : "Play") : islandControl.modelData.label
+                  Accessible.onPressAction: islandControl.act()
+                }
+              }
+            }
+
+            // Quick switches: the ones that hold a state show it; Wi-Fi and
+            // Bluetooth open their panels.
+            GridLayout {
+              Layout.fillWidth: true
+              columns: islandControl.width >= 420 ? 5 : 3
+              rowSpacing: Style.space(6)
+              columnSpacing: Style.space(6)
+              Repeater {
+                model: [
+                  { key: "wifi", glyph: "\u{F05A9}", label: "Wi-Fi" },
+                  { key: "bluetooth", glyph: "\u{F00AF}", label: "Bluetooth" },
+                  { key: "dnd", glyph: "\u{F009B}", label: "Quiet" },
+                  { key: "nightlight", glyph: "\u{F0594}", label: "Night light" },
+                  { key: "awake", glyph: "\u{F0176}", label: "Stay awake" }
+                ]
+                delegate: IslandTile {
+                  required property var modelData
+                  Layout.fillWidth: true
+                  glyph: modelData.glyph
+                  label: modelData.label
+                  on: root.islandSwitchOn(modelData.key)
+                  onActivated: root.islandSwitch(modelData.key)
+                }
+              }
+            }
+
+            // Volume, with mute on its icon and the audio panel at the end.
+            RowLayout {
+              Layout.fillWidth: true
+              visible: !!root.islandSink
+              spacing: Style.space(8)
+              IslandIconButton {
+                glyph: root.islandSinkMuted || root.islandVolume <= 0 ? "\u{F075F}" : (root.islandVolume < 0.5 ? "\u{F057F}" : "\u{F057E}")
+                label: root.islandSinkMuted ? "Unmute" : "Mute"
+                onActivated: if (root.islandSink && root.islandSink.audio) root.islandSink.audio.muted = !root.islandSink.audio.muted
+              }
+              Item {
+                id: volumeTrack
+                Layout.fillWidth: true
+                implicitHeight: 22
+                Rectangle {
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width
+                  height: 6
+                  radius: 3
+                  color: Util.alpha(root.barForeground, 0.16)
+                  Rectangle {
+                    width: parent.width * Math.max(0, Math.min(1, root.islandVolume))
+                    height: parent.height
+                    radius: 3
+                    color: root.islandSinkMuted ? Util.alpha(root.barForeground, 0.4) : Commons.Color.accent
+                  }
+                }
+                Rectangle {
+                  width: 14
+                  height: 14
+                  radius: 7
+                  anchors.verticalCenter: parent.verticalCenter
+                  x: Math.max(0, Math.min(parent.width - width, parent.width * root.islandVolume - width / 2))
+                  color: root.barForeground
                 }
                 MouseArea {
-                  id: controlArea
                   anchors.fill: parent
-                  hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: islandControl.act()
+                  function setFrom(mx) {
+                    if (root.islandSink && root.islandSink.audio)
+                      root.islandSink.audio.volume = Math.max(0, Math.min(1, mx / width))
+                  }
+                  onPressed: function(m) { setFrom(m.x) }
+                  onPositionChanged: function(m) { if (pressed) setFrom(m.x) }
+                  onWheel: function(w) {
+                    if (root.islandSink && root.islandSink.audio)
+                      root.islandSink.audio.volume = Math.max(0, Math.min(1, root.islandVolume + (w.angleDelta.y > 0 ? 0.05 : -0.05)))
+                  }
                 }
-                Accessible.role: Accessible.Button
-                Accessible.name: islandControl.big ? (islandCardZone.playing ? "Pause" : "Play") : islandControl.modelData.label
-                Accessible.onPressAction: islandControl.act()
+                Accessible.role: Accessible.Slider
+                Accessible.name: "Volume"
+              }
+              Text {
+                text: Math.round(root.islandVolume * 100) + "%"
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                color: Util.alpha(root.barForeground, 0.72)
+                Layout.preferredWidth: 34
+                horizontalAlignment: Text.AlignRight
+              }
+              IslandIconButton {
+                glyph: "\u{F0493}"
+                label: "Audio settings"
+                onActivated: root.islandRun(["omarchy-shell", "-q", "shell", "toggle", "omarchy.audio"])
+              }
+            }
+
+            // The things you reach for.
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(6)
+              Repeater {
+                model: [
+                  { glyph: "\u{F0104}", label: "Screenshot", cmd: ["omarchy-capture-screenshot"] },
+                  { glyph: "\u{F044A}", label: "Record", cmd: ["omarchy-capture-screenrecording"] },
+                  { glyph: "\u{F033E}", label: "Lock", cmd: ["omarchy-system-lock"] },
+                  { glyph: "\u{F01C8}", label: "Omagami", cmd: ["omagami", "--toggle"] },
+                  { glyph: "\u{F0425}", label: "Power", cmd: ["omarchy-menu", "toggle", "system"] }
+                ]
+                delegate: IslandTile {
+                  required property var modelData
+                  Layout.fillWidth: true
+                  compact: true
+                  glyph: modelData.glyph
+                  label: modelData.label
+                  onActivated: root.islandRun(modelData.cmd)
+                }
               }
             }
           }

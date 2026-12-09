@@ -355,20 +355,20 @@ ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     RelayLabel {
-                                        text: qsTr("Player card")
+                                        text: qsTr("Control centre")
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
                                     }
                                     RelayLabel {
                                         Layout.fillWidth: true
-                                        text: qsTr("When what's playing drops out of the island")
+                                        text: qsTr("When the control centre (player, switches, volume and actions) drops out of the island")
                                         font.pixelSize: 11
                                         color: window.subtleForeground
                                         wrapMode: Text.WordWrap
                                     }
                                 }
                                 DetentPicker {
-                                    name: qsTr("Player card")
+                                    name: qsTr("Control centre")
                                     objectName: "islandUnfold"
                                     implicitWidth: 252
                                     currentId: backend.islandOptions.unfold || "hover"

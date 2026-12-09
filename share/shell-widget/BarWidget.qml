@@ -827,6 +827,14 @@ BarWidget {
       useActiveColor: false
       onPressed: function(button) {
         root.triggerFold()
+        // On the Island: left opens the app launcher, middle opens Omagami,
+        // right opens this popup.
+        if (root.isIslandActive) {
+          if (button === Qt.LeftButton) root.runDetached("omarchy-shell -q omarchy.dock apps")
+          else if (button === Qt.MiddleButton) root.runDetached(root.toggleAppCommand)
+          else root.toggle()
+          return
+        }
         if (button === Qt.LeftButton) root.runDetached(root.toggleAppCommand)
         else if (button === Qt.MiddleButton) root.runDetached("omagami --displays")
         else root.toggle()
