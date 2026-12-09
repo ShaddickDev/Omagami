@@ -13,6 +13,7 @@
 //   omagami --wallpaper-render <light> <out.png> [width height yaw pitch]
 //                                       render a still (the theme's backgrounds are these)
 //   omagami --mark-render [dir]         render the mark's turntable sheets, one per light
+//   omagami --mark-icon <light|restore> the app's launcher icon as the glass in a light, or the original
 //
 // The mark sheets: Prism alone, in each light, at kMarkFrames steps of one
 // turn (kMarkColumns to a row, kMarkSize pixels square, premultiplied alpha),
@@ -80,4 +81,5 @@ constexpr int kMarkSize = 64;
 
 int runPrismWallpaper(int argc, char **argv);
 int renderPrismMarks(int argc, char **argv);
+int renderPrismIcon(int argc, char **argv);
 int renderPrismStill(int argc, char **argv);

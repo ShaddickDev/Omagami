@@ -29,8 +29,9 @@ if [[ -n $OMAGAMI_BIN ]]; then
   if [[ -f $STATE_HOME/omarchy/current/theme/omagami-wallpaper ]]; then
     setsid -f "$OMAGAMI_BIN" --wallpaper >/dev/null 2>&1 </dev/null || true
   else
-    # No Prism light under other themes: the mark keeps its own colors
+    # No Prism light under other themes: the mark and the launcher icon are the original
     rm -f "$STATE_HOME/omagami/mark-light"
+    "$OMAGAMI_BIN" --mark-icon restore >/dev/null 2>&1 || true
   fi
 fi
 

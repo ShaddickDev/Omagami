@@ -564,6 +564,8 @@ int main(int argc, char *argv[]) {
             return renderPrismStill(argc, argv);
         if (arg == "--mark-render")
             return renderPrismMarks(argc, argv);
+        if (arg == "--mark-icon")
+            return renderPrismIcon(argc, argv);
     }
 
     // One-shot CLI modes run headlessly with QCoreApplication + Backend::Mode::Cli

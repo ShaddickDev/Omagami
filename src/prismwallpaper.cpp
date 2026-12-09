@@ -31,10 +31,14 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QWheelEvent>
+#include <QBuffer>
 #include <QColorSpace>
+#include <QDateTime>
+#include <QRegularExpression>
 #include <QCryptographicHash>
 #include <QHash>
 #include <algorithm>
+#include <memory>
 #include <cmath>
 #include <csignal>
 #include <unistd.h>
@@ -273,6 +277,8 @@ void publishLight(int light) {
         file.write(lightName(light).toUtf8() + '\n');
         file.commit();
     }
+    // The app's launcher icon follows, drawn in a process of its own
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--mark-icon", lightName(light)});
 }
 
 struct ShaderInputs {
@@ -859,88 +865,192 @@ QByteArray markStamp() {
     return hash.result().toHex();
 }
 
+// Draws the mark: the stone alone, framed over a whole turn, in one light at
+// one turn, into a square of premultiplied pixels.
+class MarkRenderer {
+public:
+    explicit MarkRenderer(int size) : m_size(size), m_big(size * kMarkSuper) {}
+
+    bool init() {
+        QSurfaceFormat format;
+        format.setVersion(3, 3);
+        format.setProfile(QSurfaceFormat::CoreProfile);
+        m_context.setFormat(format);
+        if (!m_context.create())
+            return false;
+        m_surface.setFormat(m_context.format());
+        m_surface.create();
+        if (!m_context.makeCurrent(&m_surface))
+            return false;
+        m_gl = m_context.extraFunctions();
+        if (!buildProgram(m_program))
+            return false;
+        QVector2D centre;
+        float span = 1;
+        markFraming(centre, span);
+        m_program.setUniformValue("uMark", 1);
+        m_program.setUniformValue("uMarkCentre", centre);
+        m_program.setUniformValue("uMarkSpan", span);
+        m_program.setUniformValue("uLinePx", kMarkLine * m_size / kMarkSize);
+        m_program.setUniformValue("uExposure", kMarkExposure);
+        m_program.setUniformValue("uPos", QVector2D(0, 0));
+        QOpenGLFramebufferObjectFormat fboFormat;
+        fboFormat.setInternalTextureFormat(0x8814 /* GL_RGBA32F */);
+        m_fbo = std::make_unique<QOpenGLFramebufferObject>(QSize(m_big, m_big), fboFormat);
+        m_fbo->bind();
+        m_gl->glViewport(0, 0, m_big, m_big);
+        m_vao.create();
+        m_vao.bind();
+        m_pixels.resize(size_t(m_big) * m_big * 4);
+        return true;
+    }
+
+    // Into `out` (Format_RGBA8888_Premultiplied) with its top left at ox, oy
+    void draw(int light, float yaw, QImage &out, int ox = 0, int oy = 0) {
+        constexpr float aspect = 16.0f / 9.0f;
+        ShaderInputs in;
+        in.rot = rotation(yaw, kMarkPitch);
+        in.time = 12.0f;
+        in.lightA = in.lightB = light;
+        in.aspect = aspect;
+        in.beam = traceBeam(in.rot, aspect);
+        steadyFan(yaw, aspect, in.beam.exit, in.fanRed, in.fanViolet);
+        setFrameUniforms(m_program, QSize(m_big, m_big), in);
+        m_gl->glDrawArrays(GL_TRIANGLES, 0, 3);
+        m_gl->glReadPixels(0, 0, m_big, m_big, GL_RGBA, GL_FLOAT, m_pixels.data());
+        for (int y = 0; y < m_size; ++y) {
+            uchar *row = out.scanLine(oy + m_size - 1 - y) + ox * 4;
+            for (int x = 0; x < m_size; ++x) {
+                float sum[4] = {0, 0, 0, 0};
+                for (int dy = 0; dy < kMarkSuper; ++dy)
+                    for (int dx = 0; dx < kMarkSuper; ++dx) {
+                        const float *p = &m_pixels[(size_t(y * kMarkSuper + dy) * m_big + (x * kMarkSuper + dx)) * 4];
+                        const float a = std::clamp(p[3], 0.0f, 1.0f);
+                        for (int c = 0; c < 3; ++c)
+                            sum[c] += std::clamp(p[c], 0.0f, 1.0f) * a;
+                        sum[3] += a;
+                    }
+                const float n = float(kMarkSuper * kMarkSuper);
+                for (int c = 0; c < 4; ++c)
+                    row[x * 4 + c] = uchar(std::clamp(std::lround(255.0f * sum[c] / n), 0L, 255L));
+            }
+        }
+    }
+
+private:
+    int m_size, m_big;
+    QOpenGLContext m_context;
+    QOffscreenSurface m_surface;
+    QOpenGLExtraFunctions *m_gl = nullptr;
+    QOpenGLShaderProgram m_program;
+    std::unique_ptr<QOpenGLFramebufferObject> m_fbo;
+    QOpenGLVertexArrayObject m_vao;
+    std::vector<float> m_pixels;
+};
+
 bool renderMarkSheets(const QString &dir) {
-    QSurfaceFormat format;
-    format.setVersion(3, 3);
-    format.setProfile(QSurfaceFormat::CoreProfile);
-    QOpenGLContext context;
-    context.setFormat(format);
-    if (!context.create())
+    MarkRenderer renderer(kMarkSize);
+    if (!renderer.init())
         return false;
-    QOffscreenSurface surface;
-    surface.setFormat(context.format());
-    surface.create();
-    if (!context.makeCurrent(&surface))
-        return false;
-    auto *gl = context.extraFunctions();
-    QOpenGLShaderProgram program;
-    if (!buildProgram(program))
-        return false;
-
-    QVector2D centre;
-    float span = 1;
-    markFraming(centre, span);
-    program.setUniformValue("uMark", 1);
-    program.setUniformValue("uMarkCentre", centre);
-    program.setUniformValue("uMarkSpan", span);
-    program.setUniformValue("uLinePx", kMarkLine);
-    program.setUniformValue("uExposure", kMarkExposure);
-    program.setUniformValue("uPos", QVector2D(0, 0));
-
-    const int big = kMarkSize * kMarkSuper;
-    QOpenGLFramebufferObjectFormat fboFormat;
-    fboFormat.setInternalTextureFormat(0x8814 /* GL_RGBA32F */);
-    QOpenGLFramebufferObject fbo(QSize(big, big), fboFormat);
-    fbo.bind();
-    gl->glViewport(0, 0, big, big);
-    QOpenGLVertexArrayObject vao;
-    vao.create();
-    vao.bind();
-
     QDir().mkpath(dir);
     const int rows = (kMarkFrames + kMarkColumns - 1) / kMarkColumns;
-    std::vector<float> pixels(size_t(big) * big * 4);
-    constexpr float aspect = 16.0f / 9.0f;
     for (int light = 0; light < LightCount; ++light) {
         QImage sheet(kMarkSize * kMarkColumns, kMarkSize * rows, QImage::Format_RGBA8888_Premultiplied);
         sheet.fill(Qt::transparent);
-        for (int f = 0; f < kMarkFrames; ++f) {
-            const float yaw = f * 2.0f * float(M_PI) / kMarkFrames;
-            ShaderInputs in;
-            in.rot = rotation(yaw, kMarkPitch);
-            in.time = 12.0f;
-            in.lightA = in.lightB = light;
-            in.aspect = aspect;
-            in.beam = traceBeam(in.rot, aspect);
-            steadyFan(yaw, aspect, in.beam.exit, in.fanRed, in.fanViolet);
-            setFrameUniforms(program, QSize(big, big), in);
-            gl->glDrawArrays(GL_TRIANGLES, 0, 3);
-            gl->glReadPixels(0, 0, big, big, GL_RGBA, GL_FLOAT, pixels.data());
-
-            const int ox = (f % kMarkColumns) * kMarkSize, oy = (f / kMarkColumns) * kMarkSize;
-            for (int y = 0; y < kMarkSize; ++y) {
-                uchar *row = sheet.scanLine(oy + kMarkSize - 1 - y) + ox * 4;
-                for (int x = 0; x < kMarkSize; ++x) {
-                    float sum[4] = {0, 0, 0, 0};
-                    for (int dy = 0; dy < kMarkSuper; ++dy)
-                        for (int dx = 0; dx < kMarkSuper; ++dx) {
-                            const float *p = &pixels[(size_t(y * kMarkSuper + dy) * big + (x * kMarkSuper + dx)) * 4];
-                            const float a = std::clamp(p[3], 0.0f, 1.0f);
-                            for (int c = 0; c < 3; ++c)
-                                sum[c] += std::clamp(p[c], 0.0f, 1.0f) * a;
-                            sum[3] += a;
-                        }
-                    const float n = float(kMarkSuper * kMarkSuper);
-                    for (int c = 0; c < 4; ++c)
-                        row[x * 4 + c] = uchar(std::clamp(std::lround(255.0f * sum[c] / n), 0L, 255L));
-                }
-            }
-        }
+        for (int f = 0; f < kMarkFrames; ++f)
+            renderer.draw(light, f * 2.0f * float(M_PI) / kMarkFrames, sheet, (f % kMarkColumns) * kMarkSize,
+                          (f / kMarkColumns) * kMarkSize);
         const QString path = dir + "/" + lightName(light) + ".png";
         const QString temp = path + ".part";
         if (!sheet.save(temp, "PNG") || (QFile::exists(path) && !QFile::remove(path)) || !QFile::rename(temp, path))
             return false;
     }
+    return true;
+}
+
+// ---------------------------------------------------------------- the launcher icon
+//
+// Under the Omagami Prism theme the app's icon (hicolor omagami.svg in the
+// user's icons) is a still of the glass in the light being shown; otherwise
+// it is the original drawing. The shell's launcher reloads it when
+// icons.revision changes.
+
+constexpr int kIconSize = 256;
+constexpr float kIconYaw = 0.245f; // the wallpaper stills' turn
+const char *kGlassIconTag = "omagami-glass-icon";
+
+QString dataHome() { return qEnvironmentVariable("XDG_DATA_HOME", QDir::homePath() + "/.local/share"); }
+QString launcherIconPath() { return dataHome() + "/icons/hicolor/scalable/apps/omagami.svg"; }
+QString originalIconPath() {
+    for (const QString &path : {QCoreApplication::applicationDirPath() + "/../share/omagami/omagami.svg",
+                                dataHome() + "/omagami/omagami.svg", QStringLiteral("/usr/share/omagami/omagami.svg")})
+        if (QFileInfo::exists(path))
+            return QFileInfo(path).canonicalFilePath();
+    return {};
+}
+
+bool writeFileAtomically(const QString &path, const QByteArray &data) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile out(path);
+    return out.open(QIODevice::WriteOnly) && out.write(data) == data.size() && out.commit();
+}
+
+// Tells the shell to reload the user's icons: a new draw revision, the link
+// revision kept (no icon appeared or went), as omarchy-theme-set-icons writes it.
+void bumpIconRevision() {
+    QString links = "0";
+    QFile in(stateCurrent() + "/icons.revision");
+    if (in.open(QIODevice::ReadOnly)) {
+        const QStringList parts = QString::fromUtf8(in.readAll()).split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+        if (parts.size() >= 2)
+            links = parts.at(1);
+    }
+    in.close();
+    writeFileAtomically(stateCurrent() + "/icons.revision",
+                        QByteArray::number(QDateTime::currentMSecsSinceEpoch() * 1000) + '\t' + links.toUtf8() + '\n');
+}
+
+bool launcherIconIsGlass() {
+    QFile file(launcherIconPath());
+    return file.open(QIODevice::ReadOnly) && file.read(512).contains(kGlassIconTag);
+}
+
+// Puts the original icon back, if the glass one is there.
+void restoreLauncherIcon() {
+    if (!launcherIconIsGlass())
+        return;
+    QFile original(originalIconPath());
+    if (!original.open(QIODevice::ReadOnly))
+        return;
+    if (writeFileAtomically(launcherIconPath(), original.readAll()))
+        bumpIconRevision();
+}
+
+bool writeGlassIcon(int light) {
+    MarkRenderer renderer(kIconSize);
+    if (!renderer.init())
+        return false;
+    QImage image(kIconSize, kIconSize, QImage::Format_RGBA8888_Premultiplied);
+    image.fill(Qt::transparent);
+    renderer.draw(light, kIconYaw, image);
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    const QByteArray size = QByteArray::number(kIconSize);
+    const QByteArray svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+                           " width=\"" + size + "\" height=\"" + size + "\" viewBox=\"0 0 " + size + " " + size + "\">\n"
+                           "<!-- " + QByteArray(kGlassIconTag) + " " + lightName(light).toUtf8() + ": Prism as the"
+                           " Omagami Prism wallpaper draws it; the original returns with any other theme -->\n"
+                           "<image width=\"" + size + "\" height=\"" + size + "\" xlink:href=\"data:image/png;base64,"
+                           + png.toBase64() + "\"/>\n</svg>\n";
+    // The light may have moved on, or the theme gone, while this rendered
+    QFile current(markLightPath());
+    if (!current.open(QIODevice::ReadOnly) || QString::fromUtf8(current.readAll()).trimmed() != lightName(light))
+        return true;
+    if (!writeFileAtomically(launcherIconPath(), svg))
+        return false;
+    bumpIconRevision();
     return true;
 }
 
@@ -972,6 +1082,18 @@ int renderPrismMarks(int argc, char **argv) {
     return renderMarkSheets(dir) ? 0 : 1;
 }
 
+int renderPrismIcon(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    const int at = args.indexOf("--mark-icon");
+    const QString name = at + 1 < args.size() ? args.at(at + 1) : QString();
+    for (int light = 0; light < LightCount; ++light)
+        if (lightName(light) == name)
+            return writeGlassIcon(light) ? 0 : 1;
+    restoreLauncherIcon(); // "restore", or any word that names no light
+    return 0;
+}
+
 int runPrismWallpaper(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("omagami");
@@ -996,7 +1118,10 @@ int runPrismWallpaper(int argc, char **argv) {
         return 0;
 
     WallpaperController controller(requireTheme);
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] { QFile::remove(markLightPath()); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+        QFile::remove(markLightPath());
+        restoreLauncherIcon();
+    });
     // Killed (pkill, a logout): take the light with it, so the mark goes back to its own colors
     static const QByteArray markLightFile = QFile::encodeName(markLightPath());
     for (int sig : {SIGTERM, SIGINT, SIGHUP})
