@@ -1,0 +1,907 @@
+#include "prismwallpaper.h"
+
+#include <LayerShellQt/Window>
+#include <QCursor>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QGuiApplication>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalSocket>
+#include <QLockFile>
+#include <QMatrix3x3>
+#include <QMouseEvent>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QOpenGLExtraFunctions>
+#include <QOpenGLFramebufferObject>
+#include <QOpenGLFramebufferObjectFormat>
+#include <QOpenGLShaderProgram>
+#include <QOpenGLVertexArrayObject>
+#include <QOpenGLWindow>
+#include <QPointer>
+#include <QProcess>
+#include <QScreen>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QWheelEvent>
+#include <QColorSpace>
+#include <QHash>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace PrismScene {
+
+namespace {
+
+// The Prism in the logo's units (y down: table at 4.2, girdle at 12.6, culet at
+// 28.8). Six table corners, six girdle corners turned half a step from them,
+// one culet: a ring of up and down triangles for the crown, six long
+// triangles for the pavilion. Every face a flat triangle.
+constexpr int kSides = 6;
+constexpr float kScale = 1.0f / 30.0f;
+constexpr float kCentreY = 15.5f;
+
+QVector3D logoPoint(float r, float a, float y) {
+    return QVector3D(r * std::sin(a), -(y - kCentreY), r * std::cos(a)) * kScale;
+}
+QVector3D tableCorner(int i) { return logoPoint(8.6f, (i % kSides) * float(M_PI) / 3.0f, 4.2f); }
+QVector3D girdleCorner(int i) {
+    return logoPoint(13.8f, (i % kSides) * float(M_PI) / 3.0f + float(M_PI) / 6.0f, 12.6f);
+}
+QVector3D culet() { return logoPoint(0, 0, 28.8f); }
+
+QVector3D refract(const QVector3D &i, const QVector3D &n, float eta) {
+    const float cosi = QVector3D::dotProduct(n, i);
+    const float k = 1.0f - eta * eta * (1.0f - cosi * cosi);
+    if (k < 0.0f)
+        return {};
+    return eta * i - (eta * cosi + std::sqrt(k)) * n;
+}
+QVector3D reflect(const QVector3D &i, const QVector3D &n) { return i - 2.0f * QVector3D::dotProduct(n, i) * n; }
+
+} // namespace
+
+QString lightName(int light) {
+    static const char *names[] = {"dark-side", "studio", "aurora", "ember", "neon"};
+    return light >= 0 && light < LightCount ? QString::fromLatin1(names[light]) : QString();
+}
+
+int lightForBackground(const QString &path) {
+    QString name = QFileInfo(path).completeBaseName().toLower();
+    name.remove(' ').remove('_');
+    if (name.contains("darkside") || name.contains("dark-side"))
+        return DarkSide;
+    for (int light = Studio; light < LightCount; ++light)
+        if (name.contains(lightName(light)))
+            return light;
+    return DarkSide;
+}
+
+const QList<Plane> &planes() {
+    static const QList<Plane> faces = [] {
+        const QVector3D centre = logoPoint(0, 0, 15.0f);
+        QList<Plane> out;
+        auto add = [&](QVector3D a, QVector3D b, QVector3D c) {
+            QVector3D n = QVector3D::crossProduct(b - a, c - a).normalized();
+            if (QVector3D::dotProduct(n, a - centre) < 0)
+                n = -n;
+            out.append({n, QVector3D::dotProduct(n, a)});
+        };
+        add(tableCorner(0), tableCorner(1), tableCorner(2));
+        for (int i = 0; i < kSides; ++i) {
+            add(tableCorner(i), tableCorner(i + 1), girdleCorner(i));
+            add(girdleCorner(i + kSides - 1), girdleCorner(i), tableCorner(i));
+            add(girdleCorner(i), girdleCorner(i + 1), culet());
+        }
+        return out;
+    }();
+    return faces;
+}
+
+const QList<QVector3D> &sparkCorners() {
+    static const QList<QVector3D> corners = [] {
+        QList<QVector3D> out;
+        for (int i = 0; i < kSides; ++i)
+            out << girdleCorner(i) << tableCorner(i);
+        out << culet();
+        return out;
+    }();
+    return corners;
+}
+
+Rotation rotation(float yaw, float pitch) {
+    const float cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
+    // Rx(pitch) * Ry(yaw): turn about the upright, then tip the table toward the viewer
+    return {cy, 0, sy, sp * sy, cp, -sp * cy, -cp * sy, sp, cp * cy};
+}
+
+QVector3D rotate(const Rotation &r, const QVector3D &v) {
+    return {r[0] * v.x() + r[1] * v.y() + r[2] * v.z(), r[3] * v.x() + r[4] * v.y() + r[5] * v.z(),
+            r[6] * v.x() + r[7] * v.y() + r[8] * v.z()};
+}
+QVector3D rotateBack(const Rotation &r, const QVector3D &v) {
+    return {r[0] * v.x() + r[3] * v.y() + r[6] * v.z(), r[1] * v.x() + r[4] * v.y() + r[7] * v.z(),
+            r[2] * v.x() + r[5] * v.y() + r[8] * v.z()};
+}
+
+QVector2D project(const QVector3D &p) { return QVector2D(p.x(), p.y()) * (kFocal / (kCameraZ - p.z())); }
+
+QVector2D stoneCentre() { return QVector2D(-0.04f, 0.02f); }
+QVector2D beamSource(float aspect) { return QVector2D(-aspect * 0.5f * 1.05f, -0.16f); }
+
+static QVector3D stoneWorld() { return QVector3D(stoneCentre() * kWorldPerScreen, 0.0f); }
+
+bool hitStone(const QVector3D &o, const QVector3D &d, float *tInOut, int *faceIn) {
+    float tIn = -1e9f, tOut = 1e9f;
+    int fIn = -1;
+    for (int i = 0; i < planes().size(); ++i) {
+        const Plane &p = planes()[i];
+        const float den = QVector3D::dotProduct(p.normal, d);
+        const float num = p.offset - QVector3D::dotProduct(p.normal, o);
+        if (std::abs(den) < 1e-6f) {
+            if (num < 0)
+                return false;
+            continue;
+        }
+        const float t = num / den;
+        if (den < 0) {
+            if (t > tIn) {
+                tIn = t;
+                fIn = i;
+            }
+        } else {
+            tOut = std::min(tOut, t);
+        }
+    }
+    if (!(tIn < tOut && tOut > 0))
+        return false;
+    if (tInOut)
+        *tInOut = tIn;
+    if (faceIn)
+        *faceIn = fIn;
+    return true;
+}
+
+bool coversPoint(const Rotation &r, const QVector2D &screen) {
+    const QVector3D ro(0, 0, kCameraZ);
+    const QVector3D rd = QVector3D(screen.x(), screen.y(), -kFocal).normalized();
+    return hitStone(rotateBack(r, ro - stoneWorld()), rotateBack(r, rd));
+}
+
+BeamPath traceBeam(const Rotation &r, float aspect) {
+    BeamPath path;
+    const QVector2D source = beamSource(aspect);
+    const QVector2D heart = stoneCentre() + QVector2D(-0.02f, 0.0f);
+    const QVector3D origin(source * kWorldPerScreen, 0.0f), target(heart * kWorldPerScreen, 0.0f);
+    const QVector3D dir = (target - origin).normalized();
+    const QVector3D pos = stoneWorld();
+    const QVector3D o = rotateBack(r, origin - pos), d = rotateBack(r, dir);
+
+    path.entry = heart;
+    path.exit = heart;
+    path.fanRed = path.fanViolet = QVector2D(dir.x(), dir.y()).normalized();
+    float tIn = 0;
+    int face = -1;
+    if (!hitStone(o, d, &tIn, &face))
+        return path;
+    path.hit = true;
+    const QVector3D p0 = o + d * tIn;
+    path.entry = project(rotate(r, p0) + pos);
+
+    // Red and violet, with the glass's dispersion drawn larger than life
+    const float iors[2] = {1.44f, 1.64f};
+    QVector2D dirs[2];
+    QVector2D exits[2];
+    for (int w = 0; w < 2; ++w) {
+        const float n = iors[w];
+        QVector3D v = refract(d, planes()[face].normal, 1.0f / n);
+        QVector3D p = p0;
+        QVector3D out;
+        for (int bounce = 0; bounce < 12 && !v.isNull(); ++bounce) {
+            float tMin = 1e9f;
+            int fe = -1;
+            for (int i = 0; i < planes().size(); ++i) {
+                const float den = QVector3D::dotProduct(planes()[i].normal, v);
+                if (den > 1e-5f) {
+                    const float t = (planes()[i].offset - QVector3D::dotProduct(planes()[i].normal, p)) / den;
+                    if (t > 1e-5f && t < tMin) {
+                        tMin = t;
+                        fe = i;
+                    }
+                }
+            }
+            if (fe < 0)
+                break;
+            p += v * tMin;
+            const QVector3D ne = planes()[fe].normal;
+            out = refract(v, -ne, n);
+            if (!out.isNull())
+                break;
+            v = reflect(v, -ne);
+        }
+        if (out.isNull())
+            out = v;
+        const QVector3D exitWorld = rotate(r, p) + pos;
+        const QVector3D outWorld = rotate(r, out);
+        exits[w] = project(exitWorld);
+        QVector2D screenDir = project(exitWorld + outWorld * 0.4f) - exits[w];
+        if (screenDir.lengthSquared() < 1e-8f)
+            screenDir = QVector2D(outWorld.x(), outWorld.y());
+        if (screenDir.lengthSquared() < 1e-8f)
+            screenDir = QVector2D(1, 0);
+        dirs[w] = screenDir.normalized();
+    }
+    path.exit = exits[0];
+    path.fanRed = dirs[0];
+    path.fanViolet = dirs[1];
+    return path;
+}
+
+} // namespace PrismScene
+
+using namespace PrismScene;
+
+namespace {
+
+QString stateCurrent() {
+    return qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omarchy/current";
+}
+
+struct ShaderInputs {
+    Rotation rot;
+    float time = 0;
+    int lightA = 0, lightB = 0;
+    float lightMix = 0;
+    BeamPath beam;
+    QVector2D fanRed, fanViolet;
+    int output = 0;
+    float aspect = 16.0f / 9.0f;
+};
+
+bool buildProgram(QOpenGLShaderProgram &program) {
+    QFile source(":/wallpaper/prism.frag");
+    if (!source.open(QIODevice::ReadOnly))
+        return false;
+    program.addShaderFromSourceCode(QOpenGLShader::Vertex,
+                                    "#version 330 core\n"
+                                    "void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);"
+                                    " gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }");
+    if (!program.addShaderFromSourceCode(QOpenGLShader::Fragment, source.readAll()) || !program.link()) {
+        qWarning("Prism wallpaper shader: %s", qPrintable(program.log()));
+        return false;
+    }
+    program.bind();
+    program.setUniformValue("uPlaneCount", int(planes().size()));
+    for (int i = 0; i < planes().size(); ++i)
+        program.setUniformValue(qPrintable(QString("uPlanes[%1]").arg(i)),
+                                QVector4D(planes()[i].normal, planes()[i].offset));
+    for (int i = 0; i < sparkCorners().size(); ++i)
+        program.setUniformValue(qPrintable(QString("uSparks[%1]").arg(i)), sparkCorners()[i]);
+    program.setUniformValue("uPos", stoneCentre() * kWorldPerScreen);
+    program.setUniformValue("uExposure", 1.0f);
+    return true;
+}
+
+void setFrameUniforms(QOpenGLShaderProgram &program, const QSize &pixels, const ShaderInputs &in) {
+    program.setUniformValue("uRes", QVector2D(pixels.width(), pixels.height()));
+    program.setUniformValue("uTime", in.time);
+    program.setUniformValue("uRot", QMatrix3x3(in.rot.data()));
+    program.setUniformValue("uLightA", in.lightA);
+    program.setUniformValue("uLightB", in.lightB);
+    program.setUniformValue("uLightMix", in.lightMix);
+    program.setUniformValue("uSource", beamSource(in.aspect));
+    program.setUniformValue("uEntry", in.beam.entry);
+    program.setUniformValue("uExit", in.beam.exit);
+    program.setUniformValue("uFanA", in.fanRed);
+    program.setUniformValue("uFanB", in.fanViolet);
+    program.setUniformValue("uBeamHit", in.beam.hit ? 1.0f : 0.0f);
+    program.setUniformValue("uOutput", in.output);
+}
+
+// The spectrum's edges, kept at least a little apart so it always reads as a fan.
+void widenFan(QVector2D &red, QVector2D &violet) {
+    constexpr float minimum = 0.11f;
+    float a = std::atan2(red.y(), red.x()), b = std::atan2(violet.y(), violet.x());
+    float span = std::remainder(b - a, 2.0f * float(M_PI));
+    if (std::abs(span) >= minimum)
+        return;
+    const float mid = a + span * 0.5f;
+    const float sign = span < 0 ? -1.0f : 1.0f;
+    a = mid - sign * minimum * 0.5f;
+    b = mid + sign * minimum * 0.5f;
+    red = QVector2D(std::cos(a), std::sin(a));
+    violet = QVector2D(std::cos(b), std::sin(b));
+}
+
+QVector2D turnToward(const QVector2D &from, const QVector2D &to, float amount) {
+    const float a = std::atan2(from.y(), from.x());
+    const float b = std::atan2(to.y(), to.x());
+    const float c = a + std::remainder(b - a, 2.0f * float(M_PI)) * amount;
+    return QVector2D(std::cos(c), std::sin(c));
+}
+
+class WallpaperController;
+
+// One screen's wallpaper: a full-screen surface below the windows.
+class PrismView : public QOpenGLWindow {
+public:
+    PrismView(QScreen *screen, WallpaperController *controller, bool hdr);
+    ~PrismView() override;
+
+    void setLight(int light);
+    void setLightNow(int light) { m_lightA = m_lightB = light; m_lightMix = 0; update(); }
+    void setPaused(bool paused);
+    bool hdr() const { return m_hdr; }
+
+protected:
+    void initializeGL() override;
+    void paintGL() override;
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseMoveEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
+    void mouseDoubleClickEvent(QMouseEvent *e) override;
+    void wheelEvent(QWheelEvent *e) override;
+
+private:
+    QVector2D screenPoint(const QPointF &pos) const;
+    void step(float dt);
+    void scheduleFrame();
+
+    WallpaperController *m_controller;
+    bool m_hdr;
+    QOpenGLShaderProgram m_program;
+    QOpenGLVertexArrayObject m_vao;
+    bool m_ready = false;
+    bool m_paused = false;
+    QElapsedTimer m_clock;
+    qint64 m_lastNs = 0;
+    float m_time = 0;
+
+    // The spin: a slow idle turn, a drag, and the momentum a drag leaves
+    float m_yaw = 0.35f, m_pitch = 0.17f;
+    float m_yawVelocity = 0.22f, m_pitchVelocity = 0;
+    bool m_dragging = false;
+    bool m_dragMoved = false;
+    QPointF m_lastPointer;
+    qint64 m_lastPointerNs = 0;
+
+    int m_lightA = 0, m_lightB = 0;
+    float m_lightMix = 0;
+    QVector2D m_fanRed{1, 0}, m_fanViolet{1, 0};
+    bool m_fanInitialised = false;
+    QTimer m_idleFrame;
+};
+
+class WallpaperController : public QObject {
+public:
+    explicit WallpaperController(bool requireTheme);
+    void start();
+    int light() const { return m_light; }
+    void cycleLight(int delta);
+    void summonPicker(const QString &source);
+
+private:
+    void syncScreens();
+    void readTheme();
+    void readHyprland();
+    void connectEvents();
+
+    bool m_requireTheme;
+    QList<QPointer<PrismView>> m_views;
+    QHash<QString, bool> m_hdrByScreen;
+    QHash<QString, bool> m_coveredByScreen;
+    int m_light = DarkSide;
+    QFileSystemWatcher m_watcher;
+    QTimer m_themeDebounce;
+    QTimer m_hyprDebounce;
+    QLocalSocket m_events;
+    QTimer m_reconnect;
+    qint64 m_lastCycleMs = 0;
+    QElapsedTimer m_clock;
+};
+
+PrismView::PrismView(QScreen *screen, WallpaperController *controller, bool hdr)
+    : m_controller(controller), m_hdr(hdr) {
+    QSurfaceFormat format;
+    format.setVersion(3, 3);
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    format.setSwapInterval(1);
+    if (hdr) {
+        format.setRedBufferSize(16);
+        format.setGreenBufferSize(16);
+        format.setBlueBufferSize(16);
+        format.setAlphaBufferSize(16);
+        format.setColorSpace(QColorSpace::SRgbLinear);
+    }
+    setFormat(format);
+    setScreen(screen);
+    setGeometry(screen->geometry());
+    setTitle("Omagami Prism");
+
+    auto *layer = LayerShellQt::Window::get(this);
+    layer->setScope("omagami-wallpaper");
+    layer->setLayer(LayerShellQt::Window::LayerBottom);
+    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorBottom
+                                                    | LayerShellQt::Window::AnchorLeft
+                                                    | LayerShellQt::Window::AnchorRight));
+    layer->setExclusiveZone(-1);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+    layer->setScreen(screen);
+
+    m_idleFrame.setSingleShot(true);
+    QObject::connect(&m_idleFrame, &QTimer::timeout, this, [this] { update(); });
+    QObject::connect(this, &QOpenGLWindow::frameSwapped, this, [this] { scheduleFrame(); });
+    m_clock.start();
+}
+
+PrismView::~PrismView() {
+    makeCurrent();
+    m_vao.destroy();
+    doneCurrent();
+}
+
+void PrismView::setLight(int light) {
+    if (light == m_lightB)
+        return;
+    if (m_lightMix > 0.0f && m_lightMix < 1.0f && light == m_lightA) {
+        // Turning back mid-fade: run the fade backwards from where it is
+        std::swap(m_lightA, m_lightB);
+        m_lightMix = 1.0f - m_lightMix;
+    } else {
+        m_lightA = m_lightMix >= 0.5f ? m_lightB : m_lightA;
+        m_lightB = light;
+        m_lightMix = 0.0f;
+    }
+    update();
+}
+
+void PrismView::setPaused(bool paused) {
+    if (paused == m_paused)
+        return;
+    m_paused = paused;
+    if (!paused) {
+        m_lastNs = 0;
+        update();
+    }
+}
+
+void PrismView::initializeGL() {
+    m_vao.create();
+    m_ready = buildProgram(m_program);
+}
+
+QVector2D PrismView::screenPoint(const QPointF &pos) const {
+    return QVector2D(float(pos.x() - width() * 0.5) / height(), float(height() * 0.5 - pos.y()) / height());
+}
+
+void PrismView::step(float dt) {
+    m_time += dt;
+    if (!m_dragging) {
+        constexpr float idleSpeed = 0.22f, restPitch = 0.17f;
+        m_yawVelocity += (idleSpeed - m_yawVelocity) * (1.0f - std::exp(-dt * 0.9f));
+        m_pitchVelocity *= std::exp(-dt * 2.6f);
+        m_pitch += m_pitchVelocity * dt;
+        m_pitch += (restPitch - m_pitch) * (1.0f - std::exp(-dt * 0.7f));
+        m_yaw += m_yawVelocity * dt;
+    }
+    m_pitch = std::clamp(m_pitch, -1.2f, 1.2f);
+    m_yaw = std::remainder(m_yaw, 2.0f * float(M_PI));
+    if (m_lightA != m_lightB) {
+        m_lightMix = std::min(1.0f, m_lightMix + dt / 1.2f);
+        if (m_lightMix >= 1.0f) {
+            m_lightA = m_lightB;
+            m_lightMix = 0.0f;
+        }
+    }
+}
+
+void PrismView::paintGL() {
+    auto *gl = context()->extraFunctions();
+    const qint64 now = m_clock.nsecsElapsed();
+    const float dt = m_lastNs == 0 ? 0.0f : std::min(0.1f, float(now - m_lastNs) / 1e9f);
+    m_lastNs = now;
+    step(dt);
+
+    const QSize pixels = size() * devicePixelRatio();
+    gl->glViewport(0, 0, pixels.width(), pixels.height());
+    if (!m_ready) {
+        gl->glClearColor(0, 0, 0, 1);
+        gl->glClear(GL_COLOR_BUFFER_BIT);
+        return;
+    }
+
+    ShaderInputs in;
+    in.rot = rotation(m_yaw, m_pitch);
+    in.time = m_time;
+    in.lightA = m_lightA;
+    in.lightB = m_lightB;
+    in.lightMix = m_lightMix;
+    in.aspect = float(pixels.width()) / std::max(1, pixels.height());
+    in.beam = traceBeam(in.rot, in.aspect);
+    QVector2D red = in.beam.fanRed, violet = in.beam.fanViolet;
+    widenFan(red, violet);
+    if (!m_fanInitialised || dt <= 0) {
+        m_fanRed = red;
+        m_fanViolet = violet;
+        m_fanInitialised = true;
+    } else {
+        // Follow the stone, quickly but without a flicker when the beam
+        // changes faces
+        const float follow = 1.0f - std::exp(-dt * 18.0f);
+        m_fanRed = turnToward(m_fanRed, red, follow);
+        m_fanViolet = turnToward(m_fanViolet, violet, follow);
+    }
+    in.fanRed = m_fanRed;
+    in.fanViolet = m_fanViolet;
+    in.output = m_hdr ? 1 : 0;
+
+    m_program.bind();
+    setFrameUniforms(m_program, pixels, in);
+    m_vao.bind();
+    gl->glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+void PrismView::scheduleFrame() {
+    if (m_paused)
+        return;
+    const bool active = m_dragging || m_lightA != m_lightB || std::abs(m_yawVelocity - 0.22f) > 0.02f
+                        || std::abs(m_pitchVelocity) > 0.01f;
+    if (active)
+        update();
+    else if (!m_idleFrame.isActive())
+        m_idleFrame.start(33); // the idle turn needs no more than 30 frames a second
+}
+
+void PrismView::mousePressEvent(QMouseEvent *e) {
+    if (e->button() == Qt::LeftButton && coversPoint(rotation(m_yaw, m_pitch), screenPoint(e->position()))) {
+        m_dragging = true;
+        m_dragMoved = false;
+        m_lastPointer = e->position();
+        m_lastPointerNs = m_clock.nsecsElapsed();
+        m_yawVelocity = 0;
+        m_pitchVelocity = 0;
+        setCursor(Qt::ClosedHandCursor);
+        update();
+        e->accept();
+        return;
+    }
+    e->ignore();
+}
+
+void PrismView::mouseMoveEvent(QMouseEvent *e) {
+    if (m_dragging) {
+        const QPointF delta = e->position() - m_lastPointer;
+        const qint64 now = m_clock.nsecsElapsed();
+        const float dt = std::max(1e-3f, float(now - m_lastPointerNs) / 1e9f);
+        const float perPixel = 3.4f / std::max(1, height());
+        const float dyaw = float(delta.x()) * perPixel, dpitch = float(delta.y()) * perPixel;
+        m_yaw += dyaw;
+        m_pitch += dpitch;
+        // Momentum from the last moments of the drag
+        const float blend = std::min(1.0f, dt * 18.0f);
+        m_yawVelocity += (dyaw / dt - m_yawVelocity) * blend;
+        m_pitchVelocity += (dpitch / dt - m_pitchVelocity) * blend;
+        m_dragMoved = m_dragMoved || delta.manhattanLength() > 2;
+        m_lastPointer = e->position();
+        m_lastPointerNs = now;
+        update();
+        return;
+    }
+    setCursor(coversPoint(rotation(m_yaw, m_pitch), screenPoint(e->position())) ? Qt::OpenHandCursor : Qt::ArrowCursor);
+}
+
+void PrismView::mouseReleaseEvent(QMouseEvent *e) {
+    if (e->button() == Qt::LeftButton && m_dragging) {
+        m_dragging = false;
+        // A drag that paused before letting go leaves no momentum
+        if (m_clock.nsecsElapsed() - m_lastPointerNs > 80'000'000) {
+            m_yawVelocity = 0;
+            m_pitchVelocity = 0;
+        }
+        m_yawVelocity = std::clamp(m_yawVelocity, -14.0f, 14.0f);
+        m_pitchVelocity = std::clamp(m_pitchVelocity, -8.0f, 8.0f);
+        setCursor(Qt::OpenHandCursor);
+        update();
+    }
+}
+
+void PrismView::mouseDoubleClickEvent(QMouseEvent *e) {
+    // The desktop's own double-clicks, which this surface covers: the
+    // background picker on the left button, the theme switcher on the right
+    if (coversPoint(rotation(m_yaw, m_pitch), screenPoint(e->position())) && e->button() == Qt::LeftButton)
+        return;
+    if (e->button() == Qt::LeftButton)
+        m_controller->summonPicker("backgrounds");
+    else if (e->button() == Qt::RightButton)
+        m_controller->summonPicker("themes");
+}
+
+void PrismView::wheelEvent(QWheelEvent *e) {
+    const int dy = e->angleDelta().y();
+    if (dy != 0)
+        m_controller->cycleLight(dy > 0 ? -1 : 1);
+}
+
+WallpaperController::WallpaperController(bool requireTheme) : m_requireTheme(requireTheme) {
+    m_clock.start();
+    m_themeDebounce.setSingleShot(true);
+    m_themeDebounce.setInterval(120);
+    connect(&m_themeDebounce, &QTimer::timeout, this, [this] { readTheme(); });
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_themeDebounce.start(); });
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_themeDebounce.start(); });
+
+    m_hyprDebounce.setSingleShot(true);
+    m_hyprDebounce.setInterval(90);
+    connect(&m_hyprDebounce, &QTimer::timeout, this, [this] { readHyprland(); });
+    m_reconnect.setSingleShot(true);
+    m_reconnect.setInterval(2000);
+    connect(&m_reconnect, &QTimer::timeout, this, [this] { connectEvents(); });
+    connect(&m_events, &QLocalSocket::readyRead, this, [this] {
+        while (m_events.canReadLine()) {
+            const QByteArray line = m_events.readLine();
+            static const QList<QByteArray> relevant = {"workspace",   "focusedmon",   "openwindow", "closewindow",
+                                                       "movewindow",  "changefloatingmode", "fullscreen",
+                                                       "activespecial", "monitoradded", "monitorremoved"};
+            for (const QByteArray &name : relevant)
+                if (line.startsWith(name + ">>") || line.startsWith(name + "v2>>")) {
+                    m_hyprDebounce.start();
+                    break;
+                }
+        }
+    });
+    connect(&m_events, &QLocalSocket::disconnected, this, [this] { m_reconnect.start(); });
+    connect(&m_events, &QLocalSocket::errorOccurred, this, [this] { m_reconnect.start(); });
+
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, [this] { syncScreens(); m_hyprDebounce.start(); });
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] { syncScreens(); });
+}
+
+void WallpaperController::start() {
+    readTheme();
+    syncScreens();
+    connectEvents();
+    readHyprland();
+}
+
+void WallpaperController::syncScreens() {
+    QList<QPointer<PrismView>> kept;
+    for (const QPointer<PrismView> &view : std::as_const(m_views)) {
+        if (!view)
+            continue;
+        const bool alive = QGuiApplication::screens().contains(view->screen());
+        const QString name = alive ? view->screen()->name() : QString();
+        if (!alive || m_hdrByScreen.value(name, false) != view->hdr()) {
+            delete view.data();
+            continue;
+        }
+        kept.append(view);
+    }
+    m_views = kept;
+    for (QScreen *screen : QGuiApplication::screens()) {
+        bool present = false;
+        for (const QPointer<PrismView> &view : std::as_const(m_views))
+            present = present || (view && view->screen() == screen);
+        if (present)
+            continue;
+        auto *view = new PrismView(screen, this, m_hdrByScreen.value(screen->name(), false));
+        view->setLightNow(m_light);
+        view->show();
+        view->setPaused(m_coveredByScreen.value(screen->name(), false));
+        m_views.append(view);
+    }
+}
+
+void WallpaperController::readTheme() {
+    const QString current = stateCurrent();
+    const QStringList paths{current, current + "/theme"};
+    for (const QString &path : paths)
+        if (QFileInfo::exists(path) && !m_watcher.directories().contains(path))
+            m_watcher.addPath(path);
+
+    if (m_requireTheme && !QFileInfo::exists(current + "/theme/omagami-wallpaper")) {
+        // The theme no longer asks for the wallpaper
+        QCoreApplication::quit();
+        return;
+    }
+    const QString background = QFileInfo(current + "/background").canonicalFilePath();
+    const int light = lightForBackground(background);
+    if (light != m_light) {
+        m_light = light;
+        for (const QPointer<PrismView> &view : std::as_const(m_views))
+            if (view)
+                view->setLight(light);
+    }
+}
+
+void WallpaperController::cycleLight(int delta) {
+    const qint64 now = m_clock.elapsed();
+    if (now - m_lastCycleMs < 350)
+        return;
+    m_lastCycleMs = now;
+    QDir dir(stateCurrent() + "/theme/backgrounds");
+    const QStringList files = dir.entryList({"*.png", "*.jpg", "*.jpeg", "*.webp"}, QDir::Files, QDir::Name);
+    if (files.isEmpty())
+        return;
+    const QString currentName = QFileInfo(QFileInfo(stateCurrent() + "/background").canonicalFilePath()).fileName();
+    int index = files.indexOf(currentName);
+    index = index < 0 ? 0 : (index + delta + files.size()) % files.size();
+    QProcess::startDetached("omarchy-theme-bg-set", {dir.filePath(files.at(index))});
+}
+
+void WallpaperController::summonPicker(const QString &source) {
+    const QString payload = QString("{\"source\":\"%1\"}").arg(source);
+    QProcess::startDetached("omarchy-shell", {"shell", "summon", "omarchy.image-picker", payload});
+}
+
+void WallpaperController::connectEvents() {
+    const QString signature = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
+    if (signature.isEmpty())
+        return;
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR", "/tmp");
+    m_events.abort();
+    m_events.connectToServer(runtime + "/hypr/" + signature + "/.socket2.sock");
+}
+
+// Which screens show the desktop: a screen whose workspace holds a tiled or
+// fullscreen window shows none of it, so its wallpaper rests on its last frame.
+// And which screens are in HDR, so their wallpaper outputs scRGB.
+void WallpaperController::readHyprland() {
+    auto run = [](const QStringList &args) {
+        QProcess process;
+        process.start("hyprctl", args);
+        if (!process.waitForFinished(1500))
+            return QJsonDocument();
+        return QJsonDocument::fromJson(process.readAllStandardOutput());
+    };
+    const QJsonArray monitors = run({"-j", "monitors"}).array();
+    const QJsonArray clients = run({"-j", "clients"}).array();
+    if (monitors.isEmpty())
+        return;
+
+    QHash<QString, bool> covered, hdr;
+    for (const QJsonValue &m : monitors) {
+        const QJsonObject monitor = m.toObject();
+        const QString name = monitor.value("name").toString();
+        const int workspace = monitor.value("activeWorkspace").toObject().value("id").toInt();
+        const int special = monitor.value("specialWorkspace").toObject().value("id").toInt();
+        bool hidden = special != 0;
+        for (const QJsonValue &c : clients) {
+            const QJsonObject client = c.toObject();
+            if (client.value("workspace").toObject().value("id").toInt() != workspace)
+                continue;
+            if (!client.value("mapped").toBool(true) || client.value("hidden").toBool(false))
+                continue;
+            if (!client.value("floating").toBool() || client.value("fullscreen").toInt() > 0)
+                hidden = true;
+        }
+        covered.insert(name, hidden);
+        const QString preset = monitor.value("colorManagementPreset").toString().toLower();
+        const QString force = qEnvironmentVariable("OMAGAMI_WALLPAPER_HDR");
+        hdr.insert(name, force == "1" || (force != "0" && preset.contains("hdr")));
+    }
+    m_coveredByScreen = covered;
+    const bool hdrChanged = hdr != m_hdrByScreen;
+    m_hdrByScreen = hdr;
+    if (hdrChanged)
+        syncScreens();
+    for (const QPointer<PrismView> &view : std::as_const(m_views))
+        if (view)
+            view->setPaused(m_coveredByScreen.value(view->screen()->name(), false));
+}
+
+} // namespace
+
+int runPrismWallpaper(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("omagami");
+    app.setDesktopFileName("omagami-wallpaper");
+    app.setQuitOnLastWindowClosed(false);
+    if (!QGuiApplication::platformName().startsWith("wayland")) {
+        qWarning("The Prism wallpaper needs a Wayland session");
+        return 1;
+    }
+    if (QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                          + "/omagami/disabled"))
+        return 0;
+
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR", QDir::tempPath());
+    QLockFile lock(runtime + "/omagami-wallpaper.lock");
+    if (!lock.tryLock())
+        return 0; // already running
+
+    // --wallpaper-any runs it whatever the theme, for trying it out
+    const bool requireTheme = !app.arguments().contains("--wallpaper-any");
+    if (requireTheme && !QFileInfo::exists(stateCurrent() + "/theme/omagami-wallpaper"))
+        return 0;
+
+    WallpaperController controller(requireTheme);
+    controller.start();
+    return app.exec();
+}
+
+int renderPrismStill(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    const int at = args.indexOf("--wallpaper-render");
+    const QStringList rest = args.mid(at + 1);
+    if (rest.size() < 2) {
+        fprintf(stderr, "usage: omagami --wallpaper-render <light> <out.png> [width height yaw pitch time]\n");
+        return 2;
+    }
+    int light = -1;
+    for (int l = 0; l < LightCount; ++l)
+        if (lightName(l) == rest.at(0))
+            light = l;
+    if (light < 0) {
+        fprintf(stderr, "unknown light %s\n", qPrintable(rest.at(0)));
+        return 2;
+    }
+    const QString out = rest.at(1);
+    const int w = rest.size() > 2 ? rest.at(2).toInt() : 2560;
+    const int h = rest.size() > 3 ? rest.at(3).toInt() : 1440;
+    const float yaw = rest.size() > 4 ? rest.at(4).toFloat() * float(M_PI) / 180.0f : 0.245f;
+    const float pitch = rest.size() > 5 ? rest.at(5).toFloat() * float(M_PI) / 180.0f : 0.17f;
+    const float time = rest.size() > 6 ? rest.at(6).toFloat() : 12.0f;
+
+    QSurfaceFormat format;
+    format.setVersion(3, 3);
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    QOpenGLContext context;
+    context.setFormat(format);
+    if (!context.create())
+        return 1;
+    QOffscreenSurface surface;
+    surface.setFormat(context.format());
+    surface.create();
+    context.makeCurrent(&surface);
+    auto *gl = context.extraFunctions();
+
+    QOpenGLShaderProgram program;
+    if (!buildProgram(program))
+        return 1;
+    // Twice the size, then averaged down: the still's edges are clean
+    const QSize big(w * 2, h * 2);
+    QOpenGLFramebufferObjectFormat fboFormat;
+    fboFormat.setInternalTextureFormat(0x8814 /* GL_RGBA32F */);
+    QOpenGLFramebufferObject fbo(big, fboFormat);
+    fbo.bind();
+    gl->glViewport(0, 0, big.width(), big.height());
+    QOpenGLVertexArrayObject vao;
+    vao.create();
+    vao.bind();
+
+    ShaderInputs in;
+    in.rot = rotation(yaw, pitch);
+    in.time = time;
+    in.lightA = in.lightB = light;
+    in.aspect = float(w) / h;
+    in.beam = traceBeam(in.rot, in.aspect);
+    in.fanRed = in.beam.fanRed;
+    in.fanViolet = in.beam.fanViolet;
+    widenFan(in.fanRed, in.fanViolet);
+    setFrameUniforms(program, big, in);
+    gl->glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    std::vector<float> pixels(size_t(big.width()) * big.height() * 4);
+    gl->glReadPixels(0, 0, big.width(), big.height(), GL_RGBA, GL_FLOAT, pixels.data());
+    QImage image(w, h, QImage::Format_RGB888);
+    for (int y = 0; y < h; ++y) {
+        uchar *row = image.scanLine(h - 1 - y);
+        for (int x = 0; x < w; ++x)
+            for (int c = 0; c < 3; ++c) {
+                float s = 0;
+                for (int dy = 0; dy < 2; ++dy)
+                    for (int dx = 0; dx < 2; ++dx)
+                        s += pixels[(size_t(2 * y + dy) * big.width() + (2 * x + dx)) * 4 + c];
+                row[x * 3 + c] = uchar(std::clamp(std::lround(255.0f * s / 4.0f), 0L, 255L));
+            }
+    }
+    return image.save(out) ? 0 : 1;
+}

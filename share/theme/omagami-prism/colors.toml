@@ -1,0 +1,42 @@
+# Omagami Prism: Prism, the Omagami mark, in clear glass on black.
+# A white beam in, the spectrum out; the live wallpaper is omagami --wallpaper.
+
+mode                     = "dark"
+
+# Signal, selection and the de-emphasised ramp
+accent                   = "#a993f7"
+selection                = "#1e1b2c"
+muted                    = "#6a6a78"
+
+# Ground: the black of space, from deepest to elevated
+background               = "#07070a"
+dark_background          = "#050507"
+darker_background        = "#020203"
+lighter_background       = "#121219"
+
+# Text: the white beam
+foreground               = "#e6e6ec"
+dark_foreground          = "#6e6e7c"
+light_foreground         = "#f0f0f4"
+bright_foreground        = "#ffffff"
+
+# Borders run the spectrum, red to violet
+hyprland_active_border   = "rgba(e8455aee) rgba(f2d14bee) rgba(5fd68aee) rgba(5b8ff0ee) rgba(a36cf0ee) 45deg"
+hyprland_inactive_border = "rgba(1e1b2caa)"
+
+# The spectrum
+red                      = "#ec5266"
+orange                   = "#f08a3c"
+yellow                   = "#f2d14b"
+green                    = "#5fd68a"
+cyan                     = "#62d6ee"
+blue                     = "#6b93f2"
+magenta                  = "#b77cf2"
+brown                    = "#8c5d3e"
+
+bright_red               = "#f47a8a"
+bright_yellow            = "#f7e07a"
+bright_green             = "#8be6a8"
+bright_cyan              = "#8ce2f5"
+bright_blue              = "#93b0f7"
+bright_magenta           = "#cd9df6"

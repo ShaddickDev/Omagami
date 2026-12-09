@@ -40,6 +40,7 @@
 
 #include "backend.h"
 #include "theme.h"
+#include "prismwallpaper.h"
 #include "translator.h"
 
 namespace {
@@ -552,6 +553,15 @@ int main(int argc, char *argv[]) {
                 break; // Daemon not running yet; fall through and launch it directly.
             }
         }
+    }
+
+    // The Prism wallpaper and its stills have their own application.
+    for (int i = 1; i < argc; ++i) {
+        const QByteArray arg(argv[i]);
+        if (arg == "--wallpaper" || arg == "--wallpaper-any")
+            return runPrismWallpaper(argc, argv);
+        if (arg == "--wallpaper-render")
+            return renderPrismStill(argc, argv);
     }
 
     // One-shot CLI modes run headlessly with QCoreApplication + Backend::Mode::Cli

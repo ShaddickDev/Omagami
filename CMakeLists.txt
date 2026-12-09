@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui OpenGL Network Qml Quick QuickControls2 DBus Test)
 find_package(LayerShellQt REQUIRED)
 
 # Everything but main.cpp, shared by the app and the tests, so each source
@@ -19,7 +19,8 @@ list(REMOVE_ITEM omagami_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(omagami_core STATIC ${omagami_sources})
 target_include_directories(omagami_core PUBLIC src)
 target_link_libraries(omagami_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
+  Qt6::Core Qt6::Gui Qt6::OpenGL Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus
+  LayerShellQt::Interface)
 target_compile_options(omagami_core PUBLIC -Wall -Wextra)
 
 add_executable(omagami src/main.cpp src/resources.qrc)
@@ -44,6 +45,7 @@ install(FILES share/omagami.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applica
 install(FILES share/hyprland.lua DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
 install(PROGRAMS share/omagami-sync-hook DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
 install(FILES share/omagami.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
+install(FILES share/theme/omagami-prism/colors.toml share/theme/omagami-prism/omagami-wallpaper DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/theme/omagami-prism)
 install(FILES share/icons/papercraft/omagami.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/icons/papercraft)
 install(FILES share/icons/arcade/omagami.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/icons/arcade)
 install(DIRECTORY share/shell-plugin DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)

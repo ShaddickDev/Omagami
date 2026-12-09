@@ -24,6 +24,7 @@
 
 #include "backend.h"
 #include "theme.h"
+#include "prismwallpaper.h"
 #include "translator.h"
 
 namespace {
@@ -796,6 +797,37 @@ private slots:
                     problems << QString("%1:%2: %3").arg(name).arg(i + 1).arg(lines[i].trimmed());
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
+    void prismWallpaperSceneMakesSense() {
+        using namespace PrismScene;
+        // The background picks the light
+        QCOMPARE(lightForBackground("/t/backgrounds/1-dark-side.png"), int(DarkSide));
+        QCOMPARE(lightForBackground("/t/backgrounds/3-Aurora.jpg"), int(Aurora));
+        QCOMPARE(lightForBackground("/t/backgrounds/5-neon.png"), int(Neon));
+        QCOMPARE(lightForBackground("/t/backgrounds/holiday.jpg"), int(DarkSide));
+
+        // A table, a crown of twelve triangles, a pavilion of six; every corner
+        // lies on or inside every face
+        QCOMPARE(planes().size(), 19);
+        for (const QVector3D &corner : sparkCorners())
+            for (const Plane &face : planes())
+                QVERIFY(QVector3D::dotProduct(face.normal, corner) <= face.offset + 1e-4f);
+
+        // The stone sits under the centre of the screen, not the corner
+        const Rotation r = rotation(0.3f, 0.17f);
+        QVERIFY(coversPoint(r, stoneCentre()));
+        QVERIFY(!coversPoint(r, QVector2D(0.8f, 0.45f)));
+
+        // The beam meets the stone, enters on its left and leaves on its right
+        // as a spread of colour, for any turn of it
+        for (float yaw = 0.0f; yaw < 6.28f; yaw += 0.37f) {
+            const BeamPath beam = traceBeam(rotation(yaw, 0.17f), 16.0f / 9.0f);
+            QVERIFY(beam.hit);
+            QVERIFY(beam.entry.x() < stoneCentre().x());
+            QVERIFY(std::abs(beam.fanRed.length() - 1.0f) < 1e-3f);
+            QVERIFY(std::abs(beam.fanViolet.length() - 1.0f) < 1e-3f);
+        }
     }
 
     void barPluginSharesTheInteractionLanguage() {

@@ -99,6 +99,28 @@ The rail on the left lists the pages. The open page's sections fold out beneath 
 | `Super+Tab` | A frosted-glass window switcher across all workspaces and monitors. You can change the shortcut in Settings. |
 | `Super+Backspace` | Turns frosted glass on or off for the focused window. |
 
+## The Prism wallpaper
+
+Omagami ships a theme, **Omagami Prism**, whose background is alive: Prism, the
+Omagami mark, as a clear glass stone on the desktop. Drag it to spin it; let go
+and it coasts, then settles back into a slow turn. Its glass has no colour of
+its own: everything in it is light from the scene, reflected and refracted.
+
+Pick the light the way you pick any background (Omarchy's background switcher,
+or scroll on the desktop):
+
+- **Dark Side**: a white beam strikes the stone and leaves as a spectrum, traced
+  through its facets as it turns
+- **Studio**: strip lights and a softbox
+- **Aurora**: green and violet curtains overhead
+- **Ember**: a low sun on a burning horizon
+- **Neon**: pink and cyan
+
+Double-clicking the desktop still opens the background picker (left) and the
+theme switcher (right). The wallpaper rests while windows cover the screen, and
+renders in HDR on a monitor in HDR mode. `omagami --wallpaper-render <light>
+<out.png>` renders a still.
+
 ## Updating
 
 ```bash

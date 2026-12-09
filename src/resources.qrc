@@ -27,6 +27,7 @@
         <file alias="pages/WorkspacesPage.qml">pages/WorkspacesPage.qml</file>
         <file alias="Interaction.js">Interaction.js</file>
         <file alias="omagami.svg">../share/omagami.svg</file>
+        <file alias="wallpaper/prism.frag">../share/wallpaper/prism.frag</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file alias="i18n/ar.json">i18n/ar.json</file>

@@ -96,6 +96,22 @@ for hook in theme-set.d post-boot.d; do
     && install -m 755 "$share/omagami-sync-hook" "$config/omarchy/hooks/$hook/20-omagami-sync"
 done
 
+# The Omagami Prism theme: its colours, and its backgrounds rendered from the
+# live wallpaper's own shader, one still per light. A theme already there keeps
+# its backgrounds unless the app has changed.
+theme_dir="$config/omarchy/themes/omagami-prism"
+mkdir -p "$theme_dir/backgrounds"
+install -m 644 "$share/theme/omagami-prism/colors.toml" "$share/theme/omagami-prism/omagami-wallpaper" "$theme_dir/"
+if [[ ! -f $theme_dir/backgrounds/.rendered || $(<"$theme_dir/backgrounds/.rendered") != "$source_id" ]]; then
+  n=1
+  for spec in "dark-side 14 10" "studio 32 12" "aurora 8 14" "ember 22 9" "neon 40 12"; do
+    read -r light yaw pitch <<<"$spec"
+    "$prefix/bin/omagami" --wallpaper-render "$light" "$theme_dir/backgrounds/$n-$light.png" 2560 1440 "$yaw" "$pitch" >/dev/null 2>&1
+    n=$((n + 1))
+  done
+  echo "$source_id" >"$theme_dir/backgrounds/.rendered"
+fi
+
 # Bindings: Super+Tab switcher and Super+Backspace glass toggle.
 bindings="$config/hypr/bindings.lua"
 reload=0

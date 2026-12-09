@@ -24,6 +24,11 @@ if [[ -z $OMAGAMI_BIN && -x "$HOME/.local/bin/omagami" ]]; then
 fi
 if [[ -n $OMAGAMI_BIN ]]; then
   "$OMAGAMI_BIN" --sync-glass >/dev/null 2>&1 || true
+  # The Prism wallpaper runs while the theme asks for it (an omagami-wallpaper
+  # file in the theme), and quits by itself when a theme without one is set.
+  if [[ -f $STATE_HOME/omarchy/current/theme/omagami-wallpaper ]]; then
+    setsid -f "$OMAGAMI_BIN" --wallpaper >/dev/null 2>&1 </dev/null || true
+  fi
 fi
 
 read_mode() {
