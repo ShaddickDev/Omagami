@@ -189,7 +189,7 @@ Item {
     islandPanel = null
     islandPanelOwner = null
   }
-  onIslandChanged: if (!island) { islandRestorePanels(); ccEditing = false }
+  onIslandChanged: if (!island) { islandRestorePanels(); ccDragging = null }
   Component.onDestruction: islandRestorePanels()
 
   // The clock (or weather) on the Island opens its time, calendar and
@@ -291,7 +291,7 @@ Item {
     if (islandPanel) return "panel"
     if (islandNote) return "note"
     if (islandTime) return "time"
-    var asked = ccEditing || (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
+    var asked = !!ccDragging || (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
     return asked ? "control" : ""
   }
   readonly property bool islandOpen: islandExpansion !== ""
@@ -470,8 +470,34 @@ Item {
     return out
   }
   onIslandOptionsChanged: ccLocalOrder = null
-  // Rearranging keeps the control centre open until Done.
-  property bool ccEditing: false
+  // Holding anything in a block (a moment, then moving) carries the block;
+  // a quick click still does what it says. The centre stays open meanwhile.
+  property var ccDragging: null
+  property real ccDragFrom: 0
+  readonly property int ccHoldMs: 320
+  function ccBlockOf(it) {
+    while (it && it.ccBlockKey === undefined) it = it.parent
+    return it || null
+  }
+  function ccHold(it, m) {
+    var b = ccBlockOf(it)
+    if (!b) return
+    ccDragFrom = it.mapToItem(islandControl, m.x, m.y).y
+    b.dragY = 0
+    ccDragging = b
+  }
+  function ccMove(it, m) {
+    if (!ccDragging) return
+    ccDragging.dragY = it.mapToItem(islandControl, m.x, m.y).y - ccDragFrom
+  }
+  function ccRelease() {
+    if (!ccDragging) return false
+    var b = ccDragging
+    ccDrop(b.index, b.y + b.dragY + b.height / 2)
+    b.dragY = 0
+    ccDragging = null
+    return true
+  }
   // A block let go with its middle at centreY takes the place there.
   function ccDrop(from, centreY) {
     var order = ccOrder.slice()
@@ -539,13 +565,23 @@ Item {
     implicitHeight: ccbBody.implicitHeight + Style.space(12) * 2
     radius: 18
     color: Util.alpha(root.barForeground, 0.06)
+    // Its bare parts (gaps, words, cover) can be held too.
+    MouseArea {
+      id: ccbHold
+      anchors.fill: parent
+      pressAndHoldInterval: root.ccHoldMs
+      cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
+      onPressAndHold: function(m) { root.ccHold(ccbHold, m) }
+      onPositionChanged: function(m) { root.ccMove(ccbHold, m) }
+      onReleased: root.ccRelease()
+      onCanceled: root.ccRelease()
+    }
     ColumnLayout {
       id: ccbBody
       x: Style.space(12)
       y: Style.space(12)
       width: parent.width - Style.space(12) * 2
       spacing: Style.space(8)
-      enabled: !root.ccEditing
     }
   }
   // A switch with its state written under it; "more" adds a way into its panel.
@@ -568,8 +604,13 @@ Item {
       id: cctArea
       anchors.fill: parent
       hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
+      cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
       onClicked: cct.activated()
+      pressAndHoldInterval: root.ccHoldMs
+      onPressAndHold: function(m) { root.ccHold(cctArea, m) }
+      onPositionChanged: function(m) { root.ccMove(cctArea, m) }
+      onReleased: root.ccRelease()
+      onCanceled: root.ccRelease()
     }
     RowLayout {
       anchors.fill: parent
@@ -649,8 +690,13 @@ Item {
       id: ccrArea
       anchors.fill: parent
       hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
+      cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
       onClicked: ccr.activated()
+      pressAndHoldInterval: root.ccHoldMs
+      onPressAndHold: function(m) { root.ccHold(ccrArea, m) }
+      onPositionChanged: function(m) { root.ccMove(ccrArea, m) }
+      onReleased: root.ccRelease()
+      onCanceled: root.ccRelease()
       onContainsMouseChanged: if (containsMouse) root.showTooltip(ccr, ccr.label); else root.hideTooltip(ccr)
     }
     Accessible.role: Accessible.Button
@@ -3077,10 +3123,13 @@ Item {
                 required property string modelData
                 required property int index
                 readonly property bool shown: blockLoader.item ? blockLoader.item.shown !== false : false
+                // Marks the block for whatever inside it is held.
+                readonly property string ccBlockKey: modelData
+                readonly property bool lifted: root.ccDragging === ccBlock
                 Layout.fillWidth: true
                 visible: shown
                 implicitHeight: blockLoader.item ? blockLoader.item.implicitHeight : 0
-                z: blockDrag.pressed ? 10 : 0
+                z: lifted ? 10 : 0
                 property real dragY: 0
                 Loader {
                   id: blockLoader
@@ -3089,53 +3138,23 @@ Item {
                   sourceComponent: ({ media: ccMedia, connect: ccConnect, toggles: ccToggles,
                                       volume: ccVolume, actions: ccActions })[ccBlock.modelData] || null
                 }
-                // While editing, a block is lifted by its outline and moved
-                // as a whole; its controls rest.
+                // Held, a block lifts: outlined, a touch larger, following the pointer.
                 Rectangle {
-                  visible: root.ccEditing
+                  visible: ccBlock.lifted
                   y: ccBlock.dragY
                   width: parent.width
                   height: parent.height
                   radius: 18
-                  color: blockDrag.pressed ? Util.alpha(Commons.Color.accent, 0.10) : "transparent"
+                  color: Util.alpha(Commons.Color.accent, 0.08)
                   border.width: 1.5
-                  border.color: Util.alpha(Commons.Color.accent, blockDrag.pressed ? 0.9 : 0.5)
+                  border.color: Util.alpha(Commons.Color.accent, 0.85)
                 }
-                MouseArea {
-                  id: blockDrag
-                  visible: root.ccEditing
-                  anchors.fill: parent
-                  cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                  property real startY: 0
-                  onPressed: function(m) { startY = m.y }
-                  onPositionChanged: function(m) { if (pressed) ccBlock.dragY = m.y - startY }
-                  onReleased: {
-                    root.ccDrop(ccBlock.index, ccBlock.y + ccBlock.dragY + ccBlock.height / 2)
-                    ccBlock.dragY = 0
-                  }
-                  onCanceled: ccBlock.dragY = 0
+                transform: Scale {
+                  origin.x: ccBlock.width / 2
+                  origin.y: ccBlock.height / 2 + ccBlock.dragY
+                  xScale: ccBlock.lifted ? 1.02 : 1
+                  yScale: xScale
                 }
-              }
-            }
-
-            // Edit: rearrange the blocks.
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: Style.space(6)
-              Text {
-                Layout.fillWidth: true
-                visible: root.ccEditing
-                text: "Drag the blocks into the order you want"
-                elide: Text.ElideRight
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                color: Util.alpha(root.barForeground, 0.6)
-              }
-              Item { Layout.fillWidth: !root.ccEditing; implicitHeight: 1 }
-              IslandIconButton {
-                glyph: root.ccEditing ? "\u{F012C}" : "\u{F03EB}"
-                label: root.ccEditing ? "Done" : "Edit"
-                onActivated: root.ccEditing = !root.ccEditing
               }
             }
 
@@ -3265,6 +3284,11 @@ Item {
                           hoverEnabled: true
                           cursorShape: Qt.PointingHandCursor
                           onClicked: islandControl.act()
+                          pressAndHoldInterval: root.ccHoldMs
+                          onPressAndHold: function(m) { root.ccHold(controlArea, m) }
+                          onPositionChanged: function(m) { root.ccMove(controlArea, m) }
+                          onReleased: root.ccRelease()
+                          onCanceled: root.ccRelease()
                         }
                         Accessible.role: Accessible.Button
                         Accessible.name: islandControl.big ? (islandCardZone.playing ? "Pause" : "Play") : islandControl.modelData.label
