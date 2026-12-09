@@ -7,6 +7,8 @@ import Quickshell.Widgets
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Io
+import Quickshell.Networking
+import Quickshell.Bluetooth
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -187,7 +189,7 @@ Item {
     islandPanel = null
     islandPanelOwner = null
   }
-  onIslandChanged: if (!island) islandRestorePanels()
+  onIslandChanged: if (!island) { islandRestorePanels(); ccEditing = false }
   Component.onDestruction: islandRestorePanels()
 
   // The clock (or weather) on the Island opens its time, calendar and
@@ -289,7 +291,7 @@ Item {
     if (islandPanel) return "panel"
     if (islandNote) return "note"
     if (islandTime) return "time"
-    var asked = (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
+    var asked = ccEditing || (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
     return asked ? "control" : ""
   }
   readonly property bool islandOpen: islandExpansion !== ""
@@ -453,6 +455,207 @@ Item {
     Accessible.checkable: !tile.compact
     Accessible.checked: tile.on
     Accessible.onPressAction: tile.activated()
+  }
+  // ---- control centre blocks ----
+  readonly property var ccDefaultOrder: ["media", "connect", "toggles", "volume", "actions"]
+  property var ccLocalOrder: null
+  readonly property var ccOrder: {
+    if (ccLocalOrder) return ccLocalOrder
+    var saved = islandOptions && Array.isArray(islandOptions.controlOrder) ? islandOptions.controlOrder : []
+    var out = []
+    for (var i = 0; i < saved.length; i++)
+      if (ccDefaultOrder.indexOf(saved[i]) !== -1 && out.indexOf(saved[i]) === -1) out.push(saved[i])
+    for (var j = 0; j < ccDefaultOrder.length; j++)
+      if (out.indexOf(ccDefaultOrder[j]) === -1) out.push(ccDefaultOrder[j])
+    return out
+  }
+  onIslandOptionsChanged: ccLocalOrder = null
+  // Rearranging keeps the control centre open until Done.
+  property bool ccEditing: false
+  // A block let go with its middle at centreY takes the place there.
+  function ccDrop(from, centreY) {
+    var order = ccOrder.slice()
+    var key = order[from]
+    var target = 0
+    for (var i = 0; i < order.length; i++) {
+      if (i === from) continue
+      var it = ccRepeater.itemAt(i)
+      if (it && it.visible && it.y + it.height / 2 < centreY) target++
+    }
+    // Count positions among all blocks, hidden ones keep their place.
+    order.splice(from, 1)
+    var visibleSeen = 0, at = order.length
+    for (var k = 0; k < order.length; k++) {
+      var other = ccRepeater.itemAt(k >= from ? k + 1 : k)
+      if (other && !other.visible) continue
+      if (visibleSeen === target) { at = k; break }
+      visibleSeen++
+    }
+    order.splice(at, 0, key)
+    if (JSON.stringify(order) === JSON.stringify(ccOrder)) return
+    ccLocalOrder = order
+    if (shell && typeof shell.mutateShellConfig === "function") {
+      shell.mutateShellConfig(function(config) {
+        if (!config.bar || typeof config.bar !== "object") config.bar = {}
+        if (!config.bar.islandOptions || typeof config.bar.islandOptions !== "object") config.bar.islandOptions = {}
+        config.bar.islandOptions.controlOrder = order
+      })
+    }
+  }
+  // Wi-Fi and Bluetooth, as the shell's own panels read them.
+  readonly property var ccWifiDevice: {
+    var devs = Networking.devices ? Networking.devices.values : []
+    var fallback = null
+    for (var i = 0; i < devs.length; i++) {
+      if (!devs[i] || devs[i].type !== DeviceType.Wifi) continue
+      if (devs[i].connected) return devs[i]
+      if (!fallback) fallback = devs[i]
+    }
+    return fallback
+  }
+  readonly property bool ccWifiOn: !!Networking.wifiEnabled
+  readonly property string ccWifiName: {
+    var nets = ccWifiDevice && ccWifiDevice.networks ? ccWifiDevice.networks.values : []
+    for (var i = 0; i < nets.length; i++) if (nets[i] && nets[i].connected) return String(nets[i].name || "")
+    return ""
+  }
+  function ccToggleWifi() { Quickshell.execDetached(["omarchy-network-wifi", ccWifiOn ? "off" : "on"]) }
+  readonly property var ccBtAdapter: island ? Bluetooth.defaultAdapter : null
+  readonly property bool ccBtOn: !!(ccBtAdapter && ccBtAdapter.enabled)
+  readonly property var ccBtConnected: {
+    var devs = island && Bluetooth.devices ? Bluetooth.devices.values : []
+    var out = []
+    for (var i = 0; i < devs.length; i++)
+      if (devs[i] && devs[i].connected) out.push(String(devs[i].deviceName || devs[i].name || ""))
+    return out
+  }
+  function ccToggleBluetooth() { if (ccBtAdapter) ccBtAdapter.enabled = !ccBtAdapter.enabled }
+
+  // One block of the control centre.
+  component CcBlock: Rectangle {
+    id: ccb
+    property bool shown: true
+    default property alias content: ccbBody.data
+    implicitHeight: ccbBody.implicitHeight + Style.space(12) * 2
+    radius: 18
+    color: Util.alpha(root.barForeground, 0.06)
+    ColumnLayout {
+      id: ccbBody
+      x: Style.space(12)
+      y: Style.space(12)
+      width: parent.width - Style.space(12) * 2
+      spacing: Style.space(8)
+      enabled: !root.ccEditing
+    }
+  }
+  // A switch with its state written under it; "more" adds a way into its panel.
+  component CcTile: Rectangle {
+    id: cct
+    property string glyph: ""
+    property string label: ""
+    property string status: ""
+    property bool on: false
+    property bool more: false
+    signal activated()
+    signal moreActivated()
+    implicitHeight: 54
+    radius: 14
+    color: cctArea.containsMouse ? Util.alpha(root.barForeground, 0.08) : Util.alpha(root.barForeground, 0.04)
+    Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+    scale: cctArea.pressed ? Ix.pressScale : 1
+    Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+    MouseArea {
+      id: cctArea
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: cct.activated()
+    }
+    RowLayout {
+      anchors.fill: parent
+      anchors.leftMargin: Style.space(8)
+      anchors.rightMargin: Style.space(8)
+      spacing: Style.space(10)
+      Rectangle {
+        implicitWidth: 36
+        implicitHeight: 36
+        radius: 18
+        color: cct.on ? Commons.Color.accent : Util.alpha(root.barForeground, 0.10)
+        Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+        Text {
+          anchors.centerIn: parent
+          text: cct.glyph
+          font.family: root.fontFamily
+          font.pixelSize: 17
+          color: cct.on ? Commons.Color.bar.background : root.barForeground
+        }
+      }
+      ColumnLayout {
+        Layout.fillWidth: true
+        spacing: 1
+        Text {
+          Layout.fillWidth: true
+          text: cct.label
+          elide: Text.ElideRight
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          font.weight: Font.DemiBold
+          color: root.barForeground
+        }
+        Text {
+          Layout.fillWidth: true
+          text: cct.status
+          elide: Text.ElideRight
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          color: Util.alpha(root.barForeground, 0.6)
+        }
+      }
+      IslandIconButton {
+        visible: cct.more
+        glyph: "\u{F0142}"
+        label: cct.label + " settings"
+        onActivated: cct.moreActivated()
+      }
+    }
+    Accessible.role: Accessible.Button
+    Accessible.name: cct.label
+    Accessible.description: cct.status
+    Accessible.checkable: true
+    Accessible.checked: cct.on
+    Accessible.onPressAction: cct.activated()
+  }
+  // A round action.
+  component CcRound: Rectangle {
+    id: ccr
+    property string glyph: ""
+    property string label: ""
+    signal activated()
+    implicitWidth: 44
+    implicitHeight: 44
+    radius: 22
+    color: ccrArea.containsMouse ? Util.alpha(root.barForeground, 0.14) : Util.alpha(root.barForeground, 0.07)
+    Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+    scale: ccrArea.pressed ? Ix.pressScale : 1
+    Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+    Text {
+      anchors.centerIn: parent
+      text: ccr.glyph
+      font.family: root.fontFamily
+      font.pixelSize: 17
+      color: root.barForeground
+    }
+    MouseArea {
+      id: ccrArea
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: ccr.activated()
+      onContainsMouseChanged: if (containsMouse) root.showTooltip(ccr, ccr.label); else root.hideTooltip(ccr)
+    }
+    Accessible.role: Accessible.Button
+    Accessible.name: ccr.label
+    Accessible.onPressAction: ccr.activated()
   }
   component IslandIconButton: Item {
     id: iconButton
@@ -2858,257 +3061,385 @@ Item {
             height: 1
           }
 
-          // The control centre: what is playing, the quick switches, the
-          // volume, and the things you reach for.
+          // The control centre: blocks (now playing, connections, switches,
+          // volume, actions) in an order of your own: Edit, then drag them.
           ColumnLayout {
             id: islandControl
-            width: Math.min(560, islandCardFace.width - Style.space(14) * 2)
+            width: Math.min(580, islandCardFace.width - Style.space(14) * 2)
             anchors.centerIn: parent
-            spacing: Style.space(10)
+            spacing: Style.space(8)
 
-            RowLayout {
-              id: islandCardRow
-              Layout.fillWidth: true
-              visible: !!islandCardZone.player
-              spacing: Style.space(12)
-
-              ClippingRectangle {
-                id: islandCardCover
-                implicitWidth: 56
-                implicitHeight: 56
-                radius: 10
-                color: Util.alpha(root.barForeground, 0.14)
-                readonly property string url: islandCardZone.player && islandCardZone.player.trackArtUrl ? String(islandCardZone.player.trackArtUrl) : ""
-                Image {
-                  id: islandCardImage
-                  anchors.fill: parent
-                  source: islandCardCover.url
-                  visible: status === Image.Ready
-                  fillMode: Image.PreserveAspectCrop
-                  sourceSize.width: 112
-                  sourceSize.height: 112
-                  asynchronous: true
-                }
-                Text {
-                  anchors.centerIn: parent
-                  visible: islandCardImage.status !== Image.Ready
-                  text: "\u{F075A}"
-                  font.family: root.fontFamily
-                  font.pixelSize: 26
-                  color: root.barForeground
-                }
-              }
-
-              ColumnLayout {
+            Repeater {
+              id: ccRepeater
+              model: root.ccOrder
+              delegate: Item {
+                id: ccBlock
+                required property string modelData
+                required property int index
+                readonly property bool shown: blockLoader.item ? blockLoader.item.shown !== false : false
                 Layout.fillWidth: true
-                spacing: Style.space(3)
-                Text {
-                  Layout.fillWidth: true
-                  text: islandCardZone.player ? String(islandCardZone.player.trackTitle || "") : ""
-                  elide: Text.ElideRight
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.weight: Font.DemiBold
-                  color: root.barForeground
-                }
-                Text {
-                  Layout.fillWidth: true
-                  text: islandCardZone.player ? String(islandCardZone.player.trackArtist || "") : ""
-                  elide: Text.ElideRight
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
-                  color: Util.alpha(root.barForeground, 0.62)
-                }
-                Item {
-                  id: islandProgress
-                  Layout.fillWidth: true
-                  Layout.topMargin: Style.space(4)
-                  implicitHeight: 4
-                  readonly property real len: islandCardZone.player && islandCardZone.player.lengthSupported ? Number(islandCardZone.player.length) : 0
-                  readonly property real pos: islandCardZone.player && islandCardZone.player.positionSupported ? Number(islandCardZone.player.position) : 0
-                  visible: len > 0
-                  Rectangle { anchors.fill: parent; radius: 2; color: Util.alpha(root.barForeground, 0.16) }
-                  Rectangle {
-                    width: parent.width * Math.max(0, Math.min(1, islandProgress.pos / Math.max(1, islandProgress.len)))
-                    height: parent.height
-                    radius: 2
-                    color: Commons.Color.accent
-                  }
-                  // Mpris reports position only when asked.
-                  Timer {
-                    running: islandCardZone.visible && islandCardZone.playing
-                    repeat: true
-                    interval: 1000
-                    triggeredOnStart: true
-                    onTriggered: if (islandCardZone.player) islandCardZone.player.positionChanged()
-                  }
-                }
-              }
-
-              Repeater {
-                model: [
-                  { glyph: "\u{F04AE}", label: "Previous", act: "previous" },
-                  { glyph: "", label: "", act: "toggle" },
-                  { glyph: "\u{F04AD}", label: "Next", act: "next" }
-                ]
-                delegate: Item {
-                  id: islandControl
-                  required property var modelData
-                  readonly property bool big: modelData.act === "toggle"
-                  readonly property var p: islandCardZone.player
-                  readonly property bool can: !!p && (modelData.act === "previous" ? p.canGoPrevious
-                    : modelData.act === "next" ? p.canGoNext : p.canTogglePlaying)
-                  implicitWidth: big ? 36 : 30
-                  implicitHeight: implicitWidth
-                  opacity: can ? 1 : Ix.disabledOpacity
-                  scale: controlArea.pressed ? Ix.pressScale : 1
-                  Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
-                  function act() {
-                    if (!can) return
-                    if (modelData.act === "previous") p.previous()
-                    else if (modelData.act === "next") p.next()
-                    else p.togglePlaying()
-                  }
-                  Rectangle {
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: islandControl.big ? Commons.Color.accent
-                      : (controlArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent")
-                    Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
-                  }
-                  Text {
-                    anchors.centerIn: parent
-                    text: islandControl.big ? (islandCardZone.playing ? "\u{F03E4}" : "\u{F040A}") : islandControl.modelData.glyph
-                    font.family: root.fontFamily
-                    font.pixelSize: islandControl.big ? 18 : 16
-                    color: islandControl.big ? Commons.Color.bar.background : root.barForeground
-                  }
-                  MouseArea {
-                    id: controlArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: islandControl.act()
-                  }
-                  Accessible.role: Accessible.Button
-                  Accessible.name: islandControl.big ? (islandCardZone.playing ? "Pause" : "Play") : islandControl.modelData.label
-                  Accessible.onPressAction: islandControl.act()
-                }
-              }
-            }
-
-            // Quick switches: the ones that hold a state show it; Wi-Fi and
-            // Bluetooth open their panels.
-            GridLayout {
-              Layout.fillWidth: true
-              columns: islandControl.width >= 420 ? 5 : 3
-              rowSpacing: Style.space(6)
-              columnSpacing: Style.space(6)
-              Repeater {
-                model: [
-                  { key: "wifi", glyph: "\u{F05A9}", label: "Wi-Fi" },
-                  { key: "bluetooth", glyph: "\u{F00AF}", label: "Bluetooth" },
-                  { key: "dnd", glyph: "\u{F009B}", label: "Quiet" },
-                  { key: "nightlight", glyph: "\u{F0594}", label: "Night light" },
-                  { key: "awake", glyph: "\u{F0176}", label: "Stay awake" }
-                ]
-                delegate: IslandTile {
-                  required property var modelData
-                  Layout.fillWidth: true
-                  glyph: modelData.glyph
-                  label: modelData.label
-                  on: root.islandSwitchOn(modelData.key)
-                  onActivated: root.islandSwitch(modelData.key)
-                }
-              }
-            }
-
-            // Volume, with mute on its icon and the audio panel at the end.
-            RowLayout {
-              Layout.fillWidth: true
-              visible: !!root.islandSink
-              spacing: Style.space(8)
-              IslandIconButton {
-                glyph: root.islandSinkMuted || root.islandVolume <= 0 ? "\u{F075F}" : (root.islandVolume < 0.5 ? "\u{F057F}" : "\u{F057E}")
-                label: root.islandSinkMuted ? "Unmute" : "Mute"
-                onActivated: if (root.islandSink && root.islandSink.audio) root.islandSink.audio.muted = !root.islandSink.audio.muted
-              }
-              Item {
-                id: volumeTrack
-                Layout.fillWidth: true
-                implicitHeight: 22
-                Rectangle {
-                  anchors.verticalCenter: parent.verticalCenter
+                visible: shown
+                implicitHeight: blockLoader.item ? blockLoader.item.implicitHeight : 0
+                z: blockDrag.pressed ? 10 : 0
+                property real dragY: 0
+                Loader {
+                  id: blockLoader
                   width: parent.width
-                  height: 6
-                  radius: 3
-                  color: Util.alpha(root.barForeground, 0.16)
-                  Rectangle {
-                    width: parent.width * Math.max(0, Math.min(1, root.islandVolume))
-                    height: parent.height
-                    radius: 3
-                    color: root.islandSinkMuted ? Util.alpha(root.barForeground, 0.4) : Commons.Color.accent
-                  }
+                  y: ccBlock.dragY
+                  sourceComponent: ({ media: ccMedia, connect: ccConnect, toggles: ccToggles,
+                                      volume: ccVolume, actions: ccActions })[ccBlock.modelData] || null
                 }
+                // While editing, a block is lifted by its outline and moved
+                // as a whole; its controls rest.
                 Rectangle {
-                  width: 14
-                  height: 14
-                  radius: 7
-                  anchors.verticalCenter: parent.verticalCenter
-                  x: Math.max(0, Math.min(parent.width - width, parent.width * root.islandVolume - width / 2))
-                  color: root.barForeground
+                  visible: root.ccEditing
+                  y: ccBlock.dragY
+                  width: parent.width
+                  height: parent.height
+                  radius: 18
+                  color: blockDrag.pressed ? Util.alpha(Commons.Color.accent, 0.10) : "transparent"
+                  border.width: 1.5
+                  border.color: Util.alpha(Commons.Color.accent, blockDrag.pressed ? 0.9 : 0.5)
                 }
                 MouseArea {
+                  id: blockDrag
+                  visible: root.ccEditing
                   anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  function setFrom(mx) {
-                    if (root.islandSink && root.islandSink.audio)
-                      root.islandSink.audio.volume = Math.max(0, Math.min(1, mx / width))
+                  cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                  property real startY: 0
+                  onPressed: function(m) { startY = m.y }
+                  onPositionChanged: function(m) { if (pressed) ccBlock.dragY = m.y - startY }
+                  onReleased: {
+                    root.ccDrop(ccBlock.index, ccBlock.y + ccBlock.dragY + ccBlock.height / 2)
+                    ccBlock.dragY = 0
                   }
-                  onPressed: function(m) { setFrom(m.x) }
-                  onPositionChanged: function(m) { if (pressed) setFrom(m.x) }
-                  onWheel: function(w) {
-                    if (root.islandSink && root.islandSink.audio)
-                      root.islandSink.audio.volume = Math.max(0, Math.min(1, root.islandVolume + (w.angleDelta.y > 0 ? 0.05 : -0.05)))
-                  }
+                  onCanceled: ccBlock.dragY = 0
                 }
-                Accessible.role: Accessible.Slider
-                Accessible.name: "Volume"
-              }
-              Text {
-                text: Math.round(root.islandVolume * 100) + "%"
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                color: Util.alpha(root.barForeground, 0.72)
-                Layout.preferredWidth: 34
-                horizontalAlignment: Text.AlignRight
-              }
-              IslandIconButton {
-                glyph: "\u{F0493}"
-                label: "Audio settings"
-                onActivated: root.islandOpen_("omarchy.audio")
               }
             }
 
-            // The things you reach for.
+            // Edit: rearrange the blocks.
             RowLayout {
               Layout.fillWidth: true
               spacing: Style.space(6)
-              Repeater {
-                model: [
-                  { glyph: "\u{F0104}", label: "Screenshot", cmd: ["omarchy-capture-screenshot"] },
-                  { glyph: "\u{F044A}", label: "Record", cmd: ["omarchy-capture-screenrecording"] },
-                  { glyph: "\u{F033E}", label: "Lock", cmd: ["omarchy-system-lock"] },
-                  { glyph: "\u{F01C8}", label: "Omagami", cmd: ["omagami", "--toggle"] },
-                  { glyph: "\u{F0425}", label: "Power", menu: "system" }
-                ]
-                delegate: IslandTile {
-                  required property var modelData
+              Text {
+                Layout.fillWidth: true
+                visible: root.ccEditing
+                text: "Drag the blocks into the order you want"
+                elide: Text.ElideRight
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                color: Util.alpha(root.barForeground, 0.6)
+              }
+              Item { Layout.fillWidth: !root.ccEditing; implicitHeight: 1 }
+              IslandIconButton {
+                glyph: root.ccEditing ? "\u{F012C}" : "\u{F03EB}"
+                label: root.ccEditing ? "Done" : "Edit"
+                onActivated: root.ccEditing = !root.ccEditing
+              }
+            }
+
+            Component {
+              id: ccMedia
+              CcBlock {
+                shown: !!islandCardZone.player
+                  RowLayout {
+                    id: islandCardRow
+                    Layout.fillWidth: true
+                    spacing: Style.space(12)
+
+                    ClippingRectangle {
+                      id: islandCardCover
+                      implicitWidth: 56
+                      implicitHeight: 56
+                      radius: 10
+                      color: Util.alpha(root.barForeground, 0.14)
+                      readonly property string url: islandCardZone.player && islandCardZone.player.trackArtUrl ? String(islandCardZone.player.trackArtUrl) : ""
+                      Image {
+                        id: islandCardImage
+                        anchors.fill: parent
+                        source: islandCardCover.url
+                        visible: status === Image.Ready
+                        fillMode: Image.PreserveAspectCrop
+                        sourceSize.width: 112
+                        sourceSize.height: 112
+                        asynchronous: true
+                      }
+                      Text {
+                        anchors.centerIn: parent
+                        visible: islandCardImage.status !== Image.Ready
+                        text: "\u{F075A}"
+                        font.family: root.fontFamily
+                        font.pixelSize: 26
+                        color: root.barForeground
+                      }
+                    }
+
+                    ColumnLayout {
+                      Layout.fillWidth: true
+                      spacing: Style.space(3)
+                      Text {
+                        Layout.fillWidth: true
+                        text: islandCardZone.player ? String(islandCardZone.player.trackTitle || "") : ""
+                        elide: Text.ElideRight
+                        font.family: root.fontFamily
+                        font.pixelSize: Style.font.body
+                        font.weight: Font.DemiBold
+                        color: root.barForeground
+                      }
+                      Text {
+                        Layout.fillWidth: true
+                        text: islandCardZone.player ? String(islandCardZone.player.trackArtist || "") : ""
+                        elide: Text.ElideRight
+                        font.family: root.fontFamily
+                        font.pixelSize: Style.font.caption
+                        color: Util.alpha(root.barForeground, 0.62)
+                      }
+                      Item {
+                        id: islandProgress
+                        Layout.fillWidth: true
+                        Layout.topMargin: Style.space(4)
+                        implicitHeight: 4
+                        readonly property real len: islandCardZone.player && islandCardZone.player.lengthSupported ? Number(islandCardZone.player.length) : 0
+                        readonly property real pos: islandCardZone.player && islandCardZone.player.positionSupported ? Number(islandCardZone.player.position) : 0
+                        visible: len > 0
+                        Rectangle { anchors.fill: parent; radius: 2; color: Util.alpha(root.barForeground, 0.16) }
+                        Rectangle {
+                          width: parent.width * Math.max(0, Math.min(1, islandProgress.pos / Math.max(1, islandProgress.len)))
+                          height: parent.height
+                          radius: 2
+                          color: Commons.Color.accent
+                        }
+                        // Mpris reports position only when asked.
+                        Timer {
+                          running: islandCardZone.visible && islandCardZone.playing
+                          repeat: true
+                          interval: 1000
+                          triggeredOnStart: true
+                          onTriggered: if (islandCardZone.player) islandCardZone.player.positionChanged()
+                        }
+                      }
+                    }
+
+                    Repeater {
+                      model: [
+                        { glyph: "\u{F04AE}", label: "Previous", act: "previous" },
+                        { glyph: "", label: "", act: "toggle" },
+                        { glyph: "\u{F04AD}", label: "Next", act: "next" }
+                      ]
+                      delegate: Item {
+                        id: islandControl
+                        required property var modelData
+                        readonly property bool big: modelData.act === "toggle"
+                        readonly property var p: islandCardZone.player
+                        readonly property bool can: !!p && (modelData.act === "previous" ? p.canGoPrevious
+                          : modelData.act === "next" ? p.canGoNext : p.canTogglePlaying)
+                        implicitWidth: big ? 36 : 30
+                        implicitHeight: implicitWidth
+                        opacity: can ? 1 : Ix.disabledOpacity
+                        scale: controlArea.pressed ? Ix.pressScale : 1
+                        Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                        function act() {
+                          if (!can) return
+                          if (modelData.act === "previous") p.previous()
+                          else if (modelData.act === "next") p.next()
+                          else p.togglePlaying()
+                        }
+                        Rectangle {
+                          anchors.fill: parent
+                          radius: width / 2
+                          color: islandControl.big ? Commons.Color.accent
+                            : (controlArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent")
+                          Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                        }
+                        Text {
+                          anchors.centerIn: parent
+                          text: islandControl.big ? (islandCardZone.playing ? "\u{F03E4}" : "\u{F040A}") : islandControl.modelData.glyph
+                          font.family: root.fontFamily
+                          font.pixelSize: islandControl.big ? 18 : 16
+                          color: islandControl.big ? Commons.Color.bar.background : root.barForeground
+                        }
+                        MouseArea {
+                          id: controlArea
+                          anchors.fill: parent
+                          hoverEnabled: true
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: islandControl.act()
+                        }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: islandControl.big ? (islandCardZone.playing ? "Pause" : "Play") : islandControl.modelData.label
+                        Accessible.onPressAction: islandControl.act()
+                      }
+                    }
+                  }
+              }
+            }
+
+            Component {
+              id: ccConnect
+              CcBlock {
+                RowLayout {
                   Layout.fillWidth: true
-                  compact: true
-                  glyph: modelData.glyph
-                  label: modelData.label
-                  onActivated: modelData.menu ? root.islandOpen_("omarchy.menu", { menu: modelData.menu }) : root.islandRun(modelData.cmd)
+                  spacing: Style.space(8)
+                  CcTile {
+                    Layout.fillWidth: true
+                    glyph: root.ccWifiOn ? "\u{F05A9}" : "\u{F05AA}"
+                    label: "Wi-Fi"
+                    status: !root.ccWifiOn ? "Off" : (root.ccWifiName || "Not connected")
+                    on: root.ccWifiOn
+                    more: true
+                    onActivated: root.ccToggleWifi()
+                    onMoreActivated: root.islandSwitch("wifi")
+                  }
+                  CcTile {
+                    Layout.fillWidth: true
+                    glyph: root.ccBtOn ? "\u{F00AF}" : "\u{F00B2}"
+                    label: "Bluetooth"
+                    status: !root.ccBtAdapter ? "No adapter" : !root.ccBtOn ? "Off"
+                      : (root.ccBtConnected.length > 0 ? root.ccBtConnected.join(", ") : "On")
+                    on: root.ccBtOn
+                    more: true
+                    onActivated: root.ccToggleBluetooth()
+                    onMoreActivated: root.islandSwitch("bluetooth")
+                  }
+                }
+              }
+            }
+
+            Component {
+              id: ccToggles
+              CcBlock {
+                GridLayout {
+                  Layout.fillWidth: true
+                  columns: islandControl.width >= 440 ? 3 : 2
+                  rowSpacing: Style.space(8)
+                  columnSpacing: Style.space(8)
+                  Repeater {
+                    model: [
+                      { key: "dnd", glyph: "\u{F009B}", label: "Quiet" },
+                      { key: "nightlight", glyph: "\u{F0594}", label: "Night light" },
+                      { key: "awake", glyph: "\u{F0176}", label: "Stay awake" }
+                    ]
+                    delegate: CcTile {
+                      required property var modelData
+                      Layout.fillWidth: true
+                      glyph: modelData.glyph
+                      label: modelData.label
+                      on: root.islandSwitchOn(modelData.key)
+                      status: on ? "On" : "Off"
+                      onActivated: root.islandSwitch(modelData.key)
+                    }
+                  }
+                }
+              }
+            }
+
+            Component {
+              id: ccVolume
+              CcBlock {
+                shown: !!root.islandSink
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: Style.space(8)
+                  // A thick pill: the fill is the level, the speaker sits in
+                  // it (and mutes), the number at its end.
+                  Item {
+                    id: volPill
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    readonly property real level: Math.max(0, Math.min(1, root.islandVolume))
+                    Rectangle {
+                      anchors.fill: parent
+                      radius: height / 2
+                      color: Util.alpha(root.barForeground, 0.10)
+                    }
+                    Rectangle {
+                      width: Math.max(parent.height, parent.width * volPill.level)
+                      height: parent.height
+                      radius: height / 2
+                      color: root.islandSinkMuted ? Util.alpha(root.barForeground, 0.35) : Commons.Color.accent
+                      Behavior on width { enabled: !volArea.pressed; NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                    }
+                    Text {
+                      anchors.verticalCenter: parent.verticalCenter
+                      x: (parent.height - width) / 2
+                      text: root.islandSinkMuted || root.islandVolume <= 0 ? "\u{F075F}" : (root.islandVolume < 0.5 ? "\u{F057F}" : "\u{F057E}")
+                      font.family: root.fontFamily
+                      font.pixelSize: 17
+                      color: root.islandSinkMuted ? root.barForeground : Commons.Color.bar.background
+                    }
+                    Text {
+                      anchors.verticalCenter: parent.verticalCenter
+                      anchors.right: parent.right
+                      anchors.rightMargin: Style.space(14)
+                      text: Math.round(root.islandVolume * 100) + "%"
+                      font.family: root.fontFamily
+                      font.pixelSize: Style.font.caption
+                      font.weight: Font.DemiBold
+                      color: volPill.level > 0.9 && !root.islandSinkMuted ? Commons.Color.bar.background : Util.alpha(root.barForeground, 0.8)
+                    }
+                    MouseArea {
+                      id: volArea
+                      anchors.fill: parent
+                      cursorShape: Qt.PointingHandCursor
+                      property bool onIcon: false
+                      function setFrom(mx) {
+                        if (root.islandSink && root.islandSink.audio)
+                          root.islandSink.audio.volume = Math.max(0, Math.min(1, mx / width))
+                      }
+                      onPressed: function(m) {
+                        onIcon = m.x < volPill.height
+                        if (!onIcon) setFrom(m.x)
+                      }
+                      onPositionChanged: function(m) { if (pressed && (!onIcon || m.x > volPill.height)) { onIcon = false; setFrom(m.x) } }
+                      onClicked: function(m) {
+                        if (onIcon && root.islandSink && root.islandSink.audio)
+                          root.islandSink.audio.muted = !root.islandSink.audio.muted
+                      }
+                      onWheel: function(w) {
+                        if (root.islandSink && root.islandSink.audio)
+                          root.islandSink.audio.volume = Math.max(0, Math.min(1, root.islandVolume + (w.angleDelta.y > 0 ? 0.05 : -0.05)))
+                      }
+                    }
+                    Accessible.role: Accessible.Slider
+                    Accessible.name: "Volume"
+                  }
+                  CcRound {
+                    glyph: "\u{F0493}"
+                    label: "Audio settings"
+                    onActivated: root.islandOpen_("omarchy.audio")
+                  }
+                }
+              }
+            }
+
+            Component {
+              id: ccActions
+              CcBlock {
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: Style.space(6)
+                  Repeater {
+                    model: [
+                      { glyph: "\u{F0104}", label: "Screenshot", cmd: ["omarchy-capture-screenshot"] },
+                      { glyph: "\u{F044A}", label: "Record", cmd: ["omarchy-capture-screenrecording"] },
+                      { glyph: "\u{F033E}", label: "Lock", cmd: ["omarchy-system-lock"] },
+                      { glyph: "\u{F01C8}", label: "Omagami", cmd: ["omagami", "--toggle"] },
+                      { glyph: "\u{F0425}", label: "Power", menu: "system" }
+                    ]
+                    delegate: Item {
+                      required property var modelData
+                      Layout.fillWidth: true
+                      implicitHeight: 44
+                      CcRound {
+                        anchors.centerIn: parent
+                        glyph: parent.modelData.glyph
+                        label: parent.modelData.label
+                        onActivated: parent.modelData.menu ? root.islandOpen_("omarchy.menu", { menu: parent.modelData.menu })
+                          : root.islandRun(parent.modelData.cmd)
+                      }
+                    }
+                  }
                 }
               }
             }
