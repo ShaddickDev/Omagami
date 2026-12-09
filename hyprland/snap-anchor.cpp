@@ -1,4 +1,10 @@
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <unordered_map>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -26,6 +32,9 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/pass/BorderPassElement.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
+#include <hyprland/src/render/pass/Pass.hpp>
+#include <hyprland/src/render/pass/SurfacePassElement.hpp>
+#include <hyprland/src/desktop/view/window/WindowMetadata.hpp>
 
 namespace {
 using Desktop::View::IGeometric;
@@ -706,6 +715,145 @@ void onWindowClosed(const PHLWINDOW &window) {
 }
 }
 
+// ---- Frame glass: a glassy browser keeps its page fully visible ----
+//
+// Hyprland fades a window as a whole. For Chromium browsers the page is
+// drawn again, unfaded, over the faded window, so only the frame (tabs,
+// toolbar) stays frosted. Where the page starts comes from the browser's own
+// saved layout (vertical tabs on, collapsed, their width).
+namespace frameglass {
+struct Browser {
+    std::string prefs;
+    std::filesystem::file_time_type seen{};
+    std::chrono::steady_clock::time_point checked{};
+    double left = 0, top = 0;
+    bool known = false;
+};
+std::unordered_map<std::string, Browser> browsers;
+CFunctionHook *addHook = nullptr;
+using AddFn = void (*)(Render::CRenderPass *, UP<IPassElement> &&);
+
+std::string home() {
+    const char *h = std::getenv("HOME");
+    return h ? h : "";
+}
+
+Browser *browserFor(const std::string &appID) {
+    static const std::unordered_map<std::string, std::string> roots{
+        {"google-chrome", "/.config/google-chrome"},
+        {"google-chrome-beta", "/.config/google-chrome-beta"},
+        {"google-chrome-unstable", "/.config/google-chrome-unstable"},
+        {"chromium", "/.config/chromium"},
+        {"brave-browser", "/.config/BraveSoftware/Brave-Browser"},
+        {"vivaldi-stable", "/.config/vivaldi"},
+        {"helium", "/.config/net.imput.helium"},
+    };
+    const auto root = roots.find(appID);
+    if (root == roots.end())
+        return nullptr;
+    auto [it, fresh] = browsers.try_emplace(appID);
+    if (fresh)
+        it->second.prefs = home() + root->second + "/Default/Preferences";
+    return &it->second;
+}
+
+// Re-reads the saved layout when it changes; looked at every two seconds.
+void refresh(Browser &b) {
+    const auto now = std::chrono::steady_clock::now();
+    if (b.known && now - b.checked < std::chrono::seconds(2))
+        return;
+    b.checked = now;
+    std::error_code ec;
+    const auto stamp = std::filesystem::last_write_time(b.prefs, ec);
+    if (ec) {
+        b.known = true;
+        b.left = 0;
+        b.top = 80;
+        return;
+    }
+    if (b.known && stamp == b.seen)
+        return;
+    b.seen = stamp;
+    std::ifstream in(b.prefs);
+    std::stringstream buf;
+    buf << in.rdbuf();
+    const std::string text = buf.str();
+    bool vertical = false, collapsed = false;
+    double width = 158;
+    std::smatch m;
+    static const std::regex blockRx(R"rx("vertical_tabs"\s*:\s*\{([^{}]*)\})rx");
+    if (std::regex_search(text, m, blockRx)) {
+        const std::string block = m[1];
+        std::smatch v;
+        if (std::regex_search(block, v, std::regex(R"rx("enabled"\s*:\s*(true|false))rx")))
+            vertical = v[1] == "true";
+        if (std::regex_search(block, v, std::regex(R"rx("collapsed_state"\s*:\s*(true|false))rx")))
+            collapsed = v[1] == "true";
+        if (std::regex_search(block, v, std::regex(R"rx("uncollapsed_width"\s*:\s*([0-9.]+))rx")))
+            width = std::stod(v[1]);
+    }
+    // Measured on Chrome: the toolbar is 46 px tall, tabs across the top add
+    // the strip above it; a collapsed strip is icons only. Erring small keeps
+    // a sliver of frame solid rather than a sliver of page faded.
+    b.top = vertical ? 46 : 80;
+    b.left = vertical ? (collapsed ? 44 : std::max(0.0, width - 1)) : 0;
+    b.known = true;
+}
+
+void hookedAdd(Render::CRenderPass *pass, UP<IPassElement> &&elem) {
+    const auto original = reinterpret_cast<AddFn>(addHook->m_original);
+    UP<IPassElement> copy;
+    if (elem && elem->type() == EK_SURFACE) {
+        auto *surface = static_cast<CSurfacePassElement *>(elem.get());
+        const auto &d = surface->m_data;
+        const auto window = d.pWindow;
+        const auto monitor = d.pMonitor.lock();
+        if (window && monitor && d.mainSurface && !d.popup && d.alpha < 0.999F) {
+            if (Browser *b = browserFor(window->metadata().appID())) {
+                refresh(*b);
+                const CBox box = surface->getTexBox();
+                const double scale = monitor->m_scale;
+                const CBox screen{0, 0, monitor->m_pixelSize.x, monitor->m_pixelSize.y};
+                const bool fullscreen = box.x <= 0.5 && box.y <= 0.5
+                    && box.width >= screen.width - 0.5 && box.height >= screen.height - 0.5;
+                CBox page = box;
+                if (!fullscreen) {
+                    page.x += b->left * scale;
+                    page.width -= b->left * scale;
+                    page.y += b->top * scale;
+                    page.height -= b->top * scale;
+                }
+                if (page.width > 1 && page.height > 1) {
+                    auto data = d;
+                    data.alpha = 1.F;
+                    data.blur = false;
+                    data.clipBox = d.clipBox.width > 0 && d.clipBox.height > 0 ? d.clipBox.intersection(page) : page;
+                    if (data.clipBox.width > 0 && data.clipBox.height > 0)
+                        copy = makeUnique<CSurfacePassElement>(data);
+                }
+            }
+        }
+    }
+    original(pass, std::move(elem));
+    if (copy)
+        original(pass, std::move(copy));
+}
+
+bool install(HANDLE handle) {
+    for (const auto &match : HyprlandAPI::findFunctionsByName(handle, "add")) {
+        if (match.demangled.find("Render::CRenderPass::add(") == std::string::npos)
+            continue;
+        addHook = HyprlandAPI::createFunctionHook(handle, match.address, reinterpret_cast<void *>(&hookedAdd));
+        if (addHook && addHook->hook())
+            return true;
+        if (addHook)
+            HyprlandAPI::removeFunctionHook(handle, addHook);
+        addHook = nullptr;
+    }
+    return false;
+}
+}
+
 APICALL EXPORT std::string PLUGIN_API_VERSION() {
     return HYPRLAND_API_VERSION;
 }
@@ -750,6 +898,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         throw std::runtime_error("Could not register the Omagami drag end event");
     }
 
+    // Not essential: without it a glassy browser just fades as a whole.
+    (void)frameglass::install(handle);
+
     beforeRender = Event::bus()->m_events.render.pre.listen(alignDropdown);
     renderStage = Event::bus()->m_events.render.stage.listen(renderSnapPreview);
     windowClosed = Event::bus()->m_events.window.close.listen(onWindowClosed);
@@ -762,6 +913,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
+    if (frameglass::addHook && pluginHandle)
+        HyprlandAPI::removeFunctionHook(pluginHandle, frameglass::addHook);
+    frameglass::addHook = nullptr;
     dragMotion.reset();
     dragEnded.reset();
     windowClosed.reset();
