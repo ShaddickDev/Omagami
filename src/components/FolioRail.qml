@@ -28,11 +28,20 @@ Item {
         const out = []
         for (const p of pages) {
             out.push({ kind: "page", page: p.key, key: p.key, label: p.label, keys: p.keys || "" })
-            if (p.key === currentPage)
-                for (const s of (p.sections || []))
-                    out.push({ kind: "section", page: p.key, key: s.key, label: s.label,
-                               description: s.description || "", objectName: s.objectName || "",
-                               depth: s.depth || 0, children: s.children || [] })
+            if (p.key !== currentPage)
+                continue
+            // A group's own rows show only while one of them is open.
+            let groupOpen = false
+            for (const s of (p.sections || [])) {
+                const depth = s.depth || 0
+                if (depth === 0)
+                    groupOpen = (s.children || []).indexOf(currentSection) !== -1
+                else if (!groupOpen)
+                    continue
+                out.push({ kind: "section", page: p.key, key: s.key, label: s.label,
+                           description: s.description || "", objectName: s.objectName || "",
+                           depth: depth, children: s.children || [], badge: s.badge !== undefined ? String(s.badge) : "" })
+            }
         }
         return out
     }
@@ -121,9 +130,11 @@ Item {
                 }
 
                 Rectangle {
+                    // A group's rows are lit from their guide line inward.
+                    readonly property int lead: (row.modelData.depth || 0) > 0 ? 32 : 6
                     anchors.fill: parent
-                    anchors.leftMargin: window.rightToLeft ? 0 : 6
-                    anchors.rightMargin: window.rightToLeft ? 6 : 0
+                    anchors.leftMargin: window.rightToLeft ? 0 : lead
+                    anchors.rightMargin: window.rightToLeft ? lead : 0
                     anchors.topMargin: 2
                     anchors.bottomMargin: 2
                     radius: window.uiRadius
@@ -135,11 +146,23 @@ Item {
                         id: rowContent
                         width: parent.width
                         height: parent.height
+                        // A group's rows hang from a guide under its title.
+                        Rectangle {
+                            visible: (row.modelData.depth || 0) > 0
+                            anchors.left: parent.left
+                            anchors.leftMargin: -2
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.topMargin: -2
+                            anchors.bottomMargin: -2
+                            width: 1
+                            color: window.hairline
+                        }
                         RelayLabel {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
                             anchors.right: keyHint.left
-                            anchors.leftMargin: row.isPage ? 10 : 22 + (row.modelData.depth || 0) * 12
+                            anchors.leftMargin: row.isPage ? 10 : (row.modelData.depth || 0) > 0 ? 8 : 22
                             anchors.rightMargin: 6
                             text: row.modelData.label
                             font.pixelSize: row.isPage ? 13 : (row.modelData.depth || 0) > 0 ? 11.5 : 12
@@ -153,7 +176,7 @@ Item {
                             anchors.right: parent.right
                             anchors.rightMargin: 8
                             visible: text.length > 0
-                            text: row.isPage ? (row.modelData.keys || "") : ""
+                            text: row.isPage ? (row.modelData.keys || "") : (row.modelData.badge || "")
                             font.pixelSize: 10
                             color: Qt.alpha(theme.foreground, 0.45)
                         }

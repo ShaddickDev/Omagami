@@ -891,10 +891,10 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Ctrl+Q"; enabled: !window.recordingShortcut; onActivated: window.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !window.recordingShortcut; onActivated: window.close() }
-    Shortcut { sequence: "Ctrl+1"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(0) }
-    Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(1) }
-    Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(2) }
-    Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(3) }
+    Shortcut { sequence: "Ctrl+1"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 1 : 0) }
+    Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 2 : 1) }
+    Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 3 : 2) }
+    Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 0 : 3) }
     Shortcut {
         sequence: "Up"
         enabled: !window.titlebarPopup && pages.currentIndex === 0 && !help.opened && !workspacePicker.activeFocus
@@ -1524,7 +1524,7 @@ ApplicationWindow {
                     { key: "displays", label: qsTr("Displays"), keys: "F2" },
                     { key: "themes", label: qsTr("Desktop"), keys: "F3", sectionsObjectName: "themesTabBar", sections: [
                         { key: "theme", label: qsTr("Theme"), objectName: "themesSectionTheme", children: ["installed", "discover", "wallhaven"] },
-                        { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length), objectName: "themesSectionInstalled", depth: 1 },
+                        { key: "installed", label: qsTr("Installed"), badge: backend.themes.length, objectName: "themesSectionInstalled", depth: 1 },
                         { key: "discover", label: qsTr("Discover"), description: "omarchytheme.com", objectName: "themesSectionDiscover", depth: 1 },
                         { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers", depth: 1 },
                         { key: "bar", label: qsTr("Bar & Dock"), objectName: "themesSectionBar" }
