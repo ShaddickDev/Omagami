@@ -12,6 +12,14 @@
 //   omagami --wallpaper                 run it, one surface behind the windows on every screen
 //   omagami --wallpaper-render <light> <out.png> [width height yaw pitch]
 //                                       render a still (the theme's backgrounds are these)
+//   omagami --mark-render [dir]         render the mark's turntable sheets, one per light
+//
+// The mark sheets: Prism alone, in each light, at kMarkFrames steps of one
+// turn (kMarkColumns to a row, kMarkSize pixels square, premultiplied alpha),
+// in ~/.local/state/omagami/mark/<light>.png. The wallpaper renders them when
+// it starts, if they are missing or from another shader, and only then
+// publishes its light; the app and the bar then show the frame for the mark's
+// turn (GlassMark.qml), so the mark is the wallpaper's own glass.
 //
 // It runs while the current Omarchy theme carries an `omagami-wallpaper` file,
 // and the light follows the theme's current background: a background named
@@ -66,5 +74,10 @@ BeamPath traceBeam(const Rotation &r, float aspect);
 
 } // namespace PrismScene
 
+constexpr int kMarkFrames = 72;
+constexpr int kMarkColumns = 12;
+constexpr int kMarkSize = 80;
+
 int runPrismWallpaper(int argc, char **argv);
+int renderPrismMarks(int argc, char **argv);
 int renderPrismStill(int argc, char **argv);

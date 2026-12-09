@@ -1126,20 +1126,27 @@ ApplicationWindow {
                         }
                     }
 
-                    // Under the Omagami Prism theme the mark takes the colors of
-                    // the light the wallpaper is showing, fading over with it.
+                    // Under the Omagami Prism theme the mark is the wallpaper's
+                    // glass in the light it is showing (GlassMark.qml), fading
+                    // over when the light changes, as the wallpaper does.
                     readonly property string markLight: Ml.lightName(theme.markLight)
-                    property var markFrom: Ml.stops(markLight)
-                    property var markTo: markFrom
+                    property string markFrom: ""
+                    property string markTo: ""
                     property real markMix: 1
-                    readonly property var markStops: Ml.blend(markFrom, markTo, markMix)
+                    readonly property real opal: Ml.opalShare(markFrom, markTo, markMix)
                     onMarkLightChanged: {
-                        markFrom = markStops
-                        markTo = Ml.stops(markLight)
+                        markFrom = markMix < 0.5 ? markFrom : markTo
+                        markTo = markLight
                         markMix = 0
                         markFade.restart()
                     }
-                    onMarkStopsChanged: emblemCanvas.requestPaint()
+                    Component.onCompleted: {
+                        markFade.stop()
+                        markFrom = markLight
+                        markTo = markLight
+                        markMix = 1
+                    }
+                    onOpalChanged: emblemCanvas.requestPaint()
                     NumberAnimation {
                         id: markFade
                         target: origamiEmblem
@@ -1156,9 +1163,28 @@ ApplicationWindow {
                     onFgColChanged: emblemCanvas.requestPaint()
                     onBgColChanged: emblemCanvas.requestPaint()
 
+                    GlassMark {
+                        anchors.fill: parent
+                        light: origamiEmblem.markFrom
+                        sheets: theme.markSheets
+                        turn: origamiEmblem.rotPhase
+                        opacity: origamiEmblem.markFrom === origamiEmblem.markTo ? 0 : 1 - origamiEmblem.markMix
+                        scale: 1.0 + origamiEmblem.flashBoost * 0.055
+                    }
+                    GlassMark {
+                        anchors.fill: parent
+                        light: origamiEmblem.markTo
+                        sheets: theme.markSheets
+                        turn: origamiEmblem.rotPhase
+                        opacity: origamiEmblem.markMix
+                        scale: 1.0 + origamiEmblem.flashBoost * 0.055
+                    }
+
                     Canvas {
                         id: emblemCanvas
                         anchors.fill: parent
+                        opacity: origamiEmblem.opal
+                        visible: opacity > 0
                         Component.onCompleted: requestPaint()
                         onVisibleChanged: if (visible) requestPaint()
                         onPaint: {
@@ -1173,8 +1199,8 @@ ApplicationWindow {
                             const liftScale = 1.0 + flash * 0.055
                             const floatY = Math.sin(origamiEmblem.rotPhase * 2.0) * 0.35
 
-                            // Iridescent opal, or the wallpaper's light (MarkLight.js)
-                            const iridStops = origamiEmblem.markStops
+                            // The iridescent opal (MarkLight.js)
+                            const iridStops = Ml.iridescent
                             function iridColor(tVal, satScale, lightShift, alpha) {
                                 const t = ((tVal % 1.0) + 1.0) % 1.0
                                 const pos = t * (iridStops.length - 1)

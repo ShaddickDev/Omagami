@@ -71,21 +71,28 @@ BarWidget {
   readonly property bool drawsSpaces: part !== "mark"
 
   // Under the Omagami Prism theme the live wallpaper names the light it is
-  // showing, and the mark takes that light's colors, fading over with it.
+  // showing, and the mark becomes its glass in that light (GlassMark.qml),
+  // fading over when the light changes, as the wallpaper does.
   WatchedFile {
     id: markLightFile
     path: root.stateHome + "/omagami/mark-light"
   }
+  readonly property string markSheets: root.stateHome + "/omagami/mark"
   readonly property string markLight: Ml.lightName(markLightFile.text)
-  property var markFrom: Ml.stops(markLight)
-  property var markTo: markFrom
+  property string markFrom: ""
+  property string markTo: ""
   property real markMix: 1
-  readonly property var markStops: Ml.blend(markFrom, markTo, markMix)
   onMarkLightChanged: {
-    markFrom = markStops
-    markTo = Ml.stops(markLight)
+    markFrom = markMix < 0.5 ? markFrom : markTo
+    markTo = markLight
     markMix = 0
     markFade.restart()
+  }
+  Component.onCompleted: {
+    markFade.stop()
+    markFrom = markLight
+    markTo = markLight
+    markMix = 1
   }
   NumberAnimation {
     id: markFade
@@ -600,18 +607,37 @@ BarWidget {
       readonly property real sheen: root.sheenPhase
       readonly property real flash: root.flashBoost
       readonly property bool active: root.panelOpen
-      readonly property var palette: root.markStops
+      readonly property real opal: Ml.opalShare(root.markFrom, root.markTo, root.markMix)
 
       onInkColorChanged: origamiCanvas.requestPaint()
       onRotChanged: origamiCanvas.requestPaint()
       onActiveChanged: origamiCanvas.requestPaint()
-      onPaletteChanged: origamiCanvas.requestPaint()
+      onOpalChanged: origamiCanvas.requestPaint()
+
+      GlassMark {
+        anchors.fill: parent
+        light: root.markFrom
+        sheets: root.markSheets
+        turn: root.rotPhase
+        opacity: root.markFrom === root.markTo ? 0 : 1 - root.markMix
+        scale: 1.0 + root.flashBoost * 0.055
+      }
+      GlassMark {
+        anchors.fill: parent
+        light: root.markTo
+        sheets: root.markSheets
+        turn: root.rotPhase
+        opacity: root.markMix
+        scale: 1.0 + root.flashBoost * 0.055
+      }
       onWidthChanged: origamiCanvas.requestPaint()
       onHeightChanged: origamiCanvas.requestPaint()
 
       Canvas {
         id: origamiCanvas
         anchors.fill: parent
+        opacity: origamiWrap.opal
+        visible: opacity > 0
         renderStrategy: Canvas.Cooperative
         Component.onCompleted: requestPaint()
         onAvailableChanged: if (available) requestPaint()
@@ -629,7 +655,7 @@ BarWidget {
           var flash = origamiWrap.flash
           var liftScale = 1.0 + flash * 0.055
 
-          var iridStops = origamiWrap.palette
+          var iridStops = Ml.iridescent
           function iridColor(tVal, lightShift, alpha) {
             var t = ((tVal % 1.0) + 1.0) % 1.0
             var pos = t * (iridStops.length - 1)

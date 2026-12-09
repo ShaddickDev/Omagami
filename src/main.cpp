@@ -562,6 +562,8 @@ int main(int argc, char *argv[]) {
             return runPrismWallpaper(argc, argv);
         if (arg == "--wallpaper-render")
             return renderPrismStill(argc, argv);
+        if (arg == "--mark-render")
+            return renderPrismMarks(argc, argv);
     }
 
     // One-shot CLI modes run headlessly with QCoreApplication + Backend::Mode::Cli

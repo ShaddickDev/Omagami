@@ -866,6 +866,10 @@ private slots:
         QVERIFY(!markLight.isEmpty());
         QCOMPARE(read(root + "/share/shell-plugin/MarkLight.js"), markLight);
         QCOMPARE(read(root + "/share/shell-widget/MarkLight.js"), markLight);
+        const QString glassMark = read(root + "/src/components/GlassMark.qml");
+        QVERIFY(!glassMark.isEmpty());
+        QCOMPARE(read(root + "/share/shell-plugin/GlassMark.qml"), glassMark);
+        QCOMPARE(read(root + "/share/shell-widget/GlassMark.qml"), glassMark);
 
         QString widget = read(root + "/share/shell-widget/BarWidget.qml");
         widget.replace("moduleName: \"omagami.widget\"", "moduleName: \"omagami.bar\"");

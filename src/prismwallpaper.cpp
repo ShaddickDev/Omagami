@@ -32,6 +32,7 @@
 #include <QTimer>
 #include <QWheelEvent>
 #include <QColorSpace>
+#include <QCryptographicHash>
 #include <QHash>
 #include <algorithm>
 #include <cmath>
@@ -306,6 +307,8 @@ bool buildProgram(QOpenGLShaderProgram &program) {
         program.setUniformValue(qPrintable(QString("uSparks[%1]").arg(i)), sparkCorners()[i]);
     program.setUniformValue("uPos", stoneCentre() * kWorldPerScreen);
     program.setUniformValue("uExposure", 1.0f);
+    program.setUniformValue("uMark", 0);
+    program.setUniformValue("uLinePx", 1.0f);
     return true;
 }
 
@@ -800,6 +803,166 @@ void WallpaperController::readHyprland() {
 
 } // namespace
 
+namespace {
+
+constexpr int kMarkSuper = 4;        // rays per mark pixel, each way
+constexpr float kMarkPitch = 0.17f;  // the wallpaper's resting tilt
+// At 16 px the wallpaper's own exposure leaves the stone a dark smudge with a
+// bright point: lifted, it reads as clear, lit glass. Its edges, a pixel on a
+// stone some 500 high on the wallpaper, are a hairline here too.
+constexpr float kMarkExposure = 3.0f;
+constexpr float kMarkLine = 0.5f;
+
+QString markSheetDir() {
+    return qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omagami/mark";
+}
+
+// The frame: the stone, centred at the origin, over a whole turn, with room
+// for the sparks at its corners.
+void markFraming(QVector2D &centre, float &span) {
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    const QVector3D ro(0, 0, kCameraZ);
+    constexpr int grid = 240, turns = 24;
+    for (int k = 0; k < turns; ++k) {
+        const Rotation r = rotation(k * 2.0f * float(M_PI) / turns, kMarkPitch);
+        const QVector3D lro = rotateBack(r, ro);
+        for (int j = 0; j <= grid; ++j)
+            for (int i = 0; i <= grid; ++i) {
+                const float x = -0.4f + 0.8f * i / grid, y = -0.4f + 0.8f * j / grid;
+                if (!hitStone(lro, rotateBack(r, QVector3D(x, y, -kFocal).normalized())))
+                    continue;
+                x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+            }
+    }
+    centre = QVector2D((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
+    span = std::max(x1 - x0, y1 - y0) * 1.10f;
+}
+
+QByteArray markStamp() {
+    QFile source(":/wallpaper/prism.frag");
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    if (source.open(QIODevice::ReadOnly))
+        hash.addData(source.readAll());
+    hash.addData(QByteArray::number(kMarkFrames) + ' ' + QByteArray::number(kMarkColumns) + ' '
+                 + QByteArray::number(kMarkSize) + ' ' + QByteArray::number(kMarkSuper) + ' '
+                 + QByteArray::number(double(kMarkPitch)) + ' ' + QByteArray::number(double(kMarkExposure)) + ' '
+                 + QByteArray::number(double(kMarkLine)) + " v1");
+    return hash.result().toHex();
+}
+
+bool renderMarkSheets(const QString &dir) {
+    QSurfaceFormat format;
+    format.setVersion(3, 3);
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    QOpenGLContext context;
+    context.setFormat(format);
+    if (!context.create())
+        return false;
+    QOffscreenSurface surface;
+    surface.setFormat(context.format());
+    surface.create();
+    if (!context.makeCurrent(&surface))
+        return false;
+    auto *gl = context.extraFunctions();
+    QOpenGLShaderProgram program;
+    if (!buildProgram(program))
+        return false;
+
+    QVector2D centre;
+    float span = 1;
+    markFraming(centre, span);
+    program.setUniformValue("uMark", 1);
+    program.setUniformValue("uMarkCentre", centre);
+    program.setUniformValue("uMarkSpan", span);
+    program.setUniformValue("uLinePx", kMarkLine);
+    program.setUniformValue("uExposure", kMarkExposure);
+    program.setUniformValue("uPos", QVector2D(0, 0));
+
+    const int big = kMarkSize * kMarkSuper;
+    QOpenGLFramebufferObjectFormat fboFormat;
+    fboFormat.setInternalTextureFormat(0x8814 /* GL_RGBA32F */);
+    QOpenGLFramebufferObject fbo(QSize(big, big), fboFormat);
+    fbo.bind();
+    gl->glViewport(0, 0, big, big);
+    QOpenGLVertexArrayObject vao;
+    vao.create();
+    vao.bind();
+
+    QDir().mkpath(dir);
+    const int rows = (kMarkFrames + kMarkColumns - 1) / kMarkColumns;
+    std::vector<float> pixels(size_t(big) * big * 4);
+    constexpr float aspect = 16.0f / 9.0f;
+    for (int light = 0; light < LightCount; ++light) {
+        QImage sheet(kMarkSize * kMarkColumns, kMarkSize * rows, QImage::Format_RGBA8888_Premultiplied);
+        sheet.fill(Qt::transparent);
+        for (int f = 0; f < kMarkFrames; ++f) {
+            const float yaw = f * 2.0f * float(M_PI) / kMarkFrames;
+            ShaderInputs in;
+            in.rot = rotation(yaw, kMarkPitch);
+            in.time = 12.0f;
+            in.lightA = in.lightB = light;
+            in.aspect = aspect;
+            in.beam = traceBeam(in.rot, aspect);
+            steadyFan(yaw, aspect, in.beam.exit, in.fanRed, in.fanViolet);
+            setFrameUniforms(program, QSize(big, big), in);
+            gl->glDrawArrays(GL_TRIANGLES, 0, 3);
+            gl->glReadPixels(0, 0, big, big, GL_RGBA, GL_FLOAT, pixels.data());
+
+            const int ox = (f % kMarkColumns) * kMarkSize, oy = (f / kMarkColumns) * kMarkSize;
+            for (int y = 0; y < kMarkSize; ++y) {
+                uchar *row = sheet.scanLine(oy + kMarkSize - 1 - y) + ox * 4;
+                for (int x = 0; x < kMarkSize; ++x) {
+                    float sum[4] = {0, 0, 0, 0};
+                    for (int dy = 0; dy < kMarkSuper; ++dy)
+                        for (int dx = 0; dx < kMarkSuper; ++dx) {
+                            const float *p = &pixels[(size_t(y * kMarkSuper + dy) * big + (x * kMarkSuper + dx)) * 4];
+                            const float a = std::clamp(p[3], 0.0f, 1.0f);
+                            for (int c = 0; c < 3; ++c)
+                                sum[c] += std::clamp(p[c], 0.0f, 1.0f) * a;
+                            sum[3] += a;
+                        }
+                    const float n = float(kMarkSuper * kMarkSuper);
+                    for (int c = 0; c < 4; ++c)
+                        row[x * 4 + c] = uchar(std::clamp(std::lround(255.0f * sum[c] / n), 0L, 255L));
+                }
+            }
+        }
+        const QString path = dir + "/" + lightName(light) + ".png";
+        const QString temp = path + ".part";
+        if (!sheet.save(temp, "PNG") || (QFile::exists(path) && !QFile::remove(path)) || !QFile::rename(temp, path))
+            return false;
+    }
+    return true;
+}
+
+// Renders the sheets unless the ones there are from this shader and these sizes.
+void ensureMarkSheets() {
+    const QString dir = markSheetDir();
+    const QByteArray stamp = markStamp();
+    QFile stampFile(dir + "/stamp");
+    bool fresh = stampFile.open(QIODevice::ReadOnly) && stampFile.readAll().trimmed() == stamp;
+    stampFile.close();
+    for (int light = 0; fresh && light < LightCount; ++light)
+        fresh = QFileInfo::exists(dir + "/" + lightName(light) + ".png");
+    if (fresh || !renderMarkSheets(dir))
+        return;
+    QSaveFile out(dir + "/stamp");
+    if (out.open(QIODevice::WriteOnly)) {
+        out.write(stamp + '\n');
+        out.commit();
+    }
+}
+
+} // namespace
+
+int renderPrismMarks(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    const int at = args.indexOf("--mark-render");
+    const QString dir = at + 1 < args.size() ? args.at(at + 1) : markSheetDir();
+    return renderMarkSheets(dir) ? 0 : 1;
+}
+
 int runPrismWallpaper(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("omagami");
@@ -833,6 +996,7 @@ int runPrismWallpaper(int argc, char **argv) {
             std::signal(caught, SIG_DFL);
             std::raise(caught);
         });
+    ensureMarkSheets(); // before the light is published: the mark needs them
     controller.start();
     return app.exec();
 }

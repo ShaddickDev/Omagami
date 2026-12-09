@@ -29,6 +29,13 @@ uniform float uBeamHit;    // 1 when the beam meets the stone, 0 when it passes
 uniform int   uOutput;     // 0 SDR (tone-mapped sRGB), 1 HDR (linear scRGB)
 uniform float uExposure;
 
+// The mark: the stone alone, framed tight, on nothing (premultiplied alpha).
+// The app and the bar show it under the Omagami Prism theme.
+uniform int   uMark;
+uniform vec2  uMarkCentre; // screen units at the middle of the frame
+uniform float uMarkSpan;   // screen units across the frame's height
+uniform float uLinePx;     // the edges' width, in pixels
+
 const float CAM_Z = 6.0;
 const float FOCAL = 2.6;
 const vec3  IOR = vec3(1.500, 1.520, 1.548);
@@ -263,15 +270,16 @@ vec3 encodeSrgb(vec3 c) {
 
 void main() {
     vec2 frag = gl_FragCoord.xy;
-    vec2 sp = (frag - 0.5 * uRes) / uRes.y;
-    float px = 1.0 / uRes.y;
+    bool mark = uMark == 1;
+    float px = (mark ? uMarkSpan : 1.0) / uRes.y;
+    vec2 sp = (mark ? uMarkCentre : vec2(0.0)) + (frag - 0.5 * uRes) * px;
 
     gBeamDir = vec3(normalize(uEntry - uSource), 0.0);
     gFanMid = normalize(uFanA + uFanB);
     float beamWeight = (uLightA == DARK_SIDE ? 1.0 - uLightMix : 0.0) + (uLightB == DARK_SIDE ? uLightMix : 0.0);
     if (uLightA == DARK_SIDE && uLightB == DARK_SIDE) beamWeight = 1.0;
 
-    vec3 col = mix(backdrop(uLightA, sp), backdrop(uLightB, sp), uLightMix);
+    vec3 col = mark ? vec3(0.0) : mix(backdrop(uLightA, sp), backdrop(uLightB, sp), uLightMix);
 
     vec3 ro = vec3(0.0, 0.0, CAM_Z);
     vec3 rd = normalize(vec3(sp, -FOCAL));
@@ -283,7 +291,7 @@ void main() {
 
     // The Dark Side's beam and spectrum, hidden by the stone so they stop and
     // start exactly at its edges
-    if (beamWeight > 0.001 && !stone) {
+    if (beamWeight > 0.001 && !stone && !mark) {
         vec2 beamEnd = uBeamHit > 0.5 ? uEntry : uSource + normalize(uEntry - uSource) * 4.0;
         float db = segment(sp, uSource, beamEnd);
         col += beamWeight * vec3(1.0) * (6.0 * exp(-pow(db / (1.3 * px), 2.0)) + 0.35 * exp(-db / 0.006) + 0.05 * exp(-db / 0.03));
@@ -306,7 +314,7 @@ void main() {
 
         // The edges: the back ones straight through the glass, then the front
         // ones and the outline, as lines of light above white
-        float w = 1.2 * (CAM_Z / FOCAL) / uRes.y;
+        float w = uLinePx * 1.2 * (CAM_Z / FOCAL) * px;
         vec3 lb = lro + lrd * tOut;
         glass += vec3(1.0) * 0.9 * (1.0 - smoothstep(0.0, 1.4 * w, edgeDistance(lb, fOut) - 0.4 * w));
         glass += vec3(1.0) * 2.4 * (1.0 - smoothstep(0.0, 1.4 * w, edgeDistance(lp, fIn) - 0.6 * w));
@@ -315,7 +323,7 @@ void main() {
     }
 
     // Where the beam strikes: a star of light
-    if (beamWeight > 0.001 && uBeamHit > 0.5) {
+    if (beamWeight > 0.001 && uBeamHit > 0.5 && !mark) {
         vec2 d = sp - uEntry;
         float star = exp(-abs(d.x) / 0.010) * exp(-abs(d.y) / (1.2 * px)) + exp(-abs(d.y) / 0.010) * exp(-abs(d.x) / (1.2 * px));
         col += beamWeight * vec3(1.0) * (star * 1.2 + 6.0 * exp(-length(d) / 0.0018) + 0.08 * exp(-length(d) / 0.012));
@@ -338,7 +346,12 @@ void main() {
     }
 
     col *= uExposure;
-    if (uOutput == 1) {
+    if (mark) {
+        // Glass is opaque here; the sparks around it are light added over
+        // whatever is behind, so their alpha is their brightness.
+        vec3 c = encodeSrgb(aces(col));
+        fragColor = vec4(c, stone ? 1.0 : max(c.r, max(c.g, c.b)));
+    } else if (uOutput == 1) {
         fragColor = vec4(col, 1.0);                    // scRGB: 1.0 is SDR white
     } else {
         vec3 c = encodeSrgb(aces(col));

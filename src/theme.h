@@ -31,6 +31,8 @@ class Theme : public QObject {
     // The light the Prism wallpaper is showing under the Omagami Prism theme
     // (dark-side, studio, aurora, ember or neon), or empty: the mark's colors.
     Q_PROPERTY(QString markLight READ markLight NOTIFY markLightChanged)
+    // Where the wallpaper renders the mark in each light (GlassMark.qml)
+    Q_PROPERTY(QString markSheets READ markSheets CONSTANT)
 
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
@@ -50,6 +52,7 @@ public:
     int radius() const { return m_radius; }
     int borderSize() const { return m_borderSize; }
     QString markLight() const { return m_markLight; }
+    QString markSheets() const;
     void refreshRounding();
 
     struct Palette {

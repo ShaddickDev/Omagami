@@ -368,6 +368,8 @@ void Theme::watchStationConfig() {
             m_stationWatcher.addPath(path);
 }
 
+QString Theme::markSheets() const { return QFileInfo(m_markLightFile).absolutePath() + "/mark"; }
+
 void Theme::reload() {
     const auto paths = m_watcher.files() + m_watcher.directories();
     if (!paths.isEmpty())
