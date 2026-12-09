@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QImage>
@@ -34,6 +35,8 @@
 #include <QHash>
 #include <algorithm>
 #include <cmath>
+#include <csignal>
+#include <unistd.h>
 #include <vector>
 
 namespace PrismScene {
@@ -256,6 +259,21 @@ QString stateCurrent() {
     return qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omarchy/current";
 }
 
+// Where the light being shown is published, for the Omagami mark in the app
+// and on the bar to take its colors (MarkLight.js). Removed on quit.
+QString markLightPath() {
+    return qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omagami/mark-light";
+}
+
+void publishLight(int light) {
+    QDir().mkpath(QFileInfo(markLightPath()).absolutePath());
+    QSaveFile file(markLightPath());
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(lightName(light).toUtf8() + '\n');
+        file.commit();
+    }
+}
+
 struct ShaderInputs {
     Rotation rot;
     float time = 0;
@@ -391,6 +409,7 @@ private:
     QHash<QString, bool> m_hdrByScreen;
     QHash<QString, bool> m_coveredByScreen;
     int m_light = DarkSide;
+    bool m_published = false;
     QFileSystemWatcher m_watcher;
     QTimer m_themeDebounce;
     QTimer m_hyprDebounce;
@@ -691,6 +710,10 @@ void WallpaperController::readTheme() {
     }
     const QString background = QFileInfo(current + "/background").canonicalFilePath();
     const int light = lightForBackground(background);
+    if (light != m_light || !m_published) {
+        m_published = true;
+        publishLight(light);
+    }
     if (light != m_light) {
         m_light = light;
         for (const QPointer<PrismView> &view : std::as_const(m_views))
@@ -801,6 +824,15 @@ int runPrismWallpaper(int argc, char **argv) {
         return 0;
 
     WallpaperController controller(requireTheme);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] { QFile::remove(markLightPath()); });
+    // Killed (pkill, a logout): take the light with it, so the mark goes back to its own colors
+    static const QByteArray markLightFile = QFile::encodeName(markLightPath());
+    for (int sig : {SIGTERM, SIGINT, SIGHUP})
+        std::signal(sig, [](int caught) {
+            ::unlink(markLightFile.constData());
+            std::signal(caught, SIG_DFL);
+            std::raise(caught);
+        });
     controller.start();
     return app.exec();
 }

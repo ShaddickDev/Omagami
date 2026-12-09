@@ -28,6 +28,9 @@ if [[ -n $OMAGAMI_BIN ]]; then
   # file in the theme), and quits by itself when a theme without one is set.
   if [[ -f $STATE_HOME/omarchy/current/theme/omagami-wallpaper ]]; then
     setsid -f "$OMAGAMI_BIN" --wallpaper >/dev/null 2>&1 </dev/null || true
+  else
+    # No Prism light under other themes: the mark keeps its own colors
+    rm -f "$STATE_HOME/omagami/mark-light"
   fi
 fi
 

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "Interaction.js" as Ix
+import "MarkLight.js" as Ml
 import "components"
 import "pages"
 
@@ -1125,6 +1126,29 @@ ApplicationWindow {
                         }
                     }
 
+                    // Under the Omagami Prism theme the mark takes the colors of
+                    // the light the wallpaper is showing, fading over with it.
+                    readonly property string markLight: Ml.lightName(theme.markLight)
+                    property var markFrom: Ml.stops(markLight)
+                    property var markTo: markFrom
+                    property real markMix: 1
+                    readonly property var markStops: Ml.blend(markFrom, markTo, markMix)
+                    onMarkLightChanged: {
+                        markFrom = markStops
+                        markTo = Ml.stops(markLight)
+                        markMix = 0
+                        markFade.restart()
+                    }
+                    onMarkStopsChanged: emblemCanvas.requestPaint()
+                    NumberAnimation {
+                        id: markFade
+                        target: origamiEmblem
+                        property: "markMix"
+                        from: 0
+                        to: 1
+                        duration: window.motion(Ix.lightFade)
+                    }
+
                     readonly property color accentCol: theme.accent
                     readonly property color fgCol: theme.foreground
                     readonly property color bgCol: theme.background
@@ -1149,17 +1173,8 @@ ApplicationWindow {
                             const liftScale = 1.0 + flash * 0.055
                             const floatY = Math.sin(origamiEmblem.rotPhase * 2.0) * 0.35
 
-                            // Seamless pearlescent iridescent opal palette
-                            const iridStops = [
-                                [174, 0.86, 0.72], // mint aqua
-                                [198, 0.90, 0.70], // ice cyan
-                                [228, 0.86, 0.68], // periwinkle sapphire
-                                [268, 0.84, 0.70], // opal violet
-                                [318, 0.86, 0.72], // iridescent rose
-                                [350, 0.84, 0.76], // pearl blush
-                                [38,  0.86, 0.74], // champagne gold
-                                [174, 0.86, 0.72]  // exact wrap
-                            ]
+                            // Iridescent opal, or the wallpaper's light (MarkLight.js)
+                            const iridStops = origamiEmblem.markStops
                             function iridColor(tVal, satScale, lightShift, alpha) {
                                 const t = ((tVal % 1.0) + 1.0) % 1.0
                                 const pos = t * (iridStops.length - 1)

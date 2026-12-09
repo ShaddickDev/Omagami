@@ -69,7 +69,9 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
       m_omagamiSettings(directory.isEmpty()
                             ? QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
                                   + "/omagami/settings.json"
-                            : QString()) {
+                            : QString()),
+      // Beside omarchy/current: ~/.local/state/omagami/mark-light
+      m_markLightFile(QDir::cleanPath(QFileInfo(m_directory).absolutePath() + "/../omagami/mark-light")) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -377,12 +379,23 @@ void Theme::reload() {
     QString ancestor = m_directory;
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
+    const QString markDir = QFileInfo(m_markLightFile).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
-                           m_directory + "/theme", m_directory + "/theme/colors.toml"};
+                           m_directory + "/theme", m_directory + "/theme/colors.toml",
+                           QFileInfo(markDir).absolutePath(), markDir, m_markLightFile};
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
             m_watcher.addPath(path);
+
+    QString markLight;
+    QFile markFile(m_markLightFile);
+    if (markFile.open(QIODevice::ReadOnly))
+        markLight = QString::fromUtf8(markFile.readAll()).trimmed().toLower();
+    if (markLight != m_markLight) {
+        m_markLight = markLight;
+        emit markLightChanged();
+    }
 
     const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;

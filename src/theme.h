@@ -28,6 +28,9 @@ class Theme : public QObject {
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
     Q_PROPERTY(int borderSize READ borderSize NOTIFY changed)
+    // The light the Prism wallpaper is showing under the Omagami Prism theme
+    // (dark-side, studio, aurora, ember or neon), or empty: the mark's colors.
+    Q_PROPERTY(QString markLight READ markLight NOTIFY markLightChanged)
 
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
@@ -46,6 +49,7 @@ public:
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
     int borderSize() const { return m_borderSize; }
+    QString markLight() const { return m_markLight; }
     void refreshRounding();
 
     struct Palette {
@@ -57,6 +61,7 @@ public:
 signals:
     void changed();
     void paletteChanged();
+    void markLightChanged();
 
 private:
     static QColor readable(const QColor &start, const QList<QPair<QColor, double>> &needs,
@@ -69,6 +74,8 @@ private:
     QString m_directory;
     QString m_stationConfig;
     QString m_omagamiSettings;
+    QString m_markLightFile;
+    QString m_markLight;
     QHash<QString, QColor> m_colors;
     QVariantMap m_colorsMap;
     QColor m_accentForeground;

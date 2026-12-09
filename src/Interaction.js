@@ -11,6 +11,7 @@ var short = 150     // toggles, chips, selection moving, tooltips
 var medium = 240    // cards, page change, popup enter, canvas pans
 var long = 360      // panel fold-out; the most any UI motion takes
 var busyLoop = 1100 // one sweep of an unknown-length progress bar (only under Full)
+var lightFade = 1200 // the mark changing light with the Prism wallpaper: ambient, in step with its fade
 
 // Exits run faster than entrances, so dismissing never feels sluggish.
 // Under Reduced motion, fold and crease become a plain fade this long.

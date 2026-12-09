@@ -6,6 +6,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Interaction.js" as Ix
+import "MarkLight.js" as Ml
 
 BarWidget {
   id: root
@@ -68,6 +69,32 @@ BarWidget {
   property string part: "both"
   readonly property bool drawsMark: part !== "spaces"
   readonly property bool drawsSpaces: part !== "mark"
+
+  // Under the Omagami Prism theme the live wallpaper names the light it is
+  // showing, and the mark takes that light's colors, fading over with it.
+  WatchedFile {
+    id: markLightFile
+    path: root.stateHome + "/omagami/mark-light"
+  }
+  readonly property string markLight: Ml.lightName(markLightFile.text)
+  property var markFrom: Ml.stops(markLight)
+  property var markTo: markFrom
+  property real markMix: 1
+  readonly property var markStops: Ml.blend(markFrom, markTo, markMix)
+  onMarkLightChanged: {
+    markFrom = markStops
+    markTo = Ml.stops(markLight)
+    markMix = 0
+    markFade.restart()
+  }
+  NumberAnimation {
+    id: markFade
+    target: root
+    property: "markMix"
+    from: 0
+    to: 1
+    duration: Style.duration(Ix.lightFade)
+  }
 
   readonly property int chipRadius: Math.min(Style.space(4), Style.cornerRadius)
 
@@ -556,7 +583,7 @@ BarWidget {
   implicitWidth: root.vertical ? root.barSize : stripLayout.implicitWidth
   implicitHeight: root.vertical ? stripLayout.implicitHeight : root.barSize
 
-  // Continuously rotating iridescent origami prism diamond emblem (side view) with rigid 3D facets & glossy reflection.
+  // Continuously rotating origami prism diamond emblem (side view) with rigid 3D facets & glossy reflection.
   Component {
     id: origamiIconComponent
     Item {
@@ -573,10 +600,12 @@ BarWidget {
       readonly property real sheen: root.sheenPhase
       readonly property real flash: root.flashBoost
       readonly property bool active: root.panelOpen
+      readonly property var palette: root.markStops
 
       onInkColorChanged: origamiCanvas.requestPaint()
       onRotChanged: origamiCanvas.requestPaint()
       onActiveChanged: origamiCanvas.requestPaint()
+      onPaletteChanged: origamiCanvas.requestPaint()
       onWidthChanged: origamiCanvas.requestPaint()
       onHeightChanged: origamiCanvas.requestPaint()
 
@@ -600,16 +629,7 @@ BarWidget {
           var flash = origamiWrap.flash
           var liftScale = 1.0 + flash * 0.055
 
-          var iridStops = [
-            [174, 0.86, 0.72],
-            [198, 0.90, 0.70],
-            [228, 0.86, 0.68],
-            [268, 0.84, 0.70],
-            [318, 0.86, 0.72],
-            [350, 0.84, 0.76],
-            [38,  0.86, 0.74],
-            [174, 0.86, 0.72]
-          ]
+          var iridStops = origamiWrap.palette
           function iridColor(tVal, lightShift, alpha) {
             var t = ((tVal % 1.0) + 1.0) % 1.0
             var pos = t * (iridStops.length - 1)

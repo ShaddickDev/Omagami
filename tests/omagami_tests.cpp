@@ -621,6 +621,24 @@ private slots:
         QVERIFY(theme.light());
     }
 
+    void themeFollowsTheWallpapersLight() {
+        // The Prism wallpaper publishes its light beside omarchy/current; the
+        // app's mark reads it live and goes back to its own colors when it goes.
+        QTemporaryDir dir;
+        const QString current = dir.path() + "/omarchy/current";
+        QVERIFY(QDir().mkpath(current + "/theme"));
+        QVERIFY(QDir().mkpath(dir.path() + "/omagami"));
+        QVERIFY(write(dir.path() + "/omagami/mark-light", "aurora\n"));
+        Theme theme(current);
+        QCOMPARE(theme.markLight(), QString("aurora"));
+        QSignalSpy spy(&theme, &Theme::markLightChanged);
+        QVERIFY(write(dir.path() + "/omagami/mark-light", "ember\n"));
+        QTRY_COMPARE(theme.markLight(), QString("ember"));
+        QVERIFY(QFile::remove(dir.path() + "/omagami/mark-light"));
+        QTRY_COMPARE(theme.markLight(), QString());
+        QVERIFY(spy.count() >= 2);
+    }
+
     void themeAccentTextEnsuresContrast() {
         auto relLum = [](const QColor &c) {
             auto lin = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
@@ -844,6 +862,10 @@ private slots:
         QVERIFY(!tokens.isEmpty());
         QCOMPARE(read(root + "/share/shell-plugin/Interaction.js"), tokens);
         QCOMPARE(read(root + "/share/shell-widget/Interaction.js"), tokens);
+        const QString markLight = read(root + "/src/MarkLight.js");
+        QVERIFY(!markLight.isEmpty());
+        QCOMPARE(read(root + "/share/shell-plugin/MarkLight.js"), markLight);
+        QCOMPARE(read(root + "/share/shell-widget/MarkLight.js"), markLight);
 
         QString widget = read(root + "/share/shell-widget/BarWidget.qml");
         widget.replace("moduleName: \"omagami.widget\"", "moduleName: \"omagami.bar\"");
