@@ -319,8 +319,9 @@ ColumnLayout {
 
                         SettingSliderRow {
                             sliderEnabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
-                            title: themesPage.barMode === "island" ? qsTr("Unfolded length")
-                                : (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
+                            // The Island is as long as its widgets.
+                            visible: themesPage.barMode !== "island"
+                            title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
                                 ? qsTr("Bar length") : qsTr("Bar width")
                             valueText: qsTr("%1%").arg(themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100)
                             from: 15
@@ -354,20 +355,20 @@ ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     RelayLabel {
-                                        text: qsTr("Unfold")
+                                        text: qsTr("Player card")
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
                                     }
                                     RelayLabel {
                                         Layout.fillWidth: true
-                                        text: qsTr("When the island opens up to show all its widgets")
+                                        text: qsTr("When what's playing drops out of the island")
                                         font.pixelSize: 11
                                         color: window.subtleForeground
                                         wrapMode: Text.WordWrap
                                     }
                                 }
                                 DetentPicker {
-                                    name: qsTr("Unfold")
+                                    name: qsTr("Player card")
                                     objectName: "islandUnfold"
                                     implicitWidth: 252
                                     currentId: backend.islandOptions.unfold || "hover"
@@ -381,13 +382,6 @@ ColumnLayout {
                             }
 
                             SettingToggleRow {
-                                title: qsTr("Player card")
-                                subtitle: qsTr("When it unfolds, the island shows what's playing with its controls")
-                                checked: backend.islandOptions.card !== false
-                                onToggled: function(v) { backend.setIslandOption("card", v) }
-                            }
-
-                            SettingToggleRow {
                                 title: qsTr("Live activity")
                                 subtitle: qsTr("While folded, the cover and a level show when something plays")
                                 checked: backend.islandOptions.activity !== false
@@ -396,7 +390,7 @@ ColumnLayout {
 
                             RelayLabel {
                                 Layout.fillWidth: true
-                                text: qsTr("The island has its own widgets. Drag them on it like on the bar: the middle ones stay showing when it's folded. Drag the island itself to any edge, anywhere along it.")
+                                text: qsTr("The island has its own widgets and is as long as they are; drag them on it like on the bar. Notifications drop out of it as they arrive. Drag the island itself to any edge, anywhere along it.")
                                 font.pixelSize: 11
                                 color: window.subtleForeground
                                 wrapMode: Text.WordWrap

@@ -85,13 +85,47 @@ Item {
   }
   property bool islandClicked: false
   property bool islandHovered: false
-  readonly property bool islandOpen: island && ((islandUnfold === "hover" && islandHovered)
-    || (islandUnfold === "click" && islandClicked)
-    || !!dragSource || barDragActive || resizing || !!activePopout)
+  // The island never stretches: it is as long as its widgets. What it has
+  // to say drops out of it, at its own width: a notification as it
+  // arrives, or the player card when pointed at (or clicked).
+  readonly property string islandExpansion: {
+    if (!island || dragSource || barDragActive || resizing) return ""
+    if (islandNote) return "note"
+    var asked = (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
+    return asked && islandCardShown ? "media" : ""
+  }
+  readonly property bool islandOpen: islandExpansion !== ""
+  // Kept through the fold back, so the content fades with the island.
+  property string islandShowing: ""
+  onIslandExpansionChanged: if (islandExpansion !== "") islandShowing = islandExpansion
   function islandPointer(inside) {
     if (inside) { islandLeaveTimer.stop(); if (!islandHovered) islandDwellTimer.restart() }
     else { islandDwellTimer.stop(); if (islandHovered) islandLeaveTimer.restart() }
   }
+  // Pointing at a notification holds it, as hovering the deck does.
+  readonly property bool islandHolding: island && islandHovered && !!islandNote
+  onIslandHoldingChanged: Quickshell.execDetached(["omarchy-shell", "-q", "notifications", "islandHold", islandHolding ? "true" : "false"])
+  function islandNoteCall(method, args) {
+    Quickshell.execDetached(["omarchy-shell", "-q", "notifications", method].concat(args || []))
+  }
+
+  // Notifications, handed over by the notification daemon while the bar is
+  // the Island (it hides its own cards then, and keeps the rest: timers,
+  // actions, history).
+  WatchedFile {
+    id: islandNotesFile
+    path: root.island ? Quickshell.env("HOME") + "/.local/state/omagami/island-notifications.json" : ""
+  }
+  readonly property var islandNotes: {
+    if (!island) return []
+    try {
+      var doc = JSON.parse(String(islandNotesFile.text || "{}"))
+      return doc && doc.island === true && Array.isArray(doc.items) ? doc.items : []
+    } catch (e) {
+      return []
+    }
+  }
+  readonly property var islandNote: islandNotes.length > 0 ? islandNotes[0] : null
   // A short dwell, so sweeping past the island on the way to something
   // else never unfolds it; a longer grace on leaving, so it never snaps
   // shut under a pointer that slipped off for a moment.
@@ -122,7 +156,9 @@ Item {
   }
   // How far the open island reaches past the bar row for its card.
   readonly property int islandCardSize: vertical ? 340 : 84
+  readonly property int islandNoteSize: vertical ? 340 : 92
   readonly property bool islandCardShown: island && islandCard && islandCardPlayer !== null
+  readonly property int islandExtraSize: islandShowing === "note" ? islandNoteSize : islandCardSize
   // While an edge is dragged, the size being shown: the length in pixels
   // (smooth, not in whole-percent steps) and the thickness. After release
   // they hold until the saved config says the same, so the bar never snaps
@@ -224,7 +260,7 @@ Item {
   // the rest is transparent and click-through), so changing the bar's height
   // or style animates in place instead of resizing the surface.
   readonly property int maxPanelThickness: island
-    ? Math.max(80 + Math.round(Style.space(8)), barSize + islandCardSize + 2)
+    ? Math.max(80 + Math.round(Style.space(8)), barSize + Math.max(islandCardSize, islandNoteSize) + 2)
     : 80 + Math.round(Style.space(8))
   readonly property int reservedThickness: barHidden || !targetScreen ? 0
     : (frozenReserve >= 0 ? frozenReserve : panelThickness)
@@ -1937,24 +1973,15 @@ Item {
 
     // Island geometry, along the bar. The content is always laid out at the
     // full length; the island is a window onto it that slides open.
-    readonly property int fullLength: Math.min(screenLength, effectiveLength)
-    readonly property real clusterStart: {
-      var c = root.vertical ? centerSection.y : centerSection.x
-      if (centerBeginRaw > 0) c = root.vertical ? centerBeginSection.y : centerBeginSection.x
-      return c
-    }
-    readonly property real clusterEnd: {
-      if (centerEndRaw > 0) return root.vertical ? centerEndSection.y + centerEndSection.height : centerEndSection.x + centerEndSection.width
-      return root.vertical ? centerSection.y + centerSection.height : centerSection.x + centerSection.width
-    }
-    // With nothing in the centre the island has no face of its own, so it
-    // stays open as a plain notch bar.
-    readonly property bool islandHasFace: centerTotalSpan > 0
+    // The Island is as long as what it holds (and its live activity).
+    readonly property int islandLength: Math.min(screenLength, Math.max(220,
+      (root.dragSource && lockedLength > 0 ? Math.max(lockedLength - activitySpan * 2, minContentLength) : minContentLength)
+      + activitySpan * 2))
+    readonly property int fullLength: root.island ? islandLength : Math.min(screenLength, effectiveLength)
     readonly property int islandArt: Math.max(12, Math.round(root.barSize * 0.62))
-    readonly property int activitySpan: root.islandMedia ? islandArt + Style.space(8) : 0
-    readonly property int compactLength: Math.min(fullLength, Math.ceil(edgeMargin * 2 + (clusterEnd - clusterStart) + activitySpan * 2))
-    // 0 = folded to the face, 1 = the whole bar.
-    property real islandT: !root.island || root.islandOpen || !islandHasFace ? 1 : 0
+    readonly property int activitySpan: root.island && root.islandMedia ? islandArt + Style.space(8) : 0
+    // 0 = just the island, 1 = what it says has dropped out of it.
+    property real islandT: root.islandOpen ? 1 : 0
     Behavior on islandT {
       enabled: barWindow.initialRevealed
       NumberAnimation {
@@ -1962,19 +1989,10 @@ Item {
         easing.type: Easing.OutCubic
       }
     }
-    readonly property real surfaceLength: root.island
-      ? compactLength + (fullLength - compactLength) * islandT
-      : fullLength
-    // Where the content sits inside the island: its cluster centred while
-    // folded, the plain margin once open.
-    readonly property real contentOffset: {
-      if (!root.island) return edgeMargin
-      var folded = surfaceLength / 2 - (clusterStart + clusterEnd) / 2
-      return folded + (edgeMargin - folded) * islandT
-    }
+    readonly property real surfaceLength: fullLength
+    readonly property real contentOffset: edgeMargin + activitySpan
     readonly property int shoulder: Math.min(Style.space(10), Math.round(root.barSize / 2))
-    // The card grows out past the row as the island opens.
-    readonly property real cardExtra: root.islandCardShown ? root.islandCardSize * islandT : 0
+    readonly property real cardExtra: root.island ? root.islandExtraSize * islandT : 0
     // The island's middle along its edge, kept so the open island fits.
     readonly property real islandCentre: {
       var half = fullLength / 2 + shoulder
@@ -2160,7 +2178,7 @@ Item {
       // and left/right changes GridLayout.flow in place with zero SlotHost teardown.
       Item {
         id: contentArea
-        readonly property real span: barWindow.fullLength - barWindow.edgeMargin * 2
+        readonly property real span: barWindow.fullLength - barWindow.edgeMargin * 2 - barWindow.activitySpan * 2
         x: root.vertical ? (root.position === "right" ? parent.width - root.barSize : 0) : barWindow.contentOffset
         y: root.vertical ? barWindow.contentOffset : (root.position === "bottom" ? parent.height - root.barSize : 0)
         width: root.vertical ? root.barSize : span
@@ -2169,8 +2187,6 @@ Item {
         GridLayout {
           id: leftSection
           // Folded away with the island; back in as it opens.
-          opacity: root.island ? Math.max(0, barWindow.islandT * 1.6 - 0.6) : 1
-          enabled: !root.island || barWindow.islandT > 0.6
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
           rowSpacing: 0
           columnSpacing: 0
@@ -2288,8 +2304,6 @@ Item {
         GridLayout {
           id: rightSection
           // Folded away with the island; back in as it opens.
-          opacity: root.island ? Math.max(0, barWindow.islandT * 1.6 - 0.6) : 1
-          enabled: !root.island || barWindow.islandT > 0.6
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
           rowSpacing: 0
           columnSpacing: 0
@@ -2317,9 +2331,15 @@ Item {
       // the bar's own widgets take over.
       Item {
         id: islandActivity
-        anchors.fill: parent
+        // On the island's own row, whatever drops out of it.
+        x: root.vertical && root.position === "right" ? parent.width - root.barSize : 0
+        y: !root.vertical && root.position === "bottom" ? parent.height - root.barSize : 0
+        width: root.vertical ? root.barSize : parent.width
+        height: root.vertical ? parent.height : root.barSize
         z: 20
-        readonly property real shown: root.islandMedia ? Math.max(0, 1 - barWindow.islandT * 1.8) : 0
+        // Steps aside while the player card itself is out.
+        readonly property real shown: root.islandMedia
+          ? (root.islandShowing === "media" ? Math.max(0, 1 - barWindow.islandT * 1.8) : 1) : 0
         visible: shown > 0.01
         opacity: shown
         readonly property int art: barWindow.islandArt
@@ -2417,7 +2437,7 @@ Item {
       Item {
         id: islandCardZone
         readonly property int size: root.islandCardSize
-        visible: root.islandCardShown && barWindow.islandT > 0.01
+        visible: root.islandShowing === "media" && root.islandCardShown && barWindow.islandT > 0.01
         opacity: Math.max(0, barWindow.islandT * 2 - 1)
         enabled: barWindow.islandT > 0.8
         x: !root.vertical ? 0 : (root.position === "left" ? root.barSize : parent.width - root.barSize - size)
@@ -2564,6 +2584,204 @@ Item {
               Accessible.name: islandControl.big ? (islandCardZone.playing ? "Pause" : "Play") : islandControl.modelData.label
               Accessible.onPressAction: islandControl.act()
             }
+          }
+        }
+      }
+
+      // A notification, dropping out of the island at the island's own
+      // width. Click it to open what it is about; its buttons and the close
+      // mark act on it in the notification daemon, which still owns it.
+      Item {
+        id: islandNoteZone
+        readonly property int size: root.islandNoteSize
+        readonly property var note: root.islandNote
+        // Held through the fold back, so it never blanks while closing.
+        property var shownNote: null
+        onNoteChanged: if (note) shownNote = note
+        readonly property var n: note || shownNote
+        visible: root.islandShowing === "note" && !!n && barWindow.islandT > 0.01
+        opacity: Math.max(0, barWindow.islandT * 2 - 1)
+        enabled: barWindow.islandT > 0.8 && !!note
+        x: !root.vertical ? 0 : (root.position === "left" ? root.barSize : parent.width - root.barSize - size)
+        y: root.vertical ? 0 : (root.position === "top" ? root.barSize : parent.height - root.barSize - size)
+        width: root.vertical ? size : parent.width
+        height: root.vertical ? parent.height : size
+        readonly property string key: n ? String(n.key || "") : ""
+
+        Rectangle {
+          color: Util.alpha(root.barForeground, 0.1)
+          x: root.vertical ? (root.position === "left" ? 0 : parent.width - 1) : Style.space(14)
+          y: root.vertical ? Style.space(14) : (root.position === "top" ? 0 : parent.height - 1)
+          width: root.vertical ? 1 : parent.width - Style.space(28)
+          height: root.vertical ? parent.height - Style.space(28) : 1
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: if (islandNoteZone.key) root.islandNoteCall("islandActivate", [islandNoteZone.key])
+        }
+
+        RowLayout {
+          anchors.fill: parent
+          anchors.leftMargin: Style.space(14)
+          anchors.rightMargin: Style.space(10)
+          anchors.topMargin: Style.space(10)
+          anchors.bottomMargin: Style.space(10)
+          spacing: Style.space(12)
+
+          // The picture it came with, else its app's icon, else its glyph.
+          ClippingRectangle {
+            id: noteIcon
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: 44
+            implicitHeight: 44
+            radius: 10
+            color: islandNoteZone.n && islandNoteZone.n.urgent ? Util.alpha(Commons.Color.urgent, 0.28) : Util.alpha(root.barForeground, 0.12)
+            readonly property string picture: {
+              var n = islandNoteZone.n
+              if (!n) return ""
+              var img = String(n.image || "")
+              if (img) return img.indexOf("/") === 0 ? "file://" + img : img
+              var icon = String(n.appIcon || "")
+              if (!icon) return ""
+              if (icon.indexOf("/") === 0) return "file://" + icon
+              return icon.indexOf("://") > 0 ? icon : "image://icon/" + icon
+            }
+            Image {
+              id: noteImage
+              anchors.fill: parent
+              anchors.margins: String(islandNoteZone.n && islandNoteZone.n.image || "") ? 0 : 6
+              source: noteIcon.picture
+              visible: status === Image.Ready
+              fillMode: Image.PreserveAspectCrop
+              sourceSize.width: 88
+              sourceSize.height: 88
+              asynchronous: true
+            }
+            Text {
+              anchors.centerIn: parent
+              visible: noteImage.status !== Image.Ready
+              text: islandNoteZone.n && islandNoteZone.n.glyph ? String(islandNoteZone.n.glyph) : "\u{F009A}"
+              font.family: root.fontFamily
+              font.pixelSize: 20
+              color: root.barForeground
+            }
+          }
+
+          ColumnLayout {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 1
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(6)
+              Text {
+                Layout.fillWidth: true
+                text: islandNoteZone.n ? String(islandNoteZone.n.app || "") : ""
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                color: Util.alpha(root.barForeground, 0.62)
+              }
+              // More waiting behind this one.
+              Text {
+                visible: root.islandNotes.length > 1
+                text: "+" + (root.islandNotes.length - 1)
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.weight: Font.DemiBold
+                color: Commons.Color.accent
+              }
+            }
+            Text {
+              Layout.fillWidth: true
+              text: islandNoteZone.n ? String(islandNoteZone.n.summary || "") : ""
+              elide: Text.ElideRight
+              textFormat: Text.PlainText
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              font.weight: Font.DemiBold
+              color: root.barForeground
+            }
+            Text {
+              Layout.fillWidth: true
+              visible: text.length > 0
+              text: islandNoteZone.n ? String(islandNoteZone.n.body || "") : ""
+              elide: Text.ElideRight
+              maximumLineCount: root.vertical ? 3 : 1
+              wrapMode: root.vertical ? Text.Wrap : Text.NoWrap
+              textFormat: Text.PlainText
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              color: Util.alpha(root.barForeground, 0.78)
+            }
+          }
+
+          // Its own buttons (two at most), then the close mark.
+          Repeater {
+            model: islandNoteZone.n && Array.isArray(islandNoteZone.n.deeds) ? islandNoteZone.n.deeds : []
+            delegate: Rectangle {
+              id: deedChip
+              required property var modelData
+              Layout.alignment: Qt.AlignVCenter
+              implicitWidth: Math.min(120, deedText.implicitWidth + Style.space(18))
+              implicitHeight: 28
+              radius: 14
+              color: deedArea.containsMouse ? Util.alpha(Commons.Color.accent, 0.32) : Util.alpha(Commons.Color.accent, 0.18)
+              Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+              Text {
+                id: deedText
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, 120 - Style.space(18))
+                text: String(deedChip.modelData.label || "")
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.weight: Font.DemiBold
+                color: root.barForeground
+              }
+              MouseArea {
+                id: deedArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.islandNoteCall("islandDeed", [islandNoteZone.key, String(deedChip.modelData.n)])
+              }
+              Accessible.role: Accessible.Button
+              Accessible.name: deedText.text
+              Accessible.onPressAction: root.islandNoteCall("islandDeed", [islandNoteZone.key, String(deedChip.modelData.n)])
+            }
+          }
+          Item {
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: 26
+            implicitHeight: 26
+            Rectangle {
+              anchors.fill: parent
+              radius: width / 2
+              color: closeArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent"
+              Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+            }
+            Text {
+              anchors.centerIn: parent
+              text: "\u{F0156}"
+              font.family: root.fontFamily
+              font.pixelSize: 14
+              color: Util.alpha(root.barForeground, 0.72)
+            }
+            MouseArea {
+              id: closeArea
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.islandNoteCall("islandDismiss", [islandNoteZone.key])
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Dismiss"
+            Accessible.onPressAction: root.islandNoteCall("islandDismiss", [islandNoteZone.key])
           }
         }
       }
@@ -2738,7 +2956,7 @@ Item {
       readonly property int thick: root.barSize
       readonly property int inset: root.island ? 0 : Style.space(6)
       // The Island lands as a notch where it is let go along the edge.
-      readonly property real islandLen: barWindow.compactLength
+      readonly property real islandLen: barWindow.fullLength
       readonly property real islandAt: {
         var len = vert ? parent.height : parent.width
         var p = vert ? root.barDragScreenY : root.barDragScreenX
