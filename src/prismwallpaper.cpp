@@ -305,26 +305,19 @@ void setFrameUniforms(QOpenGLShaderProgram &program, const QSize &pixels, const 
     program.setUniformValue("uOutput", in.output);
 }
 
-// The spectrum's edges, kept at least a little apart so it always reads as a fan.
-void widenFan(QVector2D &red, QVector2D &violet) {
-    constexpr float minimum = 0.11f;
-    float a = std::atan2(red.y(), red.x()), b = std::atan2(violet.y(), violet.x());
-    float span = std::remainder(b - a, 2.0f * float(M_PI));
-    if (std::abs(span) >= minimum)
-        return;
-    const float mid = a + span * 0.5f;
-    const float sign = span < 0 ? -1.0f : 1.0f;
-    a = mid - sign * minimum * 0.5f;
-    b = mid + sign * minimum * 0.5f;
-    red = QVector2D(std::cos(a), std::sin(a));
-    violet = QVector2D(std::cos(b), std::sin(b));
-}
-
-QVector2D turnToward(const QVector2D &from, const QVector2D &to, float amount) {
-    const float a = std::atan2(from.y(), from.x());
-    const float b = std::atan2(to.y(), to.x());
-    const float c = a + std::remainder(b - a, 2.0f * float(M_PI)) * amount;
-    return QVector2D(std::cos(c), std::sin(c));
+// The spectrum, steady as in the album: it leaves the stone's right-hand edge
+// bent a little below the beam, red above violet. The turning stone only sways
+// it and breathes its width, in step with its six facets passing the light.
+void steadyFan(float yaw, float aspect, QVector2D &apex, QVector2D &red, QVector2D &violet) {
+    const QVector2D heart = stoneCentre() + QVector2D(-0.02f, 0.0f);
+    const QVector2D beam = (heart - beamSource(aspect)).normalized();
+    const float facet = 6.0f * yaw;
+    const float mid = std::atan2(beam.y(), beam.x()) - 0.30f + 0.035f * std::sin(facet);
+    const float half = 0.062f + 0.010f * std::cos(facet);
+    red = QVector2D(std::cos(mid + half), std::sin(mid + half));
+    violet = QVector2D(std::cos(mid - half), std::sin(mid - half));
+    const QVector2D centre(std::cos(mid), std::sin(mid));
+    apex = heart - centre * 0.03f;   // behind the heart, so it has width where it leaves the stone
 }
 
 class WallpaperController;
@@ -374,8 +367,6 @@ private:
 
     int m_lightA = 0, m_lightB = 0;
     float m_lightMix = 0;
-    QVector2D m_fanRed{1, 0}, m_fanViolet{1, 0};
-    bool m_fanInitialised = false;
     QTimer m_idleFrame;
 };
 
@@ -525,21 +516,7 @@ void PrismView::paintGL() {
     in.lightMix = m_lightMix;
     in.aspect = float(pixels.width()) / std::max(1, pixels.height());
     in.beam = traceBeam(in.rot, in.aspect);
-    QVector2D red = in.beam.fanRed, violet = in.beam.fanViolet;
-    widenFan(red, violet);
-    if (!m_fanInitialised || dt <= 0) {
-        m_fanRed = red;
-        m_fanViolet = violet;
-        m_fanInitialised = true;
-    } else {
-        // Follow the stone, quickly but without a flicker when the beam
-        // changes faces
-        const float follow = 1.0f - std::exp(-dt * 18.0f);
-        m_fanRed = turnToward(m_fanRed, red, follow);
-        m_fanViolet = turnToward(m_fanViolet, violet, follow);
-    }
-    in.fanRed = m_fanRed;
-    in.fanViolet = m_fanViolet;
+    steadyFan(m_yaw, in.aspect, in.beam.exit, in.fanRed, in.fanViolet);
     in.output = m_hdr ? 1 : 0;
 
     m_program.bind();
@@ -883,9 +860,7 @@ int renderPrismStill(int argc, char **argv) {
     in.lightA = in.lightB = light;
     in.aspect = float(w) / h;
     in.beam = traceBeam(in.rot, in.aspect);
-    in.fanRed = in.beam.fanRed;
-    in.fanViolet = in.beam.fanViolet;
-    widenFan(in.fanRed, in.fanViolet);
+    steadyFan(yaw, in.aspect, in.beam.exit, in.fanRed, in.fanViolet);
     setFrameUniforms(program, big, in);
     gl->glDrawArrays(GL_TRIANGLES, 0, 3);
 
