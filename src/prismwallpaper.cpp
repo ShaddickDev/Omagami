@@ -1006,8 +1006,11 @@ void bumpIconRevision() {
             links = parts.at(1);
     }
     in.close();
-    writeFileAtomically(stateCurrent() + "/icons.revision",
-                        QByteArray::number(QDateTime::currentMSecsSinceEpoch() * 1000) + '\t' + links.toUtf8() + '\n');
+    // In place, as omarchy-theme-set-icons writes it: the shell watches this
+    // file, and a rename would leave it watching the old one
+    QFile out(stateCurrent() + "/icons.revision");
+    if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        out.write(QByteArray::number(QDateTime::currentMSecsSinceEpoch() * 1000) + '\t' + links.toUtf8() + '\n');
 }
 
 bool launcherIconIsGlass() {
