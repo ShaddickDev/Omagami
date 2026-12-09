@@ -1533,9 +1533,7 @@ ApplicationWindow {
                               : pages.currentIndex === 4 ? ["bar", "installed", "discover", "wallhaven"][window.themesTab] : ""
                 pages: [
                     { key: "home", label: qsTr("Home") },
-                    { caption: qsTr("Windows") },
                     { key: "spaces", label: qsTr("Spaces"), keys: "F1" },
-                    { caption: qsTr("Screen") },
                     { key: "displays", label: qsTr("Displays"), keys: "F2" },
                     { key: "themes", label: qsTr("Desktop"), keys: "F3", sectionsObjectName: "themesTabBar", sections: [
                         { key: "theme", label: qsTr("Theme"), objectName: "themesSectionTheme", children: ["installed", "discover", "wallhaven"] },
@@ -1544,7 +1542,6 @@ ApplicationWindow {
                         { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers", depth: 1 },
                         { key: "bar", label: qsTr("Bar & Dock"), objectName: "themesSectionBar" }
                     ] },
-                    { caption: qsTr("Omagami") },
                     { key: "settings", label: qsTr("Settings"), keys: "F4", sectionsObjectName: "settingsSections", sections: [
                         { key: "shortcuts", label: qsTr("Shortcuts"), objectName: "settingsTabShortcuts" },
                         { key: "appearance", label: qsTr("Appearance"), objectName: "settingsTabAppearance" },
