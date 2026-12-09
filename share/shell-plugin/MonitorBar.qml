@@ -2474,20 +2474,23 @@ Item {
         ? Util.alpha(root.accentColor, 0.22 + root.omagamiAccentTint * 0.45)
         : Util.alpha(Commons.Color.bar.text, root.glassy ? 0.18 : 0.14)
 
+      // The Island's size and place already move with islandT (and its own
+      // drag): a second animation here lags behind the first, so on the
+      // bottom or right edge the island lifts off its edge and snaps back.
       Behavior on width {
-        enabled: barWindow.canAnimateGeometry && !(root.island && !barWindow.surfaceVertical)
+        enabled: barWindow.canAnimateGeometry && !root.island
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on height {
-        enabled: barWindow.canAnimateGeometry && !(root.island && barWindow.surfaceVertical)
+        enabled: barWindow.canAnimateGeometry && !root.island
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on x {
-        enabled: barWindow.canAnimateGeometry && !(root.island && !barWindow.surfaceVertical)
+        enabled: barWindow.canAnimateGeometry && !root.island
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on y {
-        enabled: barWindow.canAnimateGeometry && !(root.island && barWindow.surfaceVertical)
+        enabled: barWindow.canAnimateGeometry && !root.island
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on radius {
