@@ -328,7 +328,6 @@ ColumnLayout {
 
                 // The Island: its own surface, apart from the bar.
                 SettingsCard {
-                    visible: backend.activeBarId === "omagami.bar"
                     objectName: "islandCard"
 
                     SettingToggleRow {
