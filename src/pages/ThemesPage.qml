@@ -133,21 +133,20 @@ ColumnLayout {
 
                 // Page title, then the one choice everything else depends on,
                 // always open.
-                RelayLabel {
-                    Layout.leftMargin: 2
-                    Layout.bottomMargin: 4
-                    text: qsTr("Bar")
-                    font.pixelSize: 22
-                    font.weight: Font.DemiBold
-                }
-                SpecimenPicker {
+                SettingsCard {
+                    RelayLabel {
+                        text: qsTr("Bar")
+                        font.pixelSize: 22
+                        font.weight: Font.DemiBold
+                    }
+                    SpecimenPicker {
                         name: qsTr("Status bar")
                         objectName: "barModeSelector"
                         Layout.fillWidth: true
                         currentId: themesPage.barMode === "default" ? "default" : "omagami"
                         items: [
-                            { key: "default", label: qsTr("Default bar"), glyph: "bar-default" },
-                            { key: "omagami", label: qsTr("Omagami bar"), glyph: "bar-omagami" }
+                            { key: "default", label: qsTr("Default"), glyph: "bar-default" },
+                            { key: "omagami", label: qsTr("Omagami"), glyph: "bar-omagami" }
                         ]
                         onPicked: function(value) {
                             if (value === "default" && themesPage.barMode !== "default")
@@ -156,16 +155,9 @@ ColumnLayout {
                                 backend.activateOmagamiBar()
                         }
                     }
-
-                // The Omagami bar: its menus, and the Island's sub-menu under Style.
-                RelayLabel {
-                    visible: barState.omagami
-                    Layout.topMargin: 10
-                    Layout.leftMargin: 2
-                    text: qsTr("Omagami bar")
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
                 }
+
+                // The Omagami bar's menus, and the Island's sub-menu under Style.
 
                 FoldCard {
                     visible: barState.omagami
@@ -309,14 +301,6 @@ ColumnLayout {
                 }
 
                 // Which displays all of the above applies to.
-                RelayLabel {
-                    visible: barState.omagami
-                    Layout.topMargin: 10
-                    Layout.leftMargin: 2
-                    text: qsTr("Displays")
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                }
                 SettingsCard {
                     visible: barState.omagami
 

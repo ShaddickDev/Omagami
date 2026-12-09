@@ -1272,14 +1272,6 @@ BarWidget {
         RowLayout {
           Layout.fillWidth: true
           spacing: Style.spacing.xs
-          Text {
-            text: strings.t("omagami.bar.mode.omagami")
-            textFormat: Text.PlainText
-            font.family: root.monoFont
-            font.pixelSize: Style.font.caption
-            font.weight: Font.DemiBold
-            color: Util.alpha(Commons.Color.popups.text, 0.72)
-          }
           Item { Layout.fillWidth: true }
           Text {
             visible: Quickshell.screens.length > 1 && root.allBarsMatch

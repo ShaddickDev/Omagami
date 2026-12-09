@@ -74,7 +74,9 @@ Item {
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
+                // Open, the choices say it themselves.
                 RelayLabel {
+                    visible: !fold.expanded
                     text: fold.summary
                     font.pixelSize: 12
                     font.weight: Font.Medium
