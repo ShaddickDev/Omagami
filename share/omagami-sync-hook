@@ -35,6 +35,34 @@ if [[ -n $OMAGAMI_BIN ]]; then
   fi
 fi
 
+# The Omagami Prism theme's screensaver shows OMAGAMI. The user's own
+# screensaver text is kept aside while the theme is set and put back after,
+# unless they changed it in the meantime.
+BRANDING_SAVER="$CONFIG_HOME/omarchy/branding/screensaver.txt"
+THEME_SAVER="$STATE_HOME/omarchy/current/theme/screensaver.txt"
+SAVER_STATE="$STATE_HOME/omagami/screensaver"
+if [[ -f $STATE_HOME/omarchy/current/theme/omagami-wallpaper && -f $THEME_SAVER ]]; then
+  mkdir -p "$SAVER_STATE" "$(dirname "$BRANDING_SAVER")"
+  if [[ ! -f $SAVER_STATE/backup.txt && ! -f $SAVER_STATE/backup.none ]]; then
+    if [[ -f $BRANDING_SAVER ]]; then
+      cp "$BRANDING_SAVER" "$SAVER_STATE/backup.txt"
+    else
+      : >"$SAVER_STATE/backup.none"
+    fi
+  fi
+  cp "$THEME_SAVER" "$BRANDING_SAVER"
+  cp "$THEME_SAVER" "$SAVER_STATE/applied.txt"
+elif [[ -f $SAVER_STATE/backup.txt || -f $SAVER_STATE/backup.none ]]; then
+  if [[ ! -f $BRANDING_SAVER ]] || cmp -s "$BRANDING_SAVER" "$SAVER_STATE/applied.txt"; then
+    if [[ -f $SAVER_STATE/backup.txt ]]; then
+      cp "$SAVER_STATE/backup.txt" "$BRANDING_SAVER"
+    else
+      rm -f "$BRANDING_SAVER"
+    fi
+  fi
+  rm -f "$SAVER_STATE/backup.txt" "$SAVER_STATE/backup.none" "$SAVER_STATE/applied.txt"
+fi
+
 read_mode() {
   local m="all"
   if [[ -f $MODE_FILE ]]; then

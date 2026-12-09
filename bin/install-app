@@ -101,7 +101,7 @@ done
 # its backgrounds unless the app has changed.
 theme_dir="$config/omarchy/themes/omagami-prism"
 mkdir -p "$theme_dir/backgrounds"
-install -m 644 "$share/theme/omagami-prism/colors.toml" "$share/theme/omagami-prism/omagami-wallpaper" "$theme_dir/"
+install -m 644 "$share/theme/omagami-prism/colors.toml" "$share/theme/omagami-prism/omagami-wallpaper" "$share/theme/omagami-prism/screensaver.txt" "$theme_dir/"
 if [[ ! -f $theme_dir/backgrounds/.rendered || $(<"$theme_dir/backgrounds/.rendered") != "$source_id" ]]; then
   n=1
   for spec in "dark-side 14 10" "studio 32 12" "aurora 8 14" "ember 22 9" "neon 40 12"; do

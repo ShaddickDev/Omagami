@@ -1767,6 +1767,29 @@ bool Backend::removeOmagami() {
         }
     }
 
+    // Put back the user's screensaver text if the Prism theme's OMAGAMI art is still in place.
+    {
+        const QString saverState = home + QStringLiteral("/.local/state/omagami/screensaver");
+        const QString branding = configRoot + QStringLiteral("/omarchy/branding/screensaver.txt");
+        const QString backup = saverState + QStringLiteral("/backup.txt");
+        const bool hadNone = QFileInfo::exists(saverState + QStringLiteral("/backup.none"));
+        if (QFileInfo::exists(backup) || hadNone) {
+            QFile applied(saverState + QStringLiteral("/applied.txt"));
+            QFile current(branding);
+            const bool untouched = !current.exists()
+                || (applied.open(QIODevice::ReadOnly) && current.open(QIODevice::ReadOnly)
+                    && applied.readAll() == current.readAll());
+            applied.close();
+            current.close();
+            if (untouched) {
+                QFile::remove(branding);
+                if (!hadNone)
+                    QFile::copy(backup, branding);
+            }
+        }
+        QDir(saverState).removeRecursively();
+    }
+
     const QStringList filesToRemove = {
         configRoot + QStringLiteral("/omarchy/hooks/theme-set.d/20-omagami-sync"),
         configRoot + QStringLiteral("/omarchy/hooks/post-boot.d/20-omagami-sync"),

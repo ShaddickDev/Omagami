@@ -45,7 +45,7 @@ install(FILES share/omagami.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applica
 install(FILES share/hyprland.lua DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
 install(PROGRAMS share/omagami-sync-hook DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
 install(FILES share/omagami.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
-install(FILES share/theme/omagami-prism/colors.toml share/theme/omagami-prism/omagami-wallpaper DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/theme/omagami-prism)
+install(FILES share/theme/omagami-prism/colors.toml share/theme/omagami-prism/omagami-wallpaper share/theme/omagami-prism/screensaver.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/theme/omagami-prism)
 install(FILES share/icons/papercraft/omagami.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/icons/papercraft)
 install(FILES share/icons/arcade/omagami.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/icons/arcade)
 install(DIRECTORY share/shell-plugin DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
