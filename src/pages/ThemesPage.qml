@@ -14,6 +14,31 @@ ColumnLayout {
     objectName: "themesPage"
     spacing: window.cardSpacing
 
+    // A group's heading, outside its card (with an optional note on the right).
+    component BarSection: RowLayout {
+        property alias text: sectionLabel.text
+        property string note: ""
+        Layout.fillWidth: true
+        Layout.topMargin: 6
+        Layout.leftMargin: 4
+        Layout.rightMargin: 4
+        Layout.bottomMargin: -4
+        spacing: 8
+        RelayLabel {
+            id: sectionLabel
+            Layout.fillWidth: true
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+        }
+        RelayLabel {
+            visible: parent.note.length > 0
+            text: parent.note
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            color: theme.accentText
+        }
+    }
+
     readonly property var selectedLive: window.selectedLiveMonitor()
     readonly property var selectedBar: selectedLive ? selectedLive.bar : null
     // Omagami bar, Default bar, or the Omagami bar running as the Island.
@@ -103,92 +128,10 @@ ColumnLayout {
                 width: parent.width
                 spacing: window.cardSpacing
 
-                // Which bar; Omagami's shape hangs from its own tile
-                SettingsCard {
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-
-                        RelayLabel {
-                            Layout.bottomMargin: 8
-                            text: qsTr("Status bar")
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                        }
-                        SpecimenPicker {
-                            id: barModePicker
-                            name: qsTr("Status bar")
-                            objectName: "barModeSelector"
-                            Layout.fillWidth: true
-                            currentId: themesPage.barMode === "default" ? "default" : "omagami"
-                            items: [
-                                { key: "default", label: qsTr("Default bar"), glyph: "bar-default" },
-                                { key: "omagami", label: qsTr("Omagami bar"), glyph: "bar-omagami" }
-                            ]
-                            onPicked: function(value) {
-                                if (value === "default" && themesPage.barMode !== "default")
-                                    backend.activateDefaultBar()
-                                else if (value === "omagami" && themesPage.barMode === "default")
-                                    backend.activateOmagamiBar()
-                            }
-                        }
-
-                        // Style belongs to the Omagami bar: it sits under that
-                        // tile only, joined to it by a short crease.
-                        RowLayout {
-                            visible: themesPage.barMode !== "default"
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            RelayLabel {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignBottom
-                                Layout.bottomMargin: 14
-                                Layout.rightMargin: 4
-                                horizontalAlignment: Text.AlignRight
-                                text: qsTr("Style")
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                                color: window.subtleForeground
-                            }
-                            ColumnLayout {
-                                // Exactly as wide as the Omagami bar tile above.
-                                Layout.fillWidth: false
-                                Layout.preferredWidth: Math.max(0, (barModePicker.width - 8) / 2)
-                                Layout.maximumWidth: Layout.preferredWidth
-                                spacing: 0
-                                Rectangle {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    implicitWidth: 1.5
-                                    implicitHeight: 10
-                                    color: Qt.alpha(theme.accentText, 0.75)
-                                }
-                                SpecimenPicker {
-                                    name: qsTr("Style")
-                                    objectName: "barStyleSelector"
-                                    dense: true
-                                    Layout.fillWidth: true
-                                    currentId: themesPage.barMode === "island" ? "island" : "pill"
-                                    items: [
-                                        { key: "island", label: qsTr("Island"), glyph: "bar-island" },
-                                        { key: "pill", label: qsTr("Pill"), glyph: "style-pill" }
-                                    ]
-                                    onPicked: function(value) {
-                                        if (value === "island" && themesPage.barMode !== "island")
-                                            backend.activateIslandBar()
-                                        else if (value === "pill" && themesPage.barMode === "island")
-                                            backend.activateOmagamiBar()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Which displays, then where the bar sits, how it looks, how long it is
-                SettingsCard {
-                    id: barLookCard
-                    visible: backend.activeBarId === "omagami.bar" && !!themesPage.selectedLive
+                // The bar's state, shared by the sections below.
+                QtObject {
+                    id: barState
+                    readonly property bool omagami: backend.activeBarId === "omagami.bar" && !!themesPage.selectedLive
                     readonly property bool multi: backend.monitors.length > 1
                     readonly property bool synced: window.applyBarToAll && backend.barsSynced
                     readonly property bool barOn: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
@@ -208,6 +151,215 @@ ColumnLayout {
                         backend.previewBarWidth(name, synced, -1)
                         dragWidth = -1
                     }
+                }
+
+                // 1. Which bar (the master choice)
+                BarSection { text: qsTr("Status bar") }
+                SettingsCard {
+                    SpecimenPicker {
+                        name: qsTr("Status bar")
+                        objectName: "barModeSelector"
+                        Layout.fillWidth: true
+                        currentId: themesPage.barMode === "default" ? "default" : "omagami"
+                        items: [
+                            { key: "default", label: qsTr("Default bar"), glyph: "bar-default" },
+                            { key: "omagami", label: qsTr("Omagami bar"), glyph: "bar-omagami" }
+                        ]
+                        onPicked: function(value) {
+                            if (value === "default" && themesPage.barMode !== "default")
+                                backend.activateDefaultBar()
+                            else if (value === "omagami" && themesPage.barMode === "default")
+                                backend.activateOmagamiBar()
+                        }
+                    }
+                }
+
+                // 2. The Omagami bar's shape, and everything that shape offers.
+                //    Its heading names the choice it follows from.
+                BarSection {
+                    visible: barState.omagami
+                    text: themesPage.barMode === "island" ? qsTr("Omagami bar · Island") : qsTr("Omagami bar · Pill")
+                    note: barState.multi && !barState.synced && themesPage.selectedLive ? themesPage.selectedLive.name : ""
+                }
+                SettingsCard {
+                    id: shapeCard
+                    objectName: "islandOptions"
+                    visible: barState.omagami
+
+                    // Re-fold the card when the shape changes: it is a new set.
+                    Connections {
+                        target: themesPage
+                        function onBarModeChanged() { if (shapeCard.visible) shapeFold.restart() }
+                    }
+                    NumberAnimation {
+                        id: shapeFold
+                        target: shapeCard; property: "opacity"; from: window.fade(1) > 0 ? 0.4 : 1; to: 1
+                        duration: window.fade(Ix.short); easing.type: Easing.OutCubic
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        RelayLabel {
+                            text: qsTr("Style")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: window.subtleForeground
+                        }
+                        SpecimenPicker {
+                            name: qsTr("Style")
+                            objectName: "barStyleSelector"
+                            dense: true
+                            Layout.fillWidth: true
+                            currentId: barState.island ? "island" : "pill"
+                            items: [
+                                { key: "island", label: qsTr("Island"), glyph: "bar-island" },
+                                { key: "pill", label: qsTr("Pill"), glyph: "style-pill" }
+                            ]
+                            onPicked: function(value) {
+                                if (value === "island" && !barState.island)
+                                    backend.activateIslandBar()
+                                else if (value === "pill" && barState.island)
+                                    backend.activateOmagamiBar()
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: window.hairline
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        enabled: barState.barOn
+                        RelayLabel {
+                            text: qsTr("Position")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: window.subtleForeground
+                        }
+                        SpecimenPicker {
+                            name: qsTr("Bar position")
+                            dense: true
+                            Layout.fillWidth: true
+                            currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
+                            items: [
+                                { key: "top", label: qsTr("Top"), glyph: "edge-top" },
+                                { key: "bottom", label: qsTr("Bottom"), glyph: "edge-bottom" },
+                                { key: "left", label: qsTr("Left"), glyph: "edge-left" },
+                                { key: "right", label: qsTr("Right"), glyph: "edge-right" }
+                            ]
+                            onPicked: function(value) {
+                                if (themesPage.selectedLive)
+                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "position", value, barState.synced)
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        enabled: barState.barOn
+                        RelayLabel {
+                            text: qsTr("Background")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: window.subtleForeground
+                        }
+                        SpecimenPicker {
+                            name: qsTr("Background")
+                            dense: true
+                            Layout.fillWidth: true
+                            currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
+                            items: [
+                                { key: "solid", label: qsTr("Solid"), glyph: "surface-solid" },
+                                { key: "blur", label: qsTr("Glassy"), glyph: "surface-blur" },
+                                { key: "transparent", label: qsTr("Clear"), glyph: "surface-transparent" }
+                            ]
+                            onPicked: function(value) {
+                                if (themesPage.selectedLive)
+                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "background", value, barState.synced)
+                            }
+                        }
+                    }
+
+                    // Pill: how much of the edge it spans. Island: it is never
+                    // shorter than its widgets; this stretches it further.
+                    SettingSliderRow {
+                        objectName: "barWidthSlider"
+                        sliderEnabled: barState.barOn
+                        title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
+                            ? qsTr("Length") : qsTr("Width")
+                        titleSize: 12
+                        titleColor: window.subtleForeground
+                        readonly property int shown: barState.dragWidth >= 0 ? barState.dragWidth : barState.savedWidth
+                        valueText: barState.island && shown <= 0 ? qsTr("Fit") : qsTr("%1%").arg(shown)
+                        from: barState.island ? 0 : 15
+                        to: 100
+                        stepSize: 1
+                        value: barState.savedWidth
+                        onMoved: function(v) {
+                            if (!themesPage.selectedLive)
+                                return
+                            barState.dragWidth = Math.round(v)
+                            backend.previewBarWidth(themesPage.selectedLive.name, barState.synced, barState.dragWidth)
+                            // Keys step it: nothing to wait for.
+                            if (!pressed)
+                                barState.commitWidth()
+                        }
+                        onPressedChanged: if (!pressed) barState.commitWidth()
+                    }
+
+                    // Only the Island has these.
+                    Rectangle {
+                        visible: barState.island
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: window.hairline
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        visible: barState.island
+                        RelayLabel {
+                            text: qsTr("Control centre opens")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: window.subtleForeground
+                        }
+                        DetentPicker {
+                            name: qsTr("Control centre")
+                            objectName: "islandUnfold"
+                            Layout.fillWidth: true
+                            currentId: backend.islandOptions.unfold || "hover"
+                            items: [
+                                { key: "hover", label: qsTr("On hover") },
+                                { key: "click", label: qsTr("On click") },
+                                { key: "off", label: qsTr("Never") }
+                            ]
+                            onPicked: function(value) { backend.setIslandOption("unfold", value) }
+                        }
+                    }
+
+                    SettingToggleRow {
+                        visible: barState.island
+                        title: qsTr("Live activity")
+                        checked: backend.islandOptions.activity !== false
+                        onToggled: function(v) { backend.setIslandOption("activity", v) }
+                    }
+                }
+
+                // 3. Which displays it applies to (last: it scopes the above)
+                BarSection {
+                    visible: barState.omagami
+                    text: qsTr("Displays")
+                }
+                SettingsCard {
+                    visible: barState.omagami
 
                     SettingToggleRow {
                         visible: backend.monitors.length > 1
@@ -224,7 +376,7 @@ ColumnLayout {
                     }
 
                     Rectangle {
-                        visible: backend.monitors.length > 1
+                        visible: barState.multi && !barState.synced
                         Layout.fillWidth: true
                         implicitHeight: 1
                         color: window.hairline
@@ -260,128 +412,6 @@ ColumnLayout {
                                 return
                             backend.setMonitorBarSetting(themesPage.selectedLive.name, "enabled", v, false)
                         }
-                    }
-
-                    Rectangle {
-                        visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
-                        Layout.fillWidth: true
-                        implicitHeight: 1
-                        color: window.hairline
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        enabled: barLookCard.barOn
-
-                        RelayLabel {
-                            text: qsTr("Position")
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                        }
-                        SpecimenPicker {
-                            name: qsTr("Bar position")
-                            Layout.fillWidth: true
-                            currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
-                            items: [
-                                { key: "top", label: qsTr("Top"), glyph: "edge-top" },
-                                { key: "bottom", label: qsTr("Bottom"), glyph: "edge-bottom" },
-                                { key: "left", label: qsTr("Left"), glyph: "edge-left" },
-                                { key: "right", label: qsTr("Right"), glyph: "edge-right" }
-                            ]
-                            onPicked: function(value) {
-                                if (!themesPage.selectedLive)
-                                    return
-                                backend.setMonitorBarSetting(themesPage.selectedLive.name, "position", value, barLookCard.synced)
-                            }
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        enabled: barLookCard.barOn
-
-                        RelayLabel {
-                            text: qsTr("Background")
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                        }
-                        SpecimenPicker {
-                            name: qsTr("Background")
-                            Layout.fillWidth: true
-                            currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
-                            items: [
-                                { key: "solid", label: qsTr("Solid"), glyph: "surface-solid" },
-                                { key: "blur", label: qsTr("Glassy"), glyph: "surface-blur" },
-                                { key: "transparent", label: qsTr("Clear"), glyph: "surface-transparent" }
-                            ]
-                            onPicked: function(value) {
-                                if (themesPage.selectedLive)
-                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "background", value,
-                                                                 barLookCard.synced)
-                            }
-                        }
-                    }
-
-                    // Pill: how much of the edge it spans. Island: it is never
-                    // shorter than its widgets; this stretches it further.
-                    SettingSliderRow {
-                        objectName: "barWidthSlider"
-                        sliderEnabled: barLookCard.barOn
-                        title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
-                            ? qsTr("Length") : qsTr("Width")
-                        readonly property int shown: barLookCard.dragWidth >= 0 ? barLookCard.dragWidth : barLookCard.savedWidth
-                        valueText: barLookCard.island && shown <= 0 ? qsTr("Fit") : qsTr("%1%").arg(shown)
-                        from: barLookCard.island ? 0 : 15
-                        to: 100
-                        stepSize: 1
-                        value: barLookCard.savedWidth
-                        onMoved: function(v) {
-                            if (!themesPage.selectedLive)
-                                return
-                            barLookCard.dragWidth = Math.round(v)
-                            backend.previewBarWidth(themesPage.selectedLive.name, barLookCard.synced, barLookCard.dragWidth)
-                            // Keys step it: nothing to wait for.
-                            if (!pressed)
-                                barLookCard.commitWidth()
-                        }
-                        onPressedChanged: if (!pressed) barLookCard.commitWidth()
-                    }
-                }
-
-                // The Island's own options
-                SettingsCard {
-                    objectName: "islandOptions"
-                    visible: barLookCard.visible && barLookCard.island
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
-                        RelayLabel {
-                            Layout.fillWidth: true
-                            text: qsTr("Control centre")
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                        }
-                        DetentPicker {
-                            name: qsTr("Control centre")
-                            objectName: "islandUnfold"
-                            implicitWidth: 252
-                            currentId: backend.islandOptions.unfold || "hover"
-                            items: [
-                                { key: "hover", label: qsTr("On hover") },
-                                { key: "click", label: qsTr("On click") },
-                                { key: "off", label: qsTr("Never") }
-                            ]
-                            onPicked: function(value) { backend.setIslandOption("unfold", value) }
-                        }
-                    }
-
-                    SettingToggleRow {
-                        title: qsTr("Live activity")
-                        checked: backend.islandOptions.activity !== false
-                        onToggled: function(v) { backend.setIslandOption("activity", v) }
                     }
                 }
             }

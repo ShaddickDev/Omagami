@@ -8,6 +8,8 @@ import "../Interaction.js" as Ix
 ColumnLayout {
     id: sliderRow
     property string title: ""
+    property int titleSize: 13
+    property color titleColor: theme.foreground
     property string valueText: ""
     property real from: 0
     property real to: 100
@@ -34,7 +36,8 @@ ColumnLayout {
         RelayLabel {
             Layout.fillWidth: true
             text: sliderRow.title
-            font.pixelSize: 13
+            font.pixelSize: sliderRow.titleSize
+            color: sliderRow.titleColor
             font.weight: Font.Medium
         }
         Rectangle {
