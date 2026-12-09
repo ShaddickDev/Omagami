@@ -20,8 +20,8 @@ dark_foreground          = "#6e6e7c"
 light_foreground         = "#f0f0f4"
 bright_foreground        = "#ffffff"
 
-# Borders run the spectrum, red to violet
-hyprland_active_border   = "rgba(e8455aee) rgba(f2d14bee) rgba(5fd68aee) rgba(5b8ff0ee) rgba(a36cf0ee) 45deg"
+# Borders: one color, the accent
+hyprland_active_border   = "rgba(a993f7ee)"
 hyprland_inactive_border = "rgba(1e1b2caa)"
 
 # The spectrum
