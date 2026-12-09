@@ -1092,6 +1092,7 @@ ApplicationWindow {
                     implicitWidth: 34
                     implicitHeight: 34
                     property real rotPhase: 0.32
+                    property real glassPhase: 0.0 // the glass mark turns at the wallpaper's pace
                     property real colorPhase: 0.08
                     property real sheenPhase: 0.22
                     property real spinBoost: 0.0
@@ -1112,6 +1113,7 @@ ApplicationWindow {
                             const baseSpeed = 0.54 // smooth continuous rotation (~1 facet every ~1.9s)
                             const omega = baseSpeed + origamiEmblem.spinBoost
                             origamiEmblem.rotPhase = (origamiEmblem.rotPhase + omega * dt) % (Math.PI * 2.0)
+                            origamiEmblem.glassPhase = (origamiEmblem.glassPhase + (0.22 + origamiEmblem.spinBoost) * dt) % (Math.PI * 2.0)
                             origamiEmblem.colorPhase = (origamiEmblem.colorPhase + (0.13 + origamiEmblem.spinBoost * 0.06) * dt) % 1.0
                             origamiEmblem.sheenPhase = (origamiEmblem.sheenPhase + (0.26 + origamiEmblem.spinBoost * 0.12) * dt) % 1.0
                             if (origamiEmblem.spinBoost > 0.001)
@@ -1167,7 +1169,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         light: origamiEmblem.markFrom
                         sheets: theme.markSheets
-                        turn: origamiEmblem.rotPhase
+                        turn: origamiEmblem.glassPhase
                         opacity: origamiEmblem.markFrom === origamiEmblem.markTo ? 0 : 1 - origamiEmblem.markMix
                         scale: 1.0 + origamiEmblem.flashBoost * 0.055
                     }
@@ -1175,7 +1177,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         light: origamiEmblem.markTo
                         sheets: theme.markSheets
-                        turn: origamiEmblem.rotPhase
+                        turn: origamiEmblem.glassPhase
                         opacity: origamiEmblem.markMix
                         scale: 1.0 + origamiEmblem.flashBoost * 0.055
                     }

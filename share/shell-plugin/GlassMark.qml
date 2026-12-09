@@ -12,8 +12,8 @@ Item {
     property string sheets: ""  // the sheets' directory
     property real turn: 0       // radians; one full turn runs through every frame
 
-    readonly property int frames: 72   // kMarkFrames
-    readonly property int columns: 12  // kMarkColumns
+    readonly property int frames: 720  // kMarkFrames: half a degree each, smooth at the idle turn
+    readonly property int columns: 36  // kMarkColumns
     readonly property int frame: {
         const t = ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
         return Math.floor(t / (2 * Math.PI) * frames) % frames

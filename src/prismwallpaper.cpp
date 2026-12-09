@@ -397,6 +397,8 @@ class WallpaperController : public QObject {
 public:
     explicit WallpaperController(bool requireTheme);
     void start();
+    // The mark's sheets are there: from now on the light is published
+    void marksReady();
     int light() const { return m_light; }
     void cycleLight(int delta);
     void summonPicker(const QString &source);
@@ -413,6 +415,7 @@ private:
     QHash<QString, bool> m_coveredByScreen;
     int m_light = DarkSide;
     bool m_published = false;
+    bool m_marksReady = false;
     QFileSystemWatcher m_watcher;
     QTimer m_themeDebounce;
     QTimer m_hyprDebounce;
@@ -713,7 +716,7 @@ void WallpaperController::readTheme() {
     }
     const QString background = QFileInfo(current + "/background").canonicalFilePath();
     const int light = lightForBackground(background);
-    if (light != m_light || !m_published) {
+    if (m_marksReady && (light != m_light || !m_published)) {
         m_published = true;
         publishLight(light);
     }
@@ -723,6 +726,12 @@ void WallpaperController::readTheme() {
             if (view)
                 view->setLight(light);
     }
+}
+
+void WallpaperController::marksReady() {
+    m_marksReady = true;
+    m_published = true;
+    publishLight(m_light);
 }
 
 void WallpaperController::cycleLight(int delta) {
@@ -935,20 +944,20 @@ bool renderMarkSheets(const QString &dir) {
     return true;
 }
 
-// Renders the sheets unless the ones there are from this shader and these sizes.
-void ensureMarkSheets() {
+// Whether the sheets there are from this shader and these sizes.
+bool markSheetsFresh() {
     const QString dir = markSheetDir();
-    const QByteArray stamp = markStamp();
     QFile stampFile(dir + "/stamp");
-    bool fresh = stampFile.open(QIODevice::ReadOnly) && stampFile.readAll().trimmed() == stamp;
-    stampFile.close();
+    bool fresh = stampFile.open(QIODevice::ReadOnly) && stampFile.readAll().trimmed() == markStamp();
     for (int light = 0; fresh && light < LightCount; ++light)
         fresh = QFileInfo::exists(dir + "/" + lightName(light) + ".png");
-    if (fresh || !renderMarkSheets(dir))
-        return;
-    QSaveFile out(dir + "/stamp");
+    return fresh;
+}
+
+void writeMarkStamp() {
+    QSaveFile out(markSheetDir() + "/stamp");
     if (out.open(QIODevice::WriteOnly)) {
-        out.write(stamp + '\n');
+        out.write(markStamp() + '\n');
         out.commit();
     }
 }
@@ -996,8 +1005,22 @@ int runPrismWallpaper(int argc, char **argv) {
             std::signal(caught, SIG_DFL);
             std::raise(caught);
         });
-    ensureMarkSheets(); // before the light is published: the mark needs them
     controller.start();
+    // The light is published once the mark's sheets are there. Rendering them
+    // takes some seconds, so a stale set is redone in a process of its own
+    // while the wallpaper runs.
+    if (markSheetsFresh()) {
+        controller.marksReady();
+    } else {
+        auto *render = new QProcess(&app);
+        QObject::connect(render, &QProcess::finished, &app, [&controller](int code, QProcess::ExitStatus status) {
+            if (status != QProcess::NormalExit || code != 0)
+                return;
+            writeMarkStamp();
+            controller.marksReady();
+        });
+        render->start(QCoreApplication::applicationFilePath(), {"--mark-render", markSheetDir()});
+    }
     return app.exec();
 }
 

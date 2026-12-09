@@ -74,9 +74,9 @@ BeamPath traceBeam(const Rotation &r, float aspect);
 
 } // namespace PrismScene
 
-constexpr int kMarkFrames = 72;
-constexpr int kMarkColumns = 12;
-constexpr int kMarkSize = 80;
+constexpr int kMarkFrames = 720;
+constexpr int kMarkColumns = 36;
+constexpr int kMarkSize = 64;
 
 int runPrismWallpaper(int argc, char **argv);
 int renderPrismMarks(int argc, char **argv);

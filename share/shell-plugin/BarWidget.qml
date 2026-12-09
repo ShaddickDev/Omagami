@@ -22,6 +22,7 @@ BarWidget {
   readonly property Item openPanelIndicatorItem: origamiButton
   property bool popoutSwitchClosing: false
   property real rotPhase: 0.32
+  property real glassPhase: 0.0 // the glass mark turns at the wallpaper's pace
   property real colorPhase: 0.08
   property real sheenPhase: 0.22
   property real spinBoost: 0.0
@@ -36,6 +37,7 @@ BarWidget {
       var baseSpeed = root.panelOpen ? 0.72 : 0.44
       var omega = baseSpeed + root.spinBoost
       root.rotPhase = (root.rotPhase + omega * dt) % (Math.PI * 2.0)
+      root.glassPhase = (root.glassPhase + (0.22 + root.spinBoost) * dt) % (Math.PI * 2.0)
       root.colorPhase = (root.colorPhase + (0.12 + root.spinBoost * 0.06) * dt) % 1.0
       root.sheenPhase = (root.sheenPhase + (0.24 + root.spinBoost * 0.12) * dt) % 1.0
       if (root.spinBoost > 0.001)
@@ -618,7 +620,7 @@ BarWidget {
         anchors.fill: parent
         light: root.markFrom
         sheets: root.markSheets
-        turn: root.rotPhase
+        turn: root.glassPhase
         opacity: root.markFrom === root.markTo ? 0 : 1 - root.markMix
         scale: 1.0 + root.flashBoost * 0.055
       }
@@ -626,7 +628,7 @@ BarWidget {
         anchors.fill: parent
         light: root.markTo
         sheets: root.markSheets
-        turn: root.rotPhase
+        turn: root.glassPhase
         opacity: root.markMix
         scale: 1.0 + root.flashBoost * 0.055
       }
