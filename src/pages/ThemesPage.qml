@@ -131,35 +131,44 @@ ColumnLayout {
                     }
                 }
 
-                // Title cards that fold open. The master choice comes first;
-                // the Omagami bar's own cards hang from it; Displays is last.
-                FoldCard {
-                    title: qsTr("Status bar")
-                    glyph: themesPage.barMode === "default" ? "bar-default" : "bar-omagami"
-                    summary: themesPage.barMode === "default" ? qsTr("Default bar") : qsTr("Omagami bar")
-                    expanded: themesPage.openFold === "status"
-                    onToggled: function(open) { themesPage.openFold = open ? "status" : "" }
-                        SpecimenPicker {
-                            name: qsTr("Status bar")
-                            objectName: "barModeSelector"
-                            Layout.fillWidth: true
-                            currentId: themesPage.barMode === "default" ? "default" : "omagami"
-                            items: [
-                                { key: "default", label: qsTr("Default bar"), glyph: "bar-default" },
-                                { key: "omagami", label: qsTr("Omagami bar"), glyph: "bar-omagami" }
-                            ]
-                            onPicked: function(value) {
-                                if (value === "default" && themesPage.barMode !== "default")
-                                    backend.activateDefaultBar()
-                                else if (value === "omagami" && themesPage.barMode === "default")
-                                    backend.activateOmagamiBar()
-                            }
+                // Page title, then the one choice everything else depends on,
+                // always open.
+                RelayLabel {
+                    Layout.leftMargin: 2
+                    Layout.bottomMargin: 4
+                    text: qsTr("Bar")
+                    font.pixelSize: 22
+                    font.weight: Font.DemiBold
+                }
+                SpecimenPicker {
+                        name: qsTr("Status bar")
+                        objectName: "barModeSelector"
+                        Layout.fillWidth: true
+                        currentId: themesPage.barMode === "default" ? "default" : "omagami"
+                        items: [
+                            { key: "default", label: qsTr("Default bar"), glyph: "bar-default" },
+                            { key: "omagami", label: qsTr("Omagami bar"), glyph: "bar-omagami" }
+                        ]
+                        onPicked: function(value) {
+                            if (value === "default" && themesPage.barMode !== "default")
+                                backend.activateDefaultBar()
+                            else if (value === "omagami" && themesPage.barMode === "default")
+                                backend.activateOmagamiBar()
                         }
+                    }
+
+                // The Omagami bar: its menus, and the Island's sub-menu under Style.
+                RelayLabel {
+                    visible: barState.omagami
+                    Layout.topMargin: 10
+                    Layout.leftMargin: 2
+                    text: qsTr("Omagami bar")
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
                 }
 
                 FoldCard {
                     visible: barState.omagami
-                    depth: 1
                     title: qsTr("Style")
                     glyph: barState.island ? "bar-island" : "style-pill"
                     summary: barState.island ? qsTr("Island") : qsTr("Pill")
@@ -182,96 +191,6 @@ ColumnLayout {
                                     backend.activateOmagamiBar()
                             }
                         }
-                }
-
-                FoldCard {
-                    visible: barState.omagami
-                    enabled: barState.barOn
-                    depth: 1
-                    title: qsTr("Position")
-                    readonly property string pos: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
-                    glyph: "edge-" + pos
-                    summary: ({ top: qsTr("Top"), bottom: qsTr("Bottom"), left: qsTr("Left"), right: qsTr("Right") })[pos]
-                    expanded: themesPage.openFold === "position"
-                    onToggled: function(open) { themesPage.openFold = open ? "position" : "" }
-                        SpecimenPicker {
-                            name: qsTr("Bar position")
-                            dense: true
-                            Layout.fillWidth: true
-                            currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
-                            items: [
-                                { key: "top", label: qsTr("Top"), glyph: "edge-top" },
-                                { key: "bottom", label: qsTr("Bottom"), glyph: "edge-bottom" },
-                                { key: "left", label: qsTr("Left"), glyph: "edge-left" },
-                                { key: "right", label: qsTr("Right"), glyph: "edge-right" }
-                            ]
-                            onPicked: function(value) {
-                                if (themesPage.selectedLive)
-                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "position", value, barState.synced)
-                            }
-                        }
-                }
-
-                FoldCard {
-                    visible: barState.omagami
-                    enabled: barState.barOn
-                    depth: 1
-                    title: qsTr("Background")
-                    readonly property string bg: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
-                    glyph: "surface-" + bg
-                    summary: ({ solid: qsTr("Solid"), blur: qsTr("Glassy"), transparent: qsTr("Clear") })[bg]
-                    expanded: themesPage.openFold === "background"
-                    onToggled: function(open) { themesPage.openFold = open ? "background" : "" }
-                        SpecimenPicker {
-                            name: qsTr("Background")
-                            dense: true
-                            Layout.fillWidth: true
-                            currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
-                            items: [
-                                { key: "solid", label: qsTr("Solid"), glyph: "surface-solid" },
-                                { key: "blur", label: qsTr("Glassy"), glyph: "surface-blur" },
-                                { key: "transparent", label: qsTr("Clear"), glyph: "surface-transparent" }
-                            ]
-                            onPicked: function(value) {
-                                if (themesPage.selectedLive)
-                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "background", value, barState.synced)
-                            }
-                        }
-                }
-
-                FoldCard {
-                    visible: barState.omagami
-                    enabled: barState.barOn
-                    depth: 1
-                    title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
-                        ? qsTr("Length") : qsTr("Width")
-                    readonly property int shown: barState.dragWidth >= 0 ? barState.dragWidth : barState.savedWidth
-                    summary: barState.island && shown <= 0 ? qsTr("Fit") : qsTr("%1%").arg(shown)
-                    expanded: themesPage.openFold === "width"
-                    onToggled: function(open) { themesPage.openFold = open ? "width" : "" }
-                    SettingSliderRow {
-                        objectName: "barWidthSlider"
-                        sliderEnabled: barState.barOn
-                        title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
-                            ? qsTr("Length") : qsTr("Width")
-                        showHeader: false
-                        readonly property int shown: barState.dragWidth >= 0 ? barState.dragWidth : barState.savedWidth
-                        valueText: barState.island && shown <= 0 ? qsTr("Fit") : qsTr("%1%").arg(shown)
-                        from: barState.island ? 0 : 15
-                        to: 100
-                        stepSize: 1
-                        value: barState.savedWidth
-                        onMoved: function(v) {
-                            if (!themesPage.selectedLive)
-                                return
-                            barState.dragWidth = Math.round(v)
-                            backend.previewBarWidth(themesPage.selectedLive.name, barState.synced, barState.dragWidth)
-                            // Keys step it: nothing to wait for.
-                            if (!pressed)
-                                barState.commitWidth()
-                        }
-                        onPressedChanged: if (!pressed) barState.commitWidth()
-                    }
                 }
 
                 FoldCard {
@@ -304,13 +223,102 @@ ColumnLayout {
 
                 FoldCard {
                     visible: barState.omagami
-                    title: qsTr("Displays")
-                    glyph: "monitor"
-                    summary: !barState.multi ? (barState.barOn ? qsTr("Bar shown") : qsTr("Bar hidden"))
-                        : barState.synced ? qsTr("All displays")
-                        : (themesPage.selectedLive ? themesPage.selectedLive.name : "")
-                    expanded: themesPage.openFold === "displays"
-                    onToggled: function(open) { themesPage.openFold = open ? "displays" : "" }
+                    enabled: barState.barOn
+                    title: qsTr("Position")
+                    readonly property string pos: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
+                    glyph: "edge-" + pos
+                    summary: ({ top: qsTr("Top"), bottom: qsTr("Bottom"), left: qsTr("Left"), right: qsTr("Right") })[pos]
+                    expanded: themesPage.openFold === "position"
+                    onToggled: function(open) { themesPage.openFold = open ? "position" : "" }
+                        SpecimenPicker {
+                            name: qsTr("Bar position")
+                            dense: true
+                            Layout.fillWidth: true
+                            currentId: themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
+                            items: [
+                                { key: "top", label: qsTr("Top"), glyph: "edge-top" },
+                                { key: "bottom", label: qsTr("Bottom"), glyph: "edge-bottom" },
+                                { key: "left", label: qsTr("Left"), glyph: "edge-left" },
+                                { key: "right", label: qsTr("Right"), glyph: "edge-right" }
+                            ]
+                            onPicked: function(value) {
+                                if (themesPage.selectedLive)
+                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "position", value, barState.synced)
+                            }
+                        }
+                }
+
+                FoldCard {
+                    visible: barState.omagami
+                    enabled: barState.barOn
+                    title: qsTr("Background")
+                    readonly property string bg: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
+                    glyph: "surface-" + bg
+                    summary: ({ solid: qsTr("Solid"), blur: qsTr("Glassy"), transparent: qsTr("Clear") })[bg]
+                    expanded: themesPage.openFold === "background"
+                    onToggled: function(open) { themesPage.openFold = open ? "background" : "" }
+                        SpecimenPicker {
+                            name: qsTr("Background")
+                            dense: true
+                            Layout.fillWidth: true
+                            currentId: themesPage.selectedBar ? (themesPage.selectedBar.background || "solid") : "solid"
+                            items: [
+                                { key: "solid", label: qsTr("Solid"), glyph: "surface-solid" },
+                                { key: "blur", label: qsTr("Glassy"), glyph: "surface-blur" },
+                                { key: "transparent", label: qsTr("Clear"), glyph: "surface-transparent" }
+                            ]
+                            onPicked: function(value) {
+                                if (themesPage.selectedLive)
+                                    backend.setMonitorBarSetting(themesPage.selectedLive.name, "background", value, barState.synced)
+                            }
+                        }
+                }
+
+                FoldCard {
+                    visible: barState.omagami
+                    enabled: barState.barOn
+                    title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
+                        ? qsTr("Length") : qsTr("Width")
+                    readonly property int shown: barState.dragWidth >= 0 ? barState.dragWidth : barState.savedWidth
+                    summary: barState.island && shown <= 0 ? qsTr("Fit") : qsTr("%1%").arg(shown)
+                    expanded: themesPage.openFold === "width"
+                    onToggled: function(open) { themesPage.openFold = open ? "width" : "" }
+                    SettingSliderRow {
+                        objectName: "barWidthSlider"
+                        sliderEnabled: barState.barOn
+                        title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
+                            ? qsTr("Length") : qsTr("Width")
+                        showHeader: false
+                        readonly property int shown: barState.dragWidth >= 0 ? barState.dragWidth : barState.savedWidth
+                        valueText: barState.island && shown <= 0 ? qsTr("Fit") : qsTr("%1%").arg(shown)
+                        from: barState.island ? 0 : 15
+                        to: 100
+                        stepSize: 1
+                        value: barState.savedWidth
+                        onMoved: function(v) {
+                            if (!themesPage.selectedLive)
+                                return
+                            barState.dragWidth = Math.round(v)
+                            backend.previewBarWidth(themesPage.selectedLive.name, barState.synced, barState.dragWidth)
+                            // Keys step it: nothing to wait for.
+                            if (!pressed)
+                                barState.commitWidth()
+                        }
+                        onPressedChanged: if (!pressed) barState.commitWidth()
+                    }
+                }
+
+                // Which displays all of the above applies to.
+                RelayLabel {
+                    visible: barState.omagami
+                    Layout.topMargin: 10
+                    Layout.leftMargin: 2
+                    text: qsTr("Displays")
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                }
+                SettingsCard {
+                    visible: barState.omagami
 
                     SettingToggleRow {
                         visible: backend.monitors.length > 1
