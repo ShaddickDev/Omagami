@@ -264,6 +264,30 @@ QString stateCurrent() {
     return qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omarchy/current";
 }
 
+// Omagami's Theme animations setting (Settings, Themes): Full, Boot only or Paused
+enum Motion { MotionFull, MotionBootOnly, MotionStill };
+
+QString omagamiConfig() {
+    return qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + "/.config") + "/omagami";
+}
+
+Motion motionSetting() {
+    QFile file(omagamiConfig() + "/theme-animation-mode");
+    if (file.open(QIODevice::ReadOnly)) {
+        const QByteArray mode = file.readAll().trimmed();
+        if (mode == "off")
+            return MotionStill;
+        if (mode == "boot-only")
+            return MotionBootOnly;
+        if (mode == "all")
+            return MotionFull;
+    }
+    // Never set: Omarchy's own background intros toggle decides, as in the app
+    const QString introsOff = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state")
+                              + "/omarchy/toggles/background-intros-off";
+    return QFileInfo::exists(introsOff) ? MotionStill : MotionFull;
+}
+
 // Where the light being shown is published, for the Omagami mark in the app
 // to show itself as this glass (GlassMark.qml). Removed on quit.
 QString markLightPath() {
@@ -360,6 +384,7 @@ public:
     void setLight(int light);
     void setLightNow(int light) { m_lightA = m_lightB = light; m_lightMix = 0; update(); }
     void setPaused(bool paused);
+    void setMotion(Motion motion);
     bool hdr() const { return m_hdr; }
 
 protected:
@@ -375,6 +400,9 @@ private:
     QVector2D screenPoint(const QPointF &pos) const;
     void step(float dt);
     void scheduleFrame();
+    // The idle turn's speed: the wallpaper's own animation, which the
+    // Theme animations setting allows always, for the intro only, or never
+    float idleSpeed() const;
 
     WallpaperController *m_controller;
     bool m_hdr;
@@ -382,6 +410,7 @@ private:
     QOpenGLVertexArrayObject m_vao;
     bool m_ready = false;
     bool m_paused = false;
+    Motion m_motion = MotionFull;
     QElapsedTimer m_clock;
     qint64 m_lastNs = 0;
     float m_time = 0;
@@ -412,6 +441,7 @@ public:
 private:
     void syncScreens();
     void readTheme();
+    void readMotion();
     void readHyprland();
     void connectEvents();
 
@@ -420,6 +450,7 @@ private:
     QHash<QString, bool> m_hdrByScreen;
     QHash<QString, bool> m_coveredByScreen;
     int m_light = DarkSide;
+    Motion m_motion = MotionFull;
     bool m_published = false;
     bool m_marksReady = false;
     QFileSystemWatcher m_watcher;
@@ -474,6 +505,10 @@ PrismView::~PrismView() {
 void PrismView::setLight(int light) {
     if (light == m_lightB)
         return;
+    if (m_motion == MotionStill) {
+        setLightNow(light);
+        return;
+    }
     if (m_lightMix > 0.0f && m_lightMix < 1.0f && light == m_lightA) {
         // Turning back mid-fade: run the fade backwards from where it is
         std::swap(m_lightA, m_lightB);
@@ -496,6 +531,30 @@ void PrismView::setPaused(bool paused) {
     }
 }
 
+void PrismView::setMotion(Motion motion) {
+    if (motion == m_motion)
+        return;
+    m_motion = motion;
+    if (motion == MotionStill) {
+        // Stop where it is: no turn, no coasting, no fade
+        m_yawVelocity = 0;
+        m_pitchVelocity = 0;
+        m_lightA = m_lightB;
+        m_lightMix = 0;
+    }
+    m_lastNs = 0;
+    update();
+}
+
+// Boot only: the stone turns for its first seconds on screen, then comes to rest
+constexpr float kIntroSeconds = 6.0f;
+
+float PrismView::idleSpeed() const {
+    if (m_motion == MotionFull || (m_motion == MotionBootOnly && m_time < kIntroSeconds))
+        return 0.22f;
+    return 0.0f;
+}
+
 void PrismView::initializeGL() {
     m_vao.create();
     m_ready = buildProgram(m_program);
@@ -506,10 +565,12 @@ QVector2D PrismView::screenPoint(const QPointF &pos) const {
 }
 
 void PrismView::step(float dt) {
-    m_time += dt;
-    if (!m_dragging) {
-        constexpr float idleSpeed = 0.22f, restPitch = 0.17f;
-        m_yawVelocity += (idleSpeed - m_yawVelocity) * (1.0f - std::exp(-dt * 0.9f));
+    // The glass's own shimmer is animation too: it holds still with the turn
+    if (m_motion == MotionFull || (m_motion == MotionBootOnly && m_time < kIntroSeconds + 4.0f))
+        m_time += dt;
+    if (!m_dragging && m_motion != MotionStill) {
+        constexpr float restPitch = 0.17f;
+        m_yawVelocity += (idleSpeed() - m_yawVelocity) * (1.0f - std::exp(-dt * 0.9f));
         m_pitchVelocity *= std::exp(-dt * 2.6f);
         m_pitch += m_pitchVelocity * dt;
         m_pitch += (restPitch - m_pitch) * (1.0f - std::exp(-dt * 0.7f));
@@ -561,10 +622,15 @@ void PrismView::paintGL() {
 void PrismView::scheduleFrame() {
     if (m_paused)
         return;
-    const bool active = m_dragging || m_lightA != m_lightB || std::abs(m_yawVelocity - 0.22f) > 0.02f
-                        || std::abs(m_pitchVelocity) > 0.01f;
+    const float idle = idleSpeed();
+    const bool active = m_dragging || m_lightA != m_lightB || std::abs(m_yawVelocity - idle) > 0.02f
+                        || std::abs(m_pitchVelocity) > 0.01f
+                        || (m_motion != MotionStill && std::abs(m_pitch - 0.17f) > 0.002f);
+    const bool winding = m_motion == MotionBootOnly && m_time < kIntroSeconds + 4.0f;
     if (active)
         update();
+    else if (idle == 0.0f && !winding)
+        m_yawVelocity = 0; // at rest: no more frames until something moves it
     else if (!m_idleFrame.isActive())
         m_idleFrame.start(33); // the idle turn needs no more than 30 frames a second
 }
@@ -615,6 +681,11 @@ void PrismView::mouseReleaseEvent(QMouseEvent *e) {
             m_yawVelocity = 0;
             m_pitchVelocity = 0;
         }
+        if (m_motion == MotionStill) {
+            // Paused: the stone stays where it is let go, without coasting
+            m_yawVelocity = 0;
+            m_pitchVelocity = 0;
+        }
         m_yawVelocity = std::clamp(m_yawVelocity, -14.0f, 14.0f);
         m_pitchVelocity = std::clamp(m_pitchVelocity, -8.0f, 8.0f);
         setCursor(Qt::OpenHandCursor);
@@ -643,7 +714,7 @@ WallpaperController::WallpaperController(bool requireTheme) : m_requireTheme(req
     m_clock.start();
     m_themeDebounce.setSingleShot(true);
     m_themeDebounce.setInterval(120);
-    connect(&m_themeDebounce, &QTimer::timeout, this, [this] { readTheme(); });
+    connect(&m_themeDebounce, &QTimer::timeout, this, [this] { readMotion(); readTheme(); });
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_themeDebounce.start(); });
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_themeDebounce.start(); });
 
@@ -674,6 +745,7 @@ WallpaperController::WallpaperController(bool requireTheme) : m_requireTheme(req
 }
 
 void WallpaperController::start() {
+    readMotion();
     readTheme();
     syncScreens();
     connectEvents();
@@ -701,6 +773,7 @@ void WallpaperController::syncScreens() {
         if (present)
             continue;
         auto *view = new PrismView(screen, this, m_hdrByScreen.value(screen->name(), false));
+        view->setMotion(m_motion);
         view->setLightNow(m_light);
         view->show();
         view->setPaused(m_coveredByScreen.value(screen->name(), false));
@@ -732,6 +805,16 @@ void WallpaperController::readTheme() {
             if (view)
                 view->setLight(light);
     }
+}
+
+void WallpaperController::readMotion() {
+    const QString config = omagamiConfig();
+    if (QFileInfo::exists(config) && !m_watcher.directories().contains(config))
+        m_watcher.addPath(config);
+    m_motion = motionSetting();
+    for (const QPointer<PrismView> &view : std::as_const(m_views))
+        if (view)
+            view->setMotion(m_motion);
 }
 
 void WallpaperController::marksReady() {

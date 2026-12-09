@@ -1113,7 +1113,9 @@ ApplicationWindow {
                             const baseSpeed = 0.54 // smooth continuous rotation (~1 facet every ~1.9s)
                             const omega = baseSpeed + origamiEmblem.spinBoost
                             origamiEmblem.rotPhase = (origamiEmblem.rotPhase + omega * dt) % (Math.PI * 2.0)
-                            origamiEmblem.glassPhase = (origamiEmblem.glassPhase + (0.22 + origamiEmblem.spinBoost) * dt) % (Math.PI * 2.0)
+                            // The glass turns with the wallpaper: not at all while theme animations are paused or past the boot intro
+                            const glassIdle = backend.themeAnimationMode === "all" ? 0.22 : 0.0
+                            origamiEmblem.glassPhase = (origamiEmblem.glassPhase + (glassIdle + origamiEmblem.spinBoost) * dt) % (Math.PI * 2.0)
                             origamiEmblem.colorPhase = (origamiEmblem.colorPhase + (0.13 + origamiEmblem.spinBoost * 0.06) * dt) % 1.0
                             origamiEmblem.sheenPhase = (origamiEmblem.sheenPhase + (0.26 + origamiEmblem.spinBoost * 0.12) * dt) % 1.0
                             if (origamiEmblem.spinBoost > 0.001)
