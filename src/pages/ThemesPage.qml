@@ -103,18 +103,20 @@ ColumnLayout {
                 width: parent.width
                 spacing: window.cardSpacing
 
-                // Which bar, and (for Omagami's) which shape
+                // Which bar; Omagami's shape hangs from its own tile
                 SettingsCard {
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 6
+                        spacing: 0
 
                         RelayLabel {
+                            Layout.bottomMargin: 8
                             text: qsTr("Status bar")
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
                         }
                         SpecimenPicker {
+                            id: barModePicker
                             name: qsTr("Status bar")
                             objectName: "barModeSelector"
                             Layout.fillWidth: true
@@ -130,32 +132,54 @@ ColumnLayout {
                                     backend.activateOmagamiBar()
                             }
                         }
-                    }
 
-                    ColumnLayout {
-                        visible: themesPage.barMode !== "default"
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        RelayLabel {
-                            text: qsTr("Style")
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                        }
-                        SpecimenPicker {
-                            name: qsTr("Style")
-                            objectName: "barStyleSelector"
+                        // Style belongs to the Omagami bar: it sits under that
+                        // tile only, joined to it by a short crease.
+                        RowLayout {
+                            visible: themesPage.barMode !== "default"
                             Layout.fillWidth: true
-                            currentId: themesPage.barMode === "island" ? "island" : "pill"
-                            items: [
-                                { key: "island", label: qsTr("Island"), glyph: "bar-island" },
-                                { key: "pill", label: qsTr("Pill"), glyph: "style-pill" }
-                            ]
-                            onPicked: function(value) {
-                                if (value === "island" && themesPage.barMode !== "island")
-                                    backend.activateIslandBar()
-                                else if (value === "pill" && themesPage.barMode === "island")
-                                    backend.activateOmagamiBar()
+                            spacing: 8
+
+                            RelayLabel {
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignBottom
+                                Layout.bottomMargin: 14
+                                Layout.rightMargin: 4
+                                horizontalAlignment: Text.AlignRight
+                                text: qsTr("Style")
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: window.subtleForeground
+                            }
+                            ColumnLayout {
+                                // Exactly as wide as the Omagami bar tile above.
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: Math.max(0, (barModePicker.width - 8) / 2)
+                                Layout.maximumWidth: Layout.preferredWidth
+                                spacing: 0
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    implicitWidth: 1.5
+                                    implicitHeight: 10
+                                    color: Qt.alpha(theme.accentText, 0.75)
+                                }
+                                SpecimenPicker {
+                                    name: qsTr("Style")
+                                    objectName: "barStyleSelector"
+                                    dense: true
+                                    Layout.fillWidth: true
+                                    currentId: themesPage.barMode === "island" ? "island" : "pill"
+                                    items: [
+                                        { key: "island", label: qsTr("Island"), glyph: "bar-island" },
+                                        { key: "pill", label: qsTr("Pill"), glyph: "style-pill" }
+                                    ]
+                                    onPicked: function(value) {
+                                        if (value === "island" && themesPage.barMode !== "island")
+                                            backend.activateIslandBar()
+                                        else if (value === "pill" && themesPage.barMode === "island")
+                                            backend.activateOmagamiBar()
+                                    }
+                                }
                             }
                         }
                     }

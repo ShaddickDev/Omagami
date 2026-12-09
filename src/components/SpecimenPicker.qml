@@ -11,6 +11,8 @@ Item {
     property var items: []
     property string currentId: ""
     property string name: ""
+    // A second-level choice: shorter tiles, specimen beside its label.
+    property bool dense: false
     signal picked(string value)
 
     readonly property int activeIndex: {
@@ -43,7 +45,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.minimumWidth: 64
-                implicitHeight: window.isCompact ? 64 : 72
+                implicitHeight: picker.dense ? 44 : (window.isCompact ? 64 : 72)
                 radius: window.uiRadius + 2
                 color: chosen ? Qt.alpha(theme.accent, Ix.selected * 0.6)
                     : Qt.alpha(theme.foreground, 0.035 + press.stateLayer)
@@ -53,21 +55,27 @@ Item {
                 Behavior on color { ColorAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
 
-                ColumnLayout {
+                GridLayout {
                     anchors.fill: parent
                     anchors.margins: 6
-                    anchors.topMargin: 8
-                    spacing: 4
+                    anchors.leftMargin: picker.dense ? 12 : 6
+                    anchors.topMargin: picker.dense ? 6 : 8
+                    columns: picker.dense ? 2 : 1
+                    columnSpacing: 10
+                    rowSpacing: 4
                     SpecimenGlyph {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: 56
+                        Layout.alignment: picker.dense ? Qt.AlignVCenter : Qt.AlignHCenter
+                        Layout.fillHeight: !picker.dense
+                        Layout.preferredWidth: picker.dense ? 42 : 56
+                        Layout.preferredHeight: picker.dense ? 28 : -1
                         kind: tile.modelData.glyph || ""
                         chosen: tile.chosen
                     }
                     RelayLabel {
                         Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
+                        horizontalAlignment: picker.dense ? Text.AlignLeft : Text.AlignHCenter
+                        Layout.alignment: Qt.AlignVCenter
+                        elide: Text.ElideRight
                         text: tile.modelData.label
                         font.pixelSize: 11
                         font.weight: tile.chosen ? Font.DemiBold : Font.Medium
