@@ -1637,6 +1637,7 @@ void Backend::stripOmagamiFromBar() {
     if (bar.isEmpty())
         return;
     leaveIslandLayout(bar);
+    keepIslandPluginsEnabled(config, bar, false);
     const QString omagamiId = QString::fromLatin1(omagamiBarId);
     const QString omagamiTrayId = QStringLiteral("omagami.widget");
     if (bar.value(QStringLiteral("id")).toString() == omagamiId)
@@ -3824,6 +3825,48 @@ void Backend::syncBarSettingsToAll(const QString &sourceMonitorName) {
     updateWorkspaceSettings();
 }
 
+void Backend::keepIslandPluginsEnabled(QJsonObject &config, const QJsonObject &bar, bool entering) const {
+    QJsonArray plugins;
+    QSet<QString> listed;
+    for (const auto &v : config.value(QStringLiteral("plugins")).toArray()) {
+        if (v.toObject().value(QStringLiteral("omagamiIsland")).toBool())
+            continue;
+        plugins.append(v);
+        listed.insert(v.toObject().value(QStringLiteral("id")).toString());
+    }
+    if (entering && !m_shellConfig.isEmpty()) {
+        const QString pluginsDir = QFileInfo(m_shellConfig).absolutePath() + QStringLiteral("/plugins/");
+        const QJsonObject barLayout = bar.value(QStringLiteral("barLayout")).toObject();
+        QSet<QString> onIsland;
+        for (const auto &section : bar.value(QStringLiteral("layout")).toObject())
+            for (const auto &item : section.toArray())
+                onIsland.insert(layoutEntryId(item));
+        for (const auto &section : barLayout) {
+            for (const auto &item : section.toArray()) {
+                const QString id = layoutEntryId(item);
+                if (id.isEmpty() || listed.contains(id) || onIsland.contains(id) || id.contains(QLatin1Char('/')))
+                    continue;
+                QFile file(pluginsDir + id + QStringLiteral("/manifest.json"));
+                if (!file.open(QIODevice::ReadOnly))
+                    continue;
+                const QJsonArray kinds = QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("kinds")).toArray();
+                bool needed = false;
+                for (const auto &k : kinds) {
+                    const QString kind = k.toString();
+                    if (kind == QStringLiteral("menu") || kind == QStringLiteral("panel")
+                        || kind == QStringLiteral("overlay") || kind == QStringLiteral("service"))
+                        needed = true;
+                }
+                if (!needed)
+                    continue;
+                plugins.append(QJsonObject{{"id", id}, {"omagamiIsland", true}});
+                listed.insert(id);
+            }
+        }
+    }
+    config.insert(QStringLiteral("plugins"), plugins);
+}
+
 void Backend::activateIslandBar() {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
@@ -3835,6 +3878,7 @@ void Backend::activateIslandBar() {
         config.insert("version", 1);
     QJsonObject bar = config.value("bar").toObject();
     enterIslandLayout(bar);
+    keepIslandPluginsEnabled(config, bar, true);
     bar.insert("id", QString::fromLatin1(omagamiBarId));
     removeFromTray(bar, QString::fromLatin1(omagamiBarId));
     removeFromTray(bar, QStringLiteral("omagami.widget"));
@@ -3888,6 +3932,7 @@ void Backend::activateOmagamiBar() {
         config.insert("version", 1);
     QJsonObject bar = config.value("bar").toObject();
     leaveIslandLayout(bar);
+    keepIslandPluginsEnabled(config, bar, false);
     bar.insert("id", QString::fromLatin1(omagamiBarId));
     removeFromTray(bar, QString::fromLatin1(omagamiBarId));
     removeFromTray(bar, QStringLiteral("omagami.widget"));
@@ -3912,6 +3957,7 @@ void Backend::activateDefaultBar() {
         config.insert("version", 1);
     QJsonObject bar = config.value("bar").toObject();
     leaveIslandLayout(bar);
+    keepIslandPluginsEnabled(config, bar, false);
     bar.insert("id", QStringLiteral("omarchy.bar"));
 
     QJsonObject layout = bar.value(QStringLiteral("layout")).toObject();

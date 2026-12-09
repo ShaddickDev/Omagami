@@ -175,9 +175,17 @@ Item {
     if (key === "awake") return !!(islandIdle && islandIdle.stayAwake)
     return false
   }
+  // Opens a shell panel or menu through the plugin API, so the user's
+  // clones (luke.menu…) answer for the stock ids; the CLI only as a fallback.
+  function islandOpen_(id, payload) {
+    islandClicked = false
+    var json = payload ? JSON.stringify(payload) : ""
+    if (shell && typeof shell.toggle === "function" && shell.toggle(id, json)) return
+    Quickshell.execDetached(["omarchy-shell", "-q", "shell", "toggle", id].concat(json ? [json] : []))
+  }
   function islandSwitch(key) {
-    if (key === "wifi") islandRun(["omarchy-shell", "-q", "shell", "toggle", "omarchy.network"])
-    else if (key === "bluetooth") islandRun(["omarchy-shell", "-q", "shell", "toggle", "omarchy.bluetooth"])
+    if (key === "wifi") islandOpen_("omarchy.network")
+    else if (key === "bluetooth") islandOpen_("omarchy.bluetooth")
     else if (key === "dnd" && islandQuiet) islandQuiet.setDoNotDisturb(!islandQuiet.doNotDisturb)
     else if (key === "nightlight" && islandNight) islandNight.setNightlight(!islandNight.enabled)
     // Staying awake is idling switched off.
@@ -2815,7 +2823,7 @@ Item {
               IslandIconButton {
                 glyph: "\u{F0493}"
                 label: "Audio settings"
-                onActivated: root.islandRun(["omarchy-shell", "-q", "shell", "toggle", "omarchy.audio"])
+                onActivated: root.islandOpen_("omarchy.audio")
               }
             }
 
@@ -2829,7 +2837,7 @@ Item {
                   { glyph: "\u{F044A}", label: "Record", cmd: ["omarchy-capture-screenrecording"] },
                   { glyph: "\u{F033E}", label: "Lock", cmd: ["omarchy-system-lock"] },
                   { glyph: "\u{F01C8}", label: "Omagami", cmd: ["omagami", "--toggle"] },
-                  { glyph: "\u{F0425}", label: "Power", cmd: ["omarchy-menu", "toggle", "system"] }
+                  { glyph: "\u{F0425}", label: "Power", menu: "system" }
                 ]
                 delegate: IslandTile {
                   required property var modelData
@@ -2837,7 +2845,7 @@ Item {
                   compact: true
                   glyph: modelData.glyph
                   label: modelData.label
-                  onActivated: root.islandRun(modelData.cmd)
+                  onActivated: modelData.menu ? root.islandOpen_("omarchy.menu", { menu: modelData.menu }) : root.islandRun(modelData.cmd)
                 }
               }
             }

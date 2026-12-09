@@ -399,6 +399,9 @@ private:
     QString m_primaryMonitor;
     QString m_activeBarId;
     bool m_barsSynced = true;
+    // Plugins on the bar whose menu, panel or service must stay on while the
+    // Island (with its own layout) is showing: listed in shell.json plugins.
+    void keepIslandPluginsEnabled(QJsonObject &config, const QJsonObject &bar, bool entering) const;
     QString m_barVariant;
     QVariantMap m_islandOptions;
     int m_previewSeconds = 0;
