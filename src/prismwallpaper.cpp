@@ -261,7 +261,7 @@ QString stateCurrent() {
 }
 
 // Where the light being shown is published, for the Omagami mark in the app
-// and on the bar to take its colors (MarkLight.js). Removed on quit.
+// to show itself as this glass (GlassMark.qml). Removed on quit.
 QString markLightPath() {
     return qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omagami/mark-light";
 }

@@ -3,8 +3,8 @@ import QtQuick.Window
 
 // Prism as the wallpaper draws it: clear glass in one of its five lights. The
 // wallpaper renders a turntable sheet per light (omagami --mark-render, see
-// prismwallpaper.h); this shows the frame for the mark's turn. The app, the
-// bar plugin and the tray widget each ship a copy; the tests keep them identical.
+// prismwallpaper.h); this shows the frame for the mark's turn, in the app's
+// header. The bar keeps the original opal.
 Item {
     id: glass
 

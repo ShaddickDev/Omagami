@@ -4,8 +4,8 @@
 // showing (dark-side, studio, aurora, ember or neon) to
 // ~/.local/state/omagami/mark-light, after rendering the mark in every light
 // to ~/.local/state/omagami/mark/ (GlassMark.qml shows those); the file is
-// gone under any other theme. The app, the bar plugin and the tray widget
-// each ship a copy; the tests keep them identical.
+// gone under any other theme. Only the app's mark uses it; the bar keeps the
+// original opal.
 
 // The opal: eight [hue°, saturation, lightness] stops, the last equal to the
 // first so the slow color drift wraps without a seam.

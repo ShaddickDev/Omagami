@@ -18,7 +18,7 @@
 // turn (kMarkColumns to a row, kMarkSize pixels square, premultiplied alpha),
 // in ~/.local/state/omagami/mark/<light>.png. The wallpaper renders them when
 // it starts, if they are missing or from another shader, and only then
-// publishes its light; the app and the bar then show the frame for the mark's
+// publishes its light; the app then shows the frame for the mark's
 // turn (GlassMark.qml), so the mark is the wallpaper's own glass.
 //
 // It runs while the current Omarchy theme carries an `omagami-wallpaper` file,
