@@ -87,6 +87,80 @@ Item {
   }
   property bool islandClicked: false
   property bool islandHovered: false
+  // ---- every other popout on the Island: part of the island ----
+  // A widget's panel is taken in by the island: hung from the island
+  // itself (not from its icon), flush, without its own border, and the
+  // island grows around it: wider if the panel is, and out by its depth.
+  property var islandPanel: null
+  property var islandPanelOwner: null
+  // What it was before, put back when the bar stops being the Island.
+  property var islandAdopted: []
+  readonly property int islandPanelPad: Style.space(8)
+  readonly property real islandPanelW: islandPanel ? (Number(islandPanel.contentWidth) || Number(islandPanel.implicitWidth) || 0) : 0
+  readonly property real islandPanelH: islandPanel
+    ? (islandPanel.drawnHeight !== undefined ? Number(islandPanel.drawnHeight) : (Number(islandPanel.contentHeight) || Number(islandPanel.implicitHeight) || 0)) : 0
+  // Kept through the fold back.
+  property real islandPanelAlong: 0
+  property real islandPanelAcross: 0
+  onIslandPanelWChanged: islandPanelMeasure()
+  onIslandPanelHChanged: islandPanelMeasure()
+  onIslandPanelChanged: islandPanelMeasure()
+  function islandPanelMeasure() {
+    if (!islandPanel) return
+    islandPanelAlong = Math.ceil((vertical ? islandPanelH : islandPanelW) + islandPanelPad * 2)
+    islandPanelAcross = Math.ceil((vertical ? islandPanelW : islandPanelH) + islandPanelPad)
+  }
+  function islandFindPanel(obj, owner, depth, seen) {
+    if (!obj || depth > 7 || seen.indexOf(obj) !== -1) return null
+    seen.push(obj)
+    try {
+      if (obj.coordinatorKey !== undefined && obj.coordinatorKey === owner
+          && obj.anchorItem !== undefined && obj.borderSpec !== undefined) return obj
+    } catch (e) {}
+    var kids = []
+    try { if (obj.item && typeof obj.item === "object") kids.push(obj.item) } catch (e) {}
+    try { if (obj.data) for (var i = 0; i < obj.data.length; i++) kids.push(obj.data[i]) } catch (e) {}
+    try { if (obj.children) for (var j = 0; j < obj.children.length; j++) kids.push(obj.children[j]) } catch (e) {}
+    for (var k = 0; k < kids.length; k++) {
+      var found = islandFindPanel(kids[k], owner, depth + 1, seen)
+      if (found) return found
+    }
+    return null
+  }
+  function islandAdopt(owner) {
+    var panel = islandFindPanel(owner, owner, 0, [])
+    if (!panel) return null
+    var known = false
+    for (var i = 0; i < islandAdopted.length; i++) if (islandAdopted[i].panel === panel) known = true
+    if (!known) {
+      var keep = { panel: panel, anchorItem: panel.anchorItem, borderSpec: panel.borderSpec }
+      if (panel.gap !== undefined) keep.gap = panel.gap
+      if (panel.margin !== undefined) keep.margin = panel.margin
+      islandAdopted = islandAdopted.concat([keep])
+    }
+    if (panel.anchorItem !== barWindow.islandAnchor) panel.anchorItem = barWindow.islandAnchor
+    panel.borderSpec = { color: "transparent", widths: { top: 0, right: 0, bottom: 0, left: 0 }, gradient: null }
+    if (panel.gap !== undefined) panel.gap = 0
+    else if (panel.margin !== undefined) panel.margin = 0
+    return panel
+  }
+  function islandRestorePanels() {
+    for (var i = 0; i < islandAdopted.length; i++) {
+      var keep = islandAdopted[i]
+      try {
+        keep.panel.anchorItem = keep.anchorItem
+        keep.panel.borderSpec = keep.borderSpec
+        if (keep.gap !== undefined) keep.panel.gap = keep.gap
+        if (keep.margin !== undefined) keep.panel.margin = keep.margin
+      } catch (e) {}
+    }
+    islandAdopted = []
+    islandPanel = null
+    islandPanelOwner = null
+  }
+  onIslandChanged: if (!island) islandRestorePanels()
+  Component.onDestruction: islandRestorePanels()
+
   // The clock (or weather) on the Island opens its time, calendar and
   // weather inside the island, not as a popout of its own.
   property bool islandTime: false
@@ -183,6 +257,7 @@ Item {
   // arrives, or the player card when pointed at (or clicked).
   readonly property string islandExpansion: {
     if (!island || dragSource || barDragActive || resizing) return ""
+    if (islandPanel) return "panel"
     if (islandNote) return "note"
     if (islandTime) return "time"
     var asked = (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
@@ -254,6 +329,11 @@ Item {
   readonly property int islandNoteSize: 92
   // The most the island can drop out (the surface is made this thick).
   readonly property int islandMaxDrop: 340
+  readonly property int islandPanelRoom: {
+    var sc = targetScreen
+    var room = sc ? (vertical ? sc.width : sc.height) * 0.72 : 720
+    return Math.max(islandMaxDrop, Math.round(room))
+  }
 
   // ---- the control centre's switches, sliders and actions ----
   function islandService(id) {
@@ -378,7 +458,8 @@ Item {
   }
   readonly property bool islandCardShown: island && islandCard && islandCardPlayer !== null
   readonly property int islandTimeSize: Math.min(islandMaxDrop, Math.ceil(islandTimeBody.implicitHeight + Style.space(14) * 2))
-  readonly property int islandExtraSize: islandShowing === "note" ? islandNoteSize
+  readonly property int islandExtraSize: islandShowing === "panel" ? islandPanelAcross
+    : islandShowing === "note" ? islandNoteSize
     : (islandShowing === "time" ? islandTimeSize : islandCardSize)
   // While an edge is dragged, the size being shown: the length in pixels
   // (smooth, not in whole-percent steps) and the thickness. After release
@@ -481,7 +562,9 @@ Item {
   // the rest is transparent and click-through), so changing the bar's height
   // or style animates in place instead of resizing the surface.
   readonly property int maxPanelThickness: island
-    ? Math.max(80 + Math.round(Style.space(8)), barSize + islandMaxDrop + 2)
+    // Fixed, so nothing that drops out ever resizes (and so re-maps) it:
+    // deep enough for the tallest panel a widget hangs from it.
+    ? Math.max(80 + Math.round(Style.space(8)), barSize + islandPanelRoom + 2)
     : 80 + Math.round(Style.space(8))
   readonly property int reservedThickness: barHidden || !targetScreen ? 0
     : (frozenReserve >= 0 ? frozenReserve : panelThickness)
@@ -718,6 +801,8 @@ Item {
   }
 
   function barSizeFor(screenName) {
+    // On the Island a panel hangs from the island's own edge.
+    if (island) return barSize
     if (screenName && screenName === targetScreenName) return reservedThickness
     return barSize
   }
@@ -1425,6 +1510,13 @@ Item {
       islandTime = !islandTime
       return
     }
+    if (island) {
+      var panel = islandAdopt(owner)
+      islandTime = false
+      islandClicked = false
+      islandPanelOwner = panel ? owner : null
+      islandPanel = panel
+    }
     var prev = activePopout
     activePopout = owner
     if (prev && prev !== owner) {
@@ -1437,12 +1529,15 @@ Item {
   }
 
   function releasePopout(owner) {
+    if (islandPanelOwner === owner) { islandPanel = null; islandPanelOwner = null }
     if (activePopout === owner) {
       activePopout = null
     }
   }
 
   function closeActivePopout() {
+    islandPanel = null
+    islandPanelOwner = null
     if (activePopout && typeof activePopout.close === "function") activePopout.close()
     activePopout = null
     popoutCard = null
@@ -2205,7 +2300,20 @@ Item {
     readonly property int islandLength: Math.min(screenLength, Math.max(220,
       (root.dragSource && lockedLength > 0 ? Math.max(lockedLength - activitySpan * 2, minContentLength) : minContentLength)
       + activitySpan * 2))
-    readonly property int fullLength: root.island ? islandLength : Math.min(screenLength, effectiveLength)
+    readonly property int fullLength: root.island
+      ? Math.min(screenLength, islandLength + (root.islandShowing === "panel" ? Math.max(0, root.islandPanelAlong - islandLength) * islandT : 0))
+      : Math.min(screenLength, effectiveLength)
+    // How far the island's own row sits in from the ends while a wider
+    // panel has widened it: the row never moves or stretches.
+    readonly property real islandInset: root.island ? Math.max(0, (fullLength - islandLength) / 2) : 0
+    // What an adopted panel hangs from: the island's row, at its middle.
+    property Item islandAnchor: Item {
+      parent: barWindow.contentItem
+      x: barWindow.surfaceVertical ? (barWindow.surfaceEdge === "left" ? 0 : barWindow.width - root.barSize) : Math.round(barWindow.islandCentre - width / 2)
+      y: barWindow.surfaceVertical ? Math.round(barWindow.islandCentre - height / 2) : (barWindow.surfaceEdge === "top" ? 0 : barWindow.height - root.barSize)
+      width: barWindow.surfaceVertical ? root.barSize : barWindow.islandLength
+      height: barWindow.surfaceVertical ? barWindow.islandLength : root.barSize
+    }
     readonly property int islandArt: Math.max(12, Math.round(root.barSize * 0.62))
     readonly property int activitySpan: root.island && root.islandMedia ? islandArt + Style.space(8) : 0
     // 0 = just the island, 1 = what it says has dropped out of it.
@@ -2410,9 +2518,9 @@ Item {
       // and left/right changes GridLayout.flow in place with zero SlotHost teardown.
       Item {
         id: contentArea
-        readonly property real span: barWindow.fullLength - barWindow.edgeMargin * 2 - barWindow.activitySpan * 2
-        x: root.vertical ? (root.position === "right" ? parent.width - root.barSize : 0) : barWindow.contentOffset
-        y: root.vertical ? barWindow.contentOffset : (root.position === "bottom" ? parent.height - root.barSize : 0)
+        readonly property real span: (root.island ? barWindow.islandLength : barWindow.fullLength) - barWindow.edgeMargin * 2 - barWindow.activitySpan * 2
+        x: root.vertical ? (root.position === "right" ? parent.width - root.barSize : 0) : barWindow.contentOffset + barWindow.islandInset
+        y: root.vertical ? barWindow.contentOffset + barWindow.islandInset : (root.position === "bottom" ? parent.height - root.barSize : 0)
         width: root.vertical ? root.barSize : span
         height: root.vertical ? span : root.barSize
 
@@ -2564,10 +2672,11 @@ Item {
       Item {
         id: islandActivity
         // On the island's own row, whatever drops out of it.
-        x: root.vertical && root.position === "right" ? parent.width - root.barSize : 0
-        y: !root.vertical && root.position === "bottom" ? parent.height - root.barSize : 0
-        width: root.vertical ? root.barSize : parent.width
-        height: root.vertical ? parent.height : root.barSize
+        // As long as the island itself, also while a wider panel is out.
+        x: root.vertical ? (root.position === "right" ? parent.width - root.barSize : 0) : barWindow.islandInset
+        y: root.vertical ? barWindow.islandInset : (root.position === "bottom" ? parent.height - root.barSize : 0)
+        width: root.vertical ? root.barSize : barWindow.islandLength
+        height: root.vertical ? barWindow.islandLength : root.barSize
         z: 20
         // Steps aside while the player card itself is out.
         readonly property real shown: root.islandMedia
