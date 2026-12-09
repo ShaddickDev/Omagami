@@ -146,9 +146,12 @@ ColumnLayout {
                     readonly property bool barOn: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
 
                     SettingToggleRow {
-                        visible: barLookCard.multi
+                        visible: backend.monitors.length > 1
                         title: qsTr("Same bar on all displays")
-                        checked: barLookCard.synced
+                        subtitle: backend.barsSynced
+                            ? qsTr("Changes apply to every display together")
+                            : qsTr("Displays currently have different bar settings")
+                        checked: window.applyBarToAll && backend.barsSynced
                         onToggled: function(v) {
                             window.applyBarToAll = v
                             if (v && themesPage.selectedLive)
@@ -156,21 +159,38 @@ ColumnLayout {
                         }
                     }
 
-                    SpecimenPicker {
-                        visible: barLookCard.multi && !barLookCard.synced
-                        name: qsTr("Display")
-                        objectName: "barDisplaySelector"
+                    Rectangle {
+                        visible: backend.monitors.length > 1
                         Layout.fillWidth: true
-                        currentId: themesPage.selectedLive ? themesPage.selectedLive.name : ""
-                        items: backend.monitors.map(m => ({ key: m.name, label: m.name, glyph: "monitor" }))
-                        onPicked: function(value) { window.selectedMonitorName = value }
+                        implicitHeight: 1
+                        color: window.hairline
+                    }
+
+                    ColumnLayout {
+                        visible: backend.monitors.length > 1 && !(window.applyBarToAll && backend.barsSynced)
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        RelayLabel {
+                            text: qsTr("Display")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                        SpecimenPicker {
+                            name: qsTr("Display")
+                            objectName: "barDisplaySelector"
+                            Layout.fillWidth: true
+                            currentId: themesPage.selectedLive ? themesPage.selectedLive.name : ""
+                            items: backend.monitors.map(m => ({ key: m.name, label: m.name, glyph: "monitor" }))
+                            onPicked: function(value) { window.selectedMonitorName = value }
+                        }
                     }
 
                     SettingToggleRow {
-                        visible: !(barLookCard.multi && barLookCard.synced)
-                        title: barLookCard.multi && themesPage.selectedLive
-                            ? qsTr("Show bar on %1").arg(themesPage.selectedLive.name) : qsTr("Show bar")
-                        checked: barLookCard.barOn
+                        visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
+                        title: themesPage.selectedLive ? qsTr("Bar on %1").arg(themesPage.selectedLive.name) : qsTr("Bar")
+                        subtitle: qsTr("Omagami bar settings apply live per display")
+                        checked: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
                         onToggled: function(v) {
                             if (!themesPage.selectedLive)
                                 return
@@ -184,6 +204,7 @@ ColumnLayout {
                     }
 
                     Rectangle {
+                        visible: !(window.applyBarToAll && backend.barsSynced && backend.monitors.length > 1)
                         Layout.fillWidth: true
                         implicitHeight: 1
                         color: window.hairline
