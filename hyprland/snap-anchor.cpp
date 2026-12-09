@@ -840,7 +840,8 @@ void hookedAdd(Render::CRenderPass *pass, UP<IPassElement> &&elem) {
 }
 
 bool install(HANDLE handle) {
-    for (const auto &match : HyprlandAPI::findFunctionsByName(handle, "add")) {
+    // Looked up by its mangled name: that is what the search matches.
+    for (const auto &match : HyprlandAPI::findFunctionsByName(handle, "_ZN6Render11CRenderPass3addE")) {
         if (match.demangled.find("Render::CRenderPass::add(") == std::string::npos)
             continue;
         addHook = HyprlandAPI::createFunctionHook(handle, match.address, reinterpret_cast<void *>(&hookedAdd));
