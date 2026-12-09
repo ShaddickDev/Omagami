@@ -390,6 +390,13 @@ public:
 protected:
     void initializeGL() override;
     void paintGL() override;
+    void resizeGL(int, int) override { update(); }
+    bool event(QEvent *e) override {
+        // At rest nothing else asks for a frame: redraw whenever the surface's size or scale changes
+        if (e->type() == QEvent::DevicePixelRatioChange || e->type() == QEvent::Expose || e->type() == QEvent::ScreenChangeInternal)
+            update();
+        return QOpenGLWindow::event(e);
+    }
     void mousePressEvent(QMouseEvent *e) override;
     void mouseMoveEvent(QMouseEvent *e) override;
     void mouseReleaseEvent(QMouseEvent *e) override;
