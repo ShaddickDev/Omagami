@@ -155,8 +155,9 @@ Item {
     return null
   }
   // How far the open island reaches past the bar row for its card.
-  readonly property int islandCardSize: vertical ? 340 : 84
-  readonly property int islandNoteSize: vertical ? 340 : 92
+  // The same thickness on every edge: on a side edge it is drawn sideways.
+  readonly property int islandCardSize: 84
+  readonly property int islandNoteSize: 92
   readonly property bool islandCardShown: island && islandCard && islandCardPlayer !== null
   readonly property int islandExtraSize: islandShowing === "note" ? islandNoteSize : islandCardSize
   // While an edge is dragged, the size being shown: the length in pixels
@@ -2447,142 +2448,152 @@ Item {
         readonly property var player: root.islandCardPlayer
         readonly property bool playing: !!player && player.isPlaying
 
-        // A hairline between the row and the card.
-        Rectangle {
-          color: Util.alpha(root.barForeground, 0.1)
-          x: root.vertical ? (root.position === "left" ? 0 : parent.width - 1) : Style.space(14)
-          y: root.vertical ? Style.space(14) : (root.position === "top" ? 0 : parent.height - 1)
-          width: root.vertical ? 1 : parent.width - Style.space(28)
-          height: root.vertical ? parent.height - Style.space(28) : 1
-        }
-
-        RowLayout {
-          id: islandCardRow
-          width: Math.min(460, (root.vertical ? islandCardZone.width : islandCardZone.width) - Style.space(14) * 2)
+        // Drawn as on a top edge, then turned so its top faces the edge:
+        // on a side edge it runs along the island, sideways.
+        Item {
+          id: islandCardFace
           anchors.centerIn: parent
-          spacing: Style.space(12)
+          width: root.vertical ? parent.height : parent.width
+          height: root.vertical ? parent.width : parent.height
+          rotation: !root.vertical ? 0 : (root.position === "left" ? -90 : 90)
 
-          ClippingRectangle {
-            id: islandCardCover
-            implicitWidth: 56
-            implicitHeight: 56
-            radius: 10
-            color: Util.alpha(root.barForeground, 0.14)
-            readonly property string url: islandCardZone.player && islandCardZone.player.trackArtUrl ? String(islandCardZone.player.trackArtUrl) : ""
-            Image {
-              id: islandCardImage
-              anchors.fill: parent
-              source: islandCardCover.url
-              visible: status === Image.Ready
-              fillMode: Image.PreserveAspectCrop
-              sourceSize.width: 112
-              sourceSize.height: 112
-              asynchronous: true
-            }
-            Text {
-              anchors.centerIn: parent
-              visible: islandCardImage.status !== Image.Ready
-              text: "\u{F075A}"
-              font.family: root.fontFamily
-              font.pixelSize: 26
-              color: root.barForeground
-            }
+          // A hairline between the row and the card.
+          Rectangle {
+            color: Util.alpha(root.barForeground, 0.1)
+            x: Style.space(14)
+            y: root.position === "bottom" ? parent.height - 1 : 0
+            width: parent.width - Style.space(28)
+            height: 1
           }
 
-          ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Style.space(3)
-            Text {
-              Layout.fillWidth: true
-              text: islandCardZone.player ? String(islandCardZone.player.trackTitle || "") : ""
-              elide: Text.ElideRight
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.body
-              font.weight: Font.DemiBold
-              color: root.barForeground
-            }
-            Text {
-              Layout.fillWidth: true
-              text: islandCardZone.player ? String(islandCardZone.player.trackArtist || "") : ""
-              elide: Text.ElideRight
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.caption
-              color: Util.alpha(root.barForeground, 0.62)
-            }
-            Item {
-              id: islandProgress
-              Layout.fillWidth: true
-              Layout.topMargin: Style.space(4)
-              implicitHeight: 4
-              readonly property real len: islandCardZone.player && islandCardZone.player.lengthSupported ? Number(islandCardZone.player.length) : 0
-              readonly property real pos: islandCardZone.player && islandCardZone.player.positionSupported ? Number(islandCardZone.player.position) : 0
-              visible: len > 0
-              Rectangle { anchors.fill: parent; radius: 2; color: Util.alpha(root.barForeground, 0.16) }
-              Rectangle {
-                width: parent.width * Math.max(0, Math.min(1, islandProgress.pos / Math.max(1, islandProgress.len)))
-                height: parent.height
-                radius: 2
-                color: Commons.Color.accent
-              }
-              // Mpris reports position only when asked.
-              Timer {
-                running: islandCardZone.visible && islandCardZone.playing
-                repeat: true
-                interval: 1000
-                triggeredOnStart: true
-                onTriggered: if (islandCardZone.player) islandCardZone.player.positionChanged()
-              }
-            }
-          }
+          RowLayout {
+            id: islandCardRow
+            width: Math.min(460, islandCardFace.width - Style.space(14) * 2)
+            anchors.centerIn: parent
+            spacing: Style.space(12)
 
-          Repeater {
-            model: [
-              { glyph: "\u{F04AE}", label: "Previous", act: "previous" },
-              { glyph: "", label: "", act: "toggle" },
-              { glyph: "\u{F04AD}", label: "Next", act: "next" }
-            ]
-            delegate: Item {
-              id: islandControl
-              required property var modelData
-              readonly property bool big: modelData.act === "toggle"
-              readonly property var p: islandCardZone.player
-              readonly property bool can: !!p && (modelData.act === "previous" ? p.canGoPrevious
-                : modelData.act === "next" ? p.canGoNext : p.canTogglePlaying)
-              implicitWidth: big ? 36 : 30
-              implicitHeight: implicitWidth
-              opacity: can ? 1 : Ix.disabledOpacity
-              scale: controlArea.pressed ? Ix.pressScale : 1
-              Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
-              function act() {
-                if (!can) return
-                if (modelData.act === "previous") p.previous()
-                else if (modelData.act === "next") p.next()
-                else p.togglePlaying()
-              }
-              Rectangle {
+            ClippingRectangle {
+              id: islandCardCover
+              implicitWidth: 56
+              implicitHeight: 56
+              radius: 10
+              color: Util.alpha(root.barForeground, 0.14)
+              readonly property string url: islandCardZone.player && islandCardZone.player.trackArtUrl ? String(islandCardZone.player.trackArtUrl) : ""
+              Image {
+                id: islandCardImage
                 anchors.fill: parent
-                radius: width / 2
-                color: islandControl.big ? Commons.Color.accent
-                  : (controlArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent")
-                Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                source: islandCardCover.url
+                visible: status === Image.Ready
+                fillMode: Image.PreserveAspectCrop
+                sourceSize.width: 112
+                sourceSize.height: 112
+                asynchronous: true
               }
               Text {
                 anchors.centerIn: parent
-                text: islandControl.big ? (islandCardZone.playing ? "\u{F03E4}" : "\u{F040A}") : islandControl.modelData.glyph
+                visible: islandCardImage.status !== Image.Ready
+                text: "\u{F075A}"
                 font.family: root.fontFamily
-                font.pixelSize: islandControl.big ? 18 : 16
-                color: islandControl.big ? Commons.Color.bar.background : root.barForeground
+                font.pixelSize: 26
+                color: root.barForeground
               }
-              MouseArea {
-                id: controlArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: islandControl.act()
+            }
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(3)
+              Text {
+                Layout.fillWidth: true
+                text: islandCardZone.player ? String(islandCardZone.player.trackTitle || "") : ""
+                elide: Text.ElideRight
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                font.weight: Font.DemiBold
+                color: root.barForeground
               }
-              Accessible.role: Accessible.Button
-              Accessible.name: islandControl.big ? (islandCardZone.playing ? "Pause" : "Play") : islandControl.modelData.label
-              Accessible.onPressAction: islandControl.act()
+              Text {
+                Layout.fillWidth: true
+                text: islandCardZone.player ? String(islandCardZone.player.trackArtist || "") : ""
+                elide: Text.ElideRight
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                color: Util.alpha(root.barForeground, 0.62)
+              }
+              Item {
+                id: islandProgress
+                Layout.fillWidth: true
+                Layout.topMargin: Style.space(4)
+                implicitHeight: 4
+                readonly property real len: islandCardZone.player && islandCardZone.player.lengthSupported ? Number(islandCardZone.player.length) : 0
+                readonly property real pos: islandCardZone.player && islandCardZone.player.positionSupported ? Number(islandCardZone.player.position) : 0
+                visible: len > 0
+                Rectangle { anchors.fill: parent; radius: 2; color: Util.alpha(root.barForeground, 0.16) }
+                Rectangle {
+                  width: parent.width * Math.max(0, Math.min(1, islandProgress.pos / Math.max(1, islandProgress.len)))
+                  height: parent.height
+                  radius: 2
+                  color: Commons.Color.accent
+                }
+                // Mpris reports position only when asked.
+                Timer {
+                  running: islandCardZone.visible && islandCardZone.playing
+                  repeat: true
+                  interval: 1000
+                  triggeredOnStart: true
+                  onTriggered: if (islandCardZone.player) islandCardZone.player.positionChanged()
+                }
+              }
+            }
+
+            Repeater {
+              model: [
+                { glyph: "\u{F04AE}", label: "Previous", act: "previous" },
+                { glyph: "", label: "", act: "toggle" },
+                { glyph: "\u{F04AD}", label: "Next", act: "next" }
+              ]
+              delegate: Item {
+                id: islandControl
+                required property var modelData
+                readonly property bool big: modelData.act === "toggle"
+                readonly property var p: islandCardZone.player
+                readonly property bool can: !!p && (modelData.act === "previous" ? p.canGoPrevious
+                  : modelData.act === "next" ? p.canGoNext : p.canTogglePlaying)
+                implicitWidth: big ? 36 : 30
+                implicitHeight: implicitWidth
+                opacity: can ? 1 : Ix.disabledOpacity
+                scale: controlArea.pressed ? Ix.pressScale : 1
+                Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                function act() {
+                  if (!can) return
+                  if (modelData.act === "previous") p.previous()
+                  else if (modelData.act === "next") p.next()
+                  else p.togglePlaying()
+                }
+                Rectangle {
+                  anchors.fill: parent
+                  radius: width / 2
+                  color: islandControl.big ? Commons.Color.accent
+                    : (controlArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent")
+                  Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                }
+                Text {
+                  anchors.centerIn: parent
+                  text: islandControl.big ? (islandCardZone.playing ? "\u{F03E4}" : "\u{F040A}") : islandControl.modelData.glyph
+                  font.family: root.fontFamily
+                  font.pixelSize: islandControl.big ? 18 : 16
+                  color: islandControl.big ? Commons.Color.bar.background : root.barForeground
+                }
+                MouseArea {
+                  id: controlArea
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: islandControl.act()
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: islandControl.big ? (islandCardZone.playing ? "Pause" : "Play") : islandControl.modelData.label
+                Accessible.onPressAction: islandControl.act()
+              }
             }
           }
         }
@@ -2608,180 +2619,190 @@ Item {
         height: root.vertical ? parent.height : size
         readonly property string key: n ? String(n.key || "") : ""
 
-        Rectangle {
-          color: Util.alpha(root.barForeground, 0.1)
-          x: root.vertical ? (root.position === "left" ? 0 : parent.width - 1) : Style.space(14)
-          y: root.vertical ? Style.space(14) : (root.position === "top" ? 0 : parent.height - 1)
-          width: root.vertical ? 1 : parent.width - Style.space(28)
-          height: root.vertical ? parent.height - Style.space(28) : 1
-        }
+        // Drawn as on a top edge, then turned so its top faces the edge:
+        // on a side edge it runs along the island, sideways.
+        Item {
+          id: islandNoteFace
+          anchors.centerIn: parent
+          width: root.vertical ? parent.height : parent.width
+          height: root.vertical ? parent.width : parent.height
+          rotation: !root.vertical ? 0 : (root.position === "left" ? -90 : 90)
 
-        MouseArea {
-          anchors.fill: parent
-          cursorShape: Qt.PointingHandCursor
-          onClicked: if (islandNoteZone.key) root.islandNoteCall("islandActivate", [islandNoteZone.key])
-        }
-
-        RowLayout {
-          anchors.fill: parent
-          anchors.leftMargin: Style.space(14)
-          anchors.rightMargin: Style.space(10)
-          anchors.topMargin: Style.space(10)
-          anchors.bottomMargin: Style.space(10)
-          spacing: Style.space(12)
-
-          // The picture it came with, else its app's icon, else its glyph.
-          ClippingRectangle {
-            id: noteIcon
-            Layout.alignment: Qt.AlignVCenter
-            implicitWidth: 44
-            implicitHeight: 44
-            radius: 10
-            color: islandNoteZone.n && islandNoteZone.n.urgent ? Util.alpha(Commons.Color.urgent, 0.28) : Util.alpha(root.barForeground, 0.12)
-            readonly property string picture: {
-              var n = islandNoteZone.n
-              if (!n) return ""
-              var img = String(n.image || "")
-              if (img) return img.indexOf("/") === 0 ? "file://" + img : img
-              var icon = String(n.appIcon || "")
-              if (!icon) return ""
-              if (icon.indexOf("/") === 0) return "file://" + icon
-              return icon.indexOf("://") > 0 ? icon : "image://icon/" + icon
-            }
-            Image {
-              id: noteImage
-              anchors.fill: parent
-              anchors.margins: String(islandNoteZone.n && islandNoteZone.n.image || "") ? 0 : 6
-              source: noteIcon.picture
-              visible: status === Image.Ready
-              fillMode: Image.PreserveAspectCrop
-              sourceSize.width: 88
-              sourceSize.height: 88
-              asynchronous: true
-            }
-            Text {
-              anchors.centerIn: parent
-              visible: noteImage.status !== Image.Ready
-              text: islandNoteZone.n && islandNoteZone.n.glyph ? String(islandNoteZone.n.glyph) : "\u{F009A}"
-              font.family: root.fontFamily
-              font.pixelSize: 20
-              color: root.barForeground
-            }
+          Rectangle {
+            color: Util.alpha(root.barForeground, 0.1)
+            x: Style.space(14)
+            y: root.position === "bottom" ? parent.height - 1 : 0
+            width: parent.width - Style.space(28)
+            height: 1
           }
 
-          ColumnLayout {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignVCenter
-            spacing: 1
-            RowLayout {
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: if (islandNoteZone.key) root.islandNoteCall("islandActivate", [islandNoteZone.key])
+          }
+
+          RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Style.space(14)
+            anchors.rightMargin: Style.space(10)
+            anchors.topMargin: Style.space(10)
+            anchors.bottomMargin: Style.space(10)
+            spacing: Style.space(12)
+
+            // The picture it came with, else its app's icon, else its glyph.
+            ClippingRectangle {
+              id: noteIcon
+              Layout.alignment: Qt.AlignVCenter
+              implicitWidth: 44
+              implicitHeight: 44
+              radius: 10
+              color: islandNoteZone.n && islandNoteZone.n.urgent ? Util.alpha(Commons.Color.urgent, 0.28) : Util.alpha(root.barForeground, 0.12)
+              readonly property string picture: {
+                var n = islandNoteZone.n
+                if (!n) return ""
+                var img = String(n.image || "")
+                if (img) return img.indexOf("/") === 0 ? "file://" + img : img
+                var icon = String(n.appIcon || "")
+                if (!icon) return ""
+                if (icon.indexOf("/") === 0) return "file://" + icon
+                return icon.indexOf("://") > 0 ? icon : "image://icon/" + icon
+              }
+              Image {
+                id: noteImage
+                anchors.fill: parent
+                anchors.margins: String(islandNoteZone.n && islandNoteZone.n.image || "") ? 0 : 6
+                source: noteIcon.picture
+                visible: status === Image.Ready
+                fillMode: Image.PreserveAspectCrop
+                sourceSize.width: 88
+                sourceSize.height: 88
+                asynchronous: true
+              }
+              Text {
+                anchors.centerIn: parent
+                visible: noteImage.status !== Image.Ready
+                text: islandNoteZone.n && islandNoteZone.n.glyph ? String(islandNoteZone.n.glyph) : "\u{F009A}"
+                font.family: root.fontFamily
+                font.pixelSize: 20
+                color: root.barForeground
+              }
+            }
+
+            ColumnLayout {
               Layout.fillWidth: true
-              spacing: Style.space(6)
+              Layout.alignment: Qt.AlignVCenter
+              spacing: 1
+              RowLayout {
+                Layout.fillWidth: true
+                spacing: Style.space(6)
+                Text {
+                  Layout.fillWidth: true
+                  text: islandNoteZone.n ? String(islandNoteZone.n.app || "") : ""
+                  elide: Text.ElideRight
+                  textFormat: Text.PlainText
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  color: Util.alpha(root.barForeground, 0.62)
+                }
+                // More waiting behind this one.
+                Text {
+                  visible: root.islandNotes.length > 1
+                  text: "+" + (root.islandNotes.length - 1)
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.weight: Font.DemiBold
+                  color: Commons.Color.accent
+                }
+              }
               Text {
                 Layout.fillWidth: true
-                text: islandNoteZone.n ? String(islandNoteZone.n.app || "") : ""
+                text: islandNoteZone.n ? String(islandNoteZone.n.summary || "") : ""
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
                 font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                color: Util.alpha(root.barForeground, 0.62)
-              }
-              // More waiting behind this one.
-              Text {
-                visible: root.islandNotes.length > 1
-                text: "+" + (root.islandNotes.length - 1)
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                font.weight: Font.DemiBold
-                color: Commons.Color.accent
-              }
-            }
-            Text {
-              Layout.fillWidth: true
-              text: islandNoteZone.n ? String(islandNoteZone.n.summary || "") : ""
-              elide: Text.ElideRight
-              textFormat: Text.PlainText
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.body
-              font.weight: Font.DemiBold
-              color: root.barForeground
-            }
-            Text {
-              Layout.fillWidth: true
-              visible: text.length > 0
-              text: islandNoteZone.n ? String(islandNoteZone.n.body || "") : ""
-              elide: Text.ElideRight
-              maximumLineCount: root.vertical ? 3 : 1
-              wrapMode: root.vertical ? Text.Wrap : Text.NoWrap
-              textFormat: Text.PlainText
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.caption
-              color: Util.alpha(root.barForeground, 0.78)
-            }
-          }
-
-          // Its own buttons (two at most), then the close mark.
-          Repeater {
-            model: islandNoteZone.n && Array.isArray(islandNoteZone.n.deeds) ? islandNoteZone.n.deeds : []
-            delegate: Rectangle {
-              id: deedChip
-              required property var modelData
-              Layout.alignment: Qt.AlignVCenter
-              implicitWidth: Math.min(120, deedText.implicitWidth + Style.space(18))
-              implicitHeight: 28
-              radius: 14
-              color: deedArea.containsMouse ? Util.alpha(Commons.Color.accent, 0.32) : Util.alpha(Commons.Color.accent, 0.18)
-              Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
-              Text {
-                id: deedText
-                anchors.centerIn: parent
-                width: Math.min(implicitWidth, 120 - Style.space(18))
-                text: String(deedChip.modelData.label || "")
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
+                font.pixelSize: Style.font.body
                 font.weight: Font.DemiBold
                 color: root.barForeground
               }
+              Text {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: islandNoteZone.n ? String(islandNoteZone.n.body || "") : ""
+                elide: Text.ElideRight
+                maximumLineCount: 2
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                color: Util.alpha(root.barForeground, 0.78)
+              }
+            }
+
+            // Its own buttons (two at most), then the close mark.
+            Repeater {
+              model: islandNoteZone.n && Array.isArray(islandNoteZone.n.deeds) ? islandNoteZone.n.deeds : []
+              delegate: Rectangle {
+                id: deedChip
+                required property var modelData
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: Math.min(120, deedText.implicitWidth + Style.space(18))
+                implicitHeight: 28
+                radius: 14
+                color: deedArea.containsMouse ? Util.alpha(Commons.Color.accent, 0.32) : Util.alpha(Commons.Color.accent, 0.18)
+                Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+                Text {
+                  id: deedText
+                  anchors.centerIn: parent
+                  width: Math.min(implicitWidth, 120 - Style.space(18))
+                  text: String(deedChip.modelData.label || "")
+                  elide: Text.ElideRight
+                  textFormat: Text.PlainText
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.weight: Font.DemiBold
+                  color: root.barForeground
+                }
+                MouseArea {
+                  id: deedArea
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.islandNoteCall("islandDeed", [islandNoteZone.key, String(deedChip.modelData.n)])
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: deedText.text
+                Accessible.onPressAction: root.islandNoteCall("islandDeed", [islandNoteZone.key, String(deedChip.modelData.n)])
+              }
+            }
+            Item {
+              Layout.alignment: Qt.AlignVCenter
+              implicitWidth: 26
+              implicitHeight: 26
+              Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: closeArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent"
+                Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+              }
+              Text {
+                anchors.centerIn: parent
+                text: "\u{F0156}"
+                font.family: root.fontFamily
+                font.pixelSize: 14
+                color: Util.alpha(root.barForeground, 0.72)
+              }
               MouseArea {
-                id: deedArea
+                id: closeArea
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.islandNoteCall("islandDeed", [islandNoteZone.key, String(deedChip.modelData.n)])
+                onClicked: root.islandNoteCall("islandDismiss", [islandNoteZone.key])
               }
               Accessible.role: Accessible.Button
-              Accessible.name: deedText.text
-              Accessible.onPressAction: root.islandNoteCall("islandDeed", [islandNoteZone.key, String(deedChip.modelData.n)])
+              Accessible.name: "Dismiss"
+              Accessible.onPressAction: root.islandNoteCall("islandDismiss", [islandNoteZone.key])
             }
-          }
-          Item {
-            Layout.alignment: Qt.AlignVCenter
-            implicitWidth: 26
-            implicitHeight: 26
-            Rectangle {
-              anchors.fill: parent
-              radius: width / 2
-              color: closeArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent"
-              Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
-            }
-            Text {
-              anchors.centerIn: parent
-              text: "\u{F0156}"
-              font.family: root.fontFamily
-              font.pixelSize: 14
-              color: Util.alpha(root.barForeground, 0.72)
-            }
-            MouseArea {
-              id: closeArea
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: root.islandNoteCall("islandDismiss", [islandNoteZone.key])
-            }
-            Accessible.role: Accessible.Button
-            Accessible.name: "Dismiss"
-            Accessible.onPressAction: root.islandNoteCall("islandDismiss", [islandNoteZone.key])
           }
         }
       }
