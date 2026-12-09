@@ -10,6 +10,7 @@
         <file alias="components/FolioRail.qml">components/FolioRail.qml</file>
         <file alias="components/SpecimenGlyph.qml">components/SpecimenGlyph.qml</file>
         <file alias="components/SpecimenPicker.qml">components/SpecimenPicker.qml</file>
+        <file alias="components/FoldCard.qml">components/FoldCard.qml</file>
         <file alias="components/FocusRing.qml">components/FocusRing.qml</file>
         <file alias="components/Keycap.qml">components/Keycap.qml</file>
         <file alias="components/Pressable.qml">components/Pressable.qml</file>

@@ -8,6 +8,8 @@ import "../Interaction.js" as Ix
 ColumnLayout {
     id: sliderRow
     property string title: ""
+    // False when a card around it already names it and shows its value.
+    property bool showHeader: true
     property int titleSize: 13
     property color titleColor: theme.foreground
     property string valueText: ""
@@ -31,6 +33,7 @@ ColumnLayout {
     opacity: effectiveEnabled ? 1.0 : Ix.disabledOpacity
 
     RowLayout {
+        visible: sliderRow.showHeader
         Layout.fillWidth: true
         spacing: 6
         RelayLabel {
