@@ -479,36 +479,59 @@ Item {
     while (it && it.ccBlockKey === undefined) it = it.parent
     return it || null
   }
+  // While one is carried, the others make room: each knows its place
+  // among the shown blocks, and steps aside by the carried block's height.
+  property int ccFromSlot: -1
+  property int ccToSlot: -1
+  property real ccGap: 0
+  function ccShown() {
+    var out = []
+    for (var i = 0; i < ccRepeater.count; i++) {
+      var it = ccRepeater.itemAt(i)
+      if (it && it.visible) out.push(it)
+    }
+    return out
+  }
   function ccHold(it, m) {
     var b = ccBlockOf(it)
     if (!b) return
+    var shown = ccShown()
+    for (var i = 0; i < shown.length; i++) shown[i].slot = i
     ccDragFrom = it.mapToItem(islandControl, m.x, m.y).y
     b.dragY = 0
+    ccGap = b.height + islandControl.spacing
+    ccFromSlot = b.slot
+    ccToSlot = b.slot
     ccDragging = b
   }
   function ccMove(it, m) {
     if (!ccDragging) return
-    ccDragging.dragY = it.mapToItem(islandControl, m.x, m.y).y - ccDragFrom
+    var b = ccDragging
+    b.dragY = it.mapToItem(islandControl, m.x, m.y).y - ccDragFrom
+    var centre = b.y + b.dragY + b.height / 2
+    var shown = ccShown()
+    var to = 0
+    for (var i = 0; i < shown.length; i++)
+      if (shown[i] !== b && shown[i].y + shown[i].height / 2 < centre) to++
+    ccToSlot = to
   }
   function ccRelease() {
     if (!ccDragging) return false
     var b = ccDragging
-    ccDrop(b.index, b.y + b.dragY + b.height / 2)
-    b.dragY = 0
+    var to = ccToSlot
     ccDragging = null
+    ccFromSlot = -1
+    ccToSlot = -1
+    b.dragY = 0
+    ccDrop(b.index, to)
     return true
   }
   // A block let go with its middle at centreY takes the place there.
-  function ccDrop(from, centreY) {
+  // The block at index `from` goes to place `target` among the shown blocks
+  // (hidden ones, like Now playing with nothing playing, keep their place).
+  function ccDrop(from, target) {
     var order = ccOrder.slice()
     var key = order[from]
-    var target = 0
-    for (var i = 0; i < order.length; i++) {
-      if (i === from) continue
-      var it = ccRepeater.itemAt(i)
-      if (it && it.visible && it.y + it.height / 2 < centreY) target++
-    }
-    // Count positions among all blocks, hidden ones keep their place.
     order.splice(from, 1)
     var visibleSeen = 0, at = order.length
     for (var k = 0; k < order.length; k++) {
@@ -3131,10 +3154,22 @@ Item {
                 implicitHeight: blockLoader.item ? blockLoader.item.implicitHeight : 0
                 z: lifted ? 10 : 0
                 property real dragY: 0
+                property int slot: -1
+                // Making room for the carried block, sliding as it passes.
+                readonly property real shiftY: {
+                  var d = root.ccDragging
+                  if (!d || lifted || slot < 0) return 0
+                  var f = root.ccFromSlot, t = root.ccToSlot
+                  if (f < t && slot > f && slot <= t) return -root.ccGap
+                  if (f > t && slot >= t && slot < f) return root.ccGap
+                  return 0
+                }
+                property real shownShift: shiftY
+                Behavior on shownShift { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
                 Loader {
                   id: blockLoader
                   width: parent.width
-                  y: ccBlock.dragY
+                  y: ccBlock.lifted ? ccBlock.dragY : ccBlock.shownShift
                   sourceComponent: ({ media: ccMedia, connect: ccConnect, toggles: ccToggles,
                                       volume: ccVolume, actions: ccActions })[ccBlock.modelData] || null
                 }
