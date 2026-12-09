@@ -208,6 +208,8 @@ Item {
     copy.background = ["solid", "blur", "transparent"].indexOf(entry.background) !== -1
       ? entry.background : defaultBackground()
     copy.style = entry.style === "pill" ? "pill" : "default"
+    var off = Number(entry.islandOffset)
+    copy.islandOffset = isFinite(off) ? Math.max(0, Math.min(1, off)) : 0.5
     return copy
   }
 

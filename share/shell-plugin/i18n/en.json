@@ -28,6 +28,7 @@
   "omagami.bar.transparent": "Clear",
   "omagami.bar.default": "Default",
   "omagami.bar.pill": "Pill",
+  "omagami.bar.island": "Island",
   "omagami.open.displays": "Display arrangement…",
   "omagami.station.tooltip": "Switch to Station %1",
   "omagami.workspace.tooltip": "Switch to space %1"

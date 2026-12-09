@@ -16,6 +16,9 @@ ColumnLayout {
 
     readonly property var selectedLive: window.selectedLiveMonitor()
     readonly property var selectedBar: selectedLive ? selectedLive.bar : null
+    // Omagami bar, Default bar, or the Omagami bar running as the Island.
+    readonly property string barMode: backend.activeBarId === "omagami.bar"
+        ? (backend.barVariant === "island" ? "island" : "omagami") : "default"
 
     // A theme install runs in the background; it shows here, on every tab,
     // with a way out (plan §4.5).
@@ -126,16 +129,18 @@ ColumnLayout {
                             name: qsTr("Status bar")
                             objectName: "barModeSelector"
                             Layout.fillWidth: true
-                            currentId: backend.activeBarId === "omagami.bar" ? "omagami" : "default"
+                            currentId: themesPage.barMode
                             items: [
                                 { key: "omagami", label: qsTr("Omagami bar"), glyph: "bar-omagami" },
-                                { key: "default", label: qsTr("Default bar"), glyph: "bar-default" }
+                                { key: "default", label: qsTr("Default bar"), glyph: "bar-default" },
+                                { key: "island", label: qsTr("Island"), glyph: "bar-island" }
                             ]
                             onPicked: function(value) {
-                                const before = backend.activeBarId === "omagami.bar" ? "omagami" : "default"
+                                const before = themesPage.barMode
                                 if (value === before)
                                     return
-                                const use = key => key === "default" ? backend.activateDefaultBar() : backend.activateOmagamiBar()
+                                const use = key => key === "default" ? backend.activateDefaultBar()
+                                    : key === "island" ? backend.activateIslandBar() : backend.activateOmagamiBar()
                                 use(value)
                                 window.applySafely(qsTr("Bar switched"), () => use(before))
                             }
@@ -260,6 +265,7 @@ ColumnLayout {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 spacing: 4
                                 RelayLabel {
                                     text: qsTr("Background")
@@ -284,7 +290,10 @@ ColumnLayout {
                             }
 
                             ColumnLayout {
-                                Layout.preferredWidth: 165
+                                // The Island is its own shape.
+                                visible: themesPage.barMode !== "island"
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 spacing: 4
                                 RelayLabel {
                                     text: qsTr("Style")
@@ -310,7 +319,8 @@ ColumnLayout {
 
                         SettingSliderRow {
                             sliderEnabled: themesPage.selectedBar ? themesPage.selectedBar.enabled !== false : true
-                            title: (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
+                            title: themesPage.barMode === "island" ? qsTr("Unfolded length")
+                                : (themesPage.selectedBar && (themesPage.selectedBar.position === "left" || themesPage.selectedBar.position === "right"))
                                 ? qsTr("Bar length") : qsTr("Bar width")
                             valueText: qsTr("%1%").arg(themesPage.selectedBar ? (themesPage.selectedBar.width || 100) : 100)
                             from: 15
@@ -323,54 +333,73 @@ ColumnLayout {
                                                                  window.applyBarToAll && backend.barsSynced)
                             }
                         }
-                    }
-                }
 
-                // The Island: its own surface, apart from the bar.
-                SettingsCard {
-                    objectName: "islandCard"
-
-                    SettingToggleRow {
-                        objectName: "islandToggle"
-                        title: qsTr("Island")
-                        subtitle: qsTr("A notch of its own on a screen edge: the time and what's playing, unfolding when you point at it. Drag it to any edge.")
-                        checked: backend.island.enabled === true
-                        onToggled: function(v) {
-                            backend.setIslandSetting("enabled", v)
-                            window.applySafely(v ? qsTr("Island on") : qsTr("Island off"),
-                                               () => backend.setIslandSetting("enabled", !v))
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-                        enabled: backend.island.enabled === true
-
-                        RelayLabel {
-                            text: qsTr("Island edge")
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                        }
-                        SpecimenPicker {
-                            name: qsTr("Island edge")
-                            objectName: "islandEdgeSelector"
+                        // The Island's own options.
+                        ColumnLayout {
+                            visible: themesPage.barMode === "island"
+                            objectName: "islandOptions"
                             Layout.fillWidth: true
-                            currentId: backend.island.position || "top"
-                            items: [
-                                { key: "top", label: qsTr("Top"), glyph: "island-top" },
-                                { key: "bottom", label: qsTr("Bottom"), glyph: "island-bottom" },
-                                { key: "left", label: qsTr("Left"), glyph: "island-left" },
-                                { key: "right", label: qsTr("Right"), glyph: "island-right" }
-                            ]
-                            onPicked: function(value) {
-                                const before = backend.island.position || "top"
-                                if (value === before)
-                                    return
-                                backend.setIslandSetting("position", value)
-                                // Picked from here, it sits in the middle of that edge.
-                                backend.setIslandSetting("offset", 0.5)
-                                window.applySafely(qsTr("Island moved"), () => backend.setIslandSetting("position", before))
+                            spacing: window.cardSpacing
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 1
+                                color: window.hairline
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    RelayLabel {
+                                        text: qsTr("Unfold")
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                    RelayLabel {
+                                        Layout.fillWidth: true
+                                        text: qsTr("When the island opens up to show all its widgets")
+                                        font.pixelSize: 11
+                                        color: window.subtleForeground
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                                DetentPicker {
+                                    name: qsTr("Unfold")
+                                    objectName: "islandUnfold"
+                                    implicitWidth: 252
+                                    currentId: backend.islandOptions.unfold || "hover"
+                                    items: [
+                                        { key: "hover", label: qsTr("On hover") },
+                                        { key: "click", label: qsTr("On click") },
+                                        { key: "off", label: qsTr("Never") }
+                                    ]
+                                    onPicked: function(value) { backend.setIslandOption("unfold", value) }
+                                }
+                            }
+
+                            SettingToggleRow {
+                                title: qsTr("Player card")
+                                subtitle: qsTr("When it unfolds, the island shows what's playing with its controls")
+                                checked: backend.islandOptions.card !== false
+                                onToggled: function(v) { backend.setIslandOption("card", v) }
+                            }
+
+                            SettingToggleRow {
+                                title: qsTr("Live activity")
+                                subtitle: qsTr("While folded, the cover and a level show when something plays")
+                                checked: backend.islandOptions.activity !== false
+                                onToggled: function(v) { backend.setIslandOption("activity", v) }
+                            }
+
+                            RelayLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("The island has its own widgets. Drag them on it like on the bar: the middle ones stay showing when it's folded. Drag the island itself to any edge, anywhere along it.")
+                                font.pixelSize: 11
+                                color: window.subtleForeground
+                                wrapMode: Text.WordWrap
                             }
                         }
                     }

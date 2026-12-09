@@ -593,6 +593,8 @@ int main(int argc, char *argv[]) {
                 backend.activateDefaultBar();
             else if (mode == "omagami")
                 backend.activateOmagamiBar();
+            else if (mode == "island")
+                backend.activateIslandBar();
             else
                 return 2;
             return 0;

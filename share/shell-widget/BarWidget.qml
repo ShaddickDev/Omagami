@@ -121,6 +121,9 @@ BarWidget {
     return b && typeof b.id === "string" ? b.id : ""
   }
   readonly property bool isOmagamiBarActive: activeBarOwner === "omagami.bar"
+  readonly property bool isIslandActive: isOmagamiBarActive
+    && !!(shellConfigDoc && shellConfigDoc.bar && shellConfigDoc.bar.variant === "island")
+  readonly property string barModeKey: isIslandActive ? "island" : (isOmagamiBarActive ? "omagami" : "default")
   readonly property bool showWorkspacePills: !root.inTraySection && root.isOmagamiBarActive
   readonly property var monitorBlocks: {
     var map = ({})
@@ -374,8 +377,13 @@ BarWidget {
   }
 
   function switchBarMode(mode) {
-    var target = mode === "default" ? "default" : "omagami"
+    var target = mode === "default" ? "default" : (mode === "island" ? "island" : "omagami")
     root.close()
+    // The Island swaps its own widget layout in and out; the app does that.
+    if (target === "island" || root.isIslandActive) {
+      Quickshell.execDetached(["omagami", "--bar-mode", target])
+      return
+    }
 
     var mutated = false
     if (bar && bar.shell && typeof bar.shell.mutateShellConfig === "function") {
@@ -1128,7 +1136,7 @@ BarWidget {
     owner: root
     open: root.panelOpen
     focusTarget: popupKeyCatcher
-    gap: Style.gapsOut + (root.isOmagamiBarActive && (root.currentMonitorBar.style === "pill" || (root.currentMonitorBar.background !== "transparent" && root.currentMonitorBar.width < 100)) ? Math.round(Style.space(8)) : 0)
+    gap: Style.gapsOut + (root.isOmagamiBarActive && (root.currentMonitorBar.style === "pill" || (root.currentMonitorBar.style !== "island" && root.currentMonitorBar.background !== "transparent" && root.currentMonitorBar.width < 100)) ? Math.round(Style.space(8)) : 0)
     contentWidth: popup.fittedContentWidth(Style.space(304))
     contentHeight: popup.fittedContentHeight(popupCol.implicitHeight)
 
@@ -1209,14 +1217,14 @@ BarWidget {
 
         SegmentControl {
           Layout.fillWidth: true
-          currentKey: root.isOmagamiBarActive ? "omagami" : "default"
+          currentKey: root.barModeKey
           items: [
             { key: "omagami", label: strings.t("omagami.bar.mode.omagami") },
-            { key: "default", label: strings.t("omagami.bar.mode.default") }
+            { key: "default", label: strings.t("omagami.bar.mode.default") },
+            { key: "island", label: strings.t("omagami.bar.island") }
           ]
           onPicked: function(key) {
-            if (key === "omagami" && !root.isOmagamiBarActive) root.switchBarMode("omagami")
-            else if (key === "default" && root.isOmagamiBarActive) root.switchBarMode("default")
+            if (key !== root.barModeKey) root.switchBarMode(key)
           }
         }
 

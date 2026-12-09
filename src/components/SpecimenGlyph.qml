@@ -78,34 +78,27 @@ Canvas {
                 block(ctx, x0 + 1.5, y0 + 1.5, bw - 3, t + 1, 1, ink)
             else
                 block(ctx, x0 + bw * 0.22, y0 + 4, bw * 0.56, t + 2, (t + 2) / 2, ink)
-        } else if (k.indexOf("island-") === 0) {
-            // A notch hanging from the edge, square into the frame with
-            // concave shoulders.
+        } else if (k === "bar-island") {
+            // A notch hanging from the edge: square into the frame, round
+            // below, concave shoulders where it meets it.
             screen(ctx, x0, y0, bw, bh)
-            const e = k.slice(7)
-            const vert = e === "left" || e === "right"
-            const len = vert ? bh * 0.42 : bw * 0.34, th = 5, sh = 2.5
-            ctx.save()
-            // Draw it for the top edge, turned to the one asked for.
-            ctx.translate(x0 + bw / 2, y0 + bh / 2)
-            const turn = { top: 0, right: Math.PI / 2, bottom: Math.PI, left: -Math.PI / 2 }[e]
-            ctx.rotate(turn)
-            const half = vert ? bw / 2 : bh / 2
-            const ix = -len / 2, iy = -half + 1.2, r = th / 2
+            const iw = bw * 0.36, ih = t + 3, ix = x0 + (bw - iw) / 2, iy = y0 + 1, r = ih / 2, s = 2.5
             ctx.beginPath()
-            ctx.moveTo(ix - sh, iy)
-            ctx.lineTo(ix + len + sh, iy)
-            ctx.quadraticCurveTo(ix + len, iy, ix + len, iy + sh)
-            ctx.lineTo(ix + len, iy + th - r)
-            ctx.arcTo(ix + len, iy + th, ix + len - r, iy + th, r)
-            ctx.lineTo(ix + r, iy + th)
-            ctx.arcTo(ix, iy + th, ix, iy + th - r, r)
-            ctx.lineTo(ix, iy + sh)
-            ctx.quadraticCurveTo(ix, iy, ix - sh, iy)
+            ctx.moveTo(ix - s, iy)
+            ctx.lineTo(ix + iw + s, iy)
+            ctx.quadraticCurveTo(ix + iw, iy, ix + iw, iy + s)
+            ctx.lineTo(ix + iw, iy + ih - r)
+            ctx.arcTo(ix + iw, iy + ih, ix + iw - r, iy + ih, r)
+            ctx.lineTo(ix + r, iy + ih)
+            ctx.arcTo(ix, iy + ih, ix, iy + ih - r, r)
+            ctx.lineTo(ix, iy + s)
+            ctx.quadraticCurveTo(ix, iy, ix - s, iy)
             ctx.closePath()
             ctx.fillStyle = ink
             ctx.fill()
-            ctx.restore()
+            block(ctx, ix + 2, iy + 1.5, 3.5, 3.5, 1, Qt.alpha(theme.background, 0.8))
+            for (let i = 0; i < 3; ++i)
+                block(ctx, ix + iw - 8 + i * 2, iy + 2 + (i % 2), 1.2, 3 - (i % 2), 0.5, Qt.alpha(theme.background, 0.8))
         } else if (k === "bar-omagami" || k === "bar-default") {
             screen(ctx, x0, y0, bw, bh)
             block(ctx, x0 + 2, y0 + 2, bw - 4, t + 2, 1.5, wash)

@@ -342,7 +342,7 @@ QVariantMap normalizeBarRow(const QJsonObject &rowObj, const QJsonObject &shellB
     if (bg == "solid" || bg == "blur" || bg == "transparent")
         row["background"] = bg;
     const QString style = rowObj.value("style").toString();
-    if (style == "default" || style == "pill")
+    if (style == "default" || style == "pill" || style == "island")
         row["style"] = style;
     if (rowObj.contains("contentSize") && rowObj.value("contentSize").isDouble())
         row["contentSize"] = std::clamp(qRound(rowObj.value("contentSize").toDouble(0.0)), 0, 64);
@@ -641,9 +641,6 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
     });
     m_modeDebounce.setSingleShot(true);
     m_modeDebounce.setInterval(80);
-    connect(&m_islandWatcher, &QFileSystemWatcher::directoryChanged, this, [this] { loadIsland(); });
-    connect(&m_islandWatcher, &QFileSystemWatcher::fileChanged, this, [this] { loadIsland(); });
-    loadIsland();
     connect(&m_modeWatcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_modeDebounce.start(); });
     connect(&m_modeWatcher, &QFileSystemWatcher::fileChanged, this, [this] { m_modeDebounce.start(); });
     connect(&m_modeDebounce, &QTimer::timeout, this, [this] { updateWorkspaceSettings(false); });
@@ -1588,6 +1585,49 @@ bool Backend::migrateLegacyPluginIds() {
     return changed && writeShellConfig(migrated);
 }
 
+namespace {
+// The Island keeps a widget layout of its own. Going in, the bar's layout is
+// put aside and the island's brought in (or a starting one); coming out, the
+// other way round. Everything that arranges bar.layout then works on
+// whichever is showing.
+QJsonObject defaultIslandLayout() {
+    auto list = [](std::initializer_list<const char *> ids) {
+        QJsonArray a;
+        for (const char *id : ids)
+            a.append(QJsonObject{{"id", QString::fromLatin1(id)}});
+        return a;
+    };
+    return QJsonObject{
+        {"left", list({"omagami.bar", "omarchy.workspaces"})},
+        {"centerBegin", QJsonArray()},
+        {"center", list({"omarchy.clock"})},
+        {"centerEnd", QJsonArray()},
+        {"right", list({"omarchy.audio", "omarchy.network", "omarchy.power"})},
+        {"tray", QJsonArray()},
+    };
+}
+
+void enterIslandLayout(QJsonObject &bar) {
+    if (bar.value("variant").toString() == QStringLiteral("island"))
+        return;
+    bar.insert("barLayout", bar.value("layout"));
+    const QJsonObject island = bar.value("islandLayout").toObject();
+    bar.insert("layout", island.isEmpty() ? defaultIslandLayout() : island);
+    bar.remove("islandLayout");
+    bar.insert("variant", QStringLiteral("island"));
+}
+
+void leaveIslandLayout(QJsonObject &bar) {
+    if (bar.value("variant").toString() != QStringLiteral("island"))
+        return;
+    bar.insert("islandLayout", bar.value("layout"));
+    if (bar.contains("barLayout"))
+        bar.insert("layout", bar.value("barLayout"));
+    bar.remove("barLayout");
+    bar.remove("variant");
+}
+}
+
 void Backend::stripOmagamiFromBar() {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
@@ -1596,6 +1636,7 @@ void Backend::stripOmagamiFromBar() {
     QJsonObject bar = config.value(QStringLiteral("bar")).toObject();
     if (bar.isEmpty())
         return;
+    leaveIslandLayout(bar);
     const QString omagamiId = QString::fromLatin1(omagamiBarId);
     const QString omagamiTrayId = QStringLiteral("omagami.widget");
     if (bar.value(QStringLiteral("id")).toString() == omagamiId)
@@ -1745,19 +1786,6 @@ bool Backend::removeOmagami() {
     syncLauncherGlass();
     stripOmagamiFromBar();
     applyIntroToggleFile(false);
-    // The island plugin goes from the shell's list too.
-    {
-        bool parseError = false;
-        QJsonObject config = readShellConfig(&parseError);
-        if (!parseError && config.contains(QStringLiteral("plugins"))) {
-            QJsonArray kept;
-            for (const auto &v : config.value(QStringLiteral("plugins")).toArray())
-                if (v.toObject().value(QStringLiteral("id")).toString() != QStringLiteral("omagami.island"))
-                    kept.append(v);
-            config.insert(QStringLiteral("plugins"), kept);
-            writeShellConfig(config);
-        }
-    }
 
     // Remove the Omagami dofile line from ~/.config/hypr/bindings.lua without disturbing user bindings.
     const QString bindingsPath = configRoot + QStringLiteral("/hypr/bindings.lua");
@@ -1821,7 +1849,6 @@ bool Backend::removeOmagami() {
     const QStringList dirsToRemove = {
         configRoot + QStringLiteral("/omarchy/plugins/omagami.bar"),
         configRoot + QStringLiteral("/omarchy/plugins/omagami.widget"),
-        configRoot + QStringLiteral("/omarchy/plugins/omagami.island"),
         configRoot + QStringLiteral("/omarchy/plugins/luke.omagami"),
         configRoot + QStringLiteral("/omarchy/plugins/luke.omagami-widget"),
         localShare + QStringLiteral("/omagami"),
@@ -2930,6 +2957,16 @@ void Backend::updateMonitorBarSettings() {
     const QJsonObject shellBar = shellCfg.value("bar").toObject();
     const QJsonObject barMonitors = shellBar.value("monitors").toObject();
     m_activeBarId = shellBar.value("id").toString();
+    m_barVariant = shellBar.value("variant").toString() == QStringLiteral("island") ? QStringLiteral("island") : QString();
+    {
+        const QJsonObject o = shellBar.value("islandOptions").toObject();
+        QVariantMap opts;
+        opts["unfold"] = o.value("unfold").toString() == QStringLiteral("click") ? QStringLiteral("click")
+            : (o.value("unfold").toString() == QStringLiteral("off") ? QStringLiteral("off") : QStringLiteral("hover"));
+        opts["card"] = o.value("card").toBool(true);
+        opts["activity"] = o.value("activity").toBool(true);
+        m_islandOptions = opts;
+    }
 
     struct ModeItem {
         int width;
@@ -3710,7 +3747,7 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
         }
         if (key == "style") {
             const QString style = value.toString();
-            if (style != "default" && style != "pill")
+            if (style != "default" && style != "pill" && style != "island")
                 return false;
             row["style"] = style;
             return true;
@@ -3787,123 +3824,57 @@ void Backend::syncBarSettingsToAll(const QString &sourceMonitorName) {
     updateWorkspaceSettings();
 }
 
-QString Backend::islandSettingsPath() const {
-    if (m_shellConfig.isEmpty())
-        return {};
-    // <config>/omarchy/shell.json -> <config>/omagami/island.json
-    const QDir configRoot = QFileInfo(QFileInfo(m_shellConfig).absolutePath()).absoluteDir();
-    return configRoot.absoluteFilePath(QStringLiteral("omagami/island.json"));
-}
-
-void Backend::loadIsland() {
-    const QString path = islandSettingsPath();
-    QJsonObject isl;
-    QFile file(path);
-    if (!path.isEmpty() && file.open(QIODevice::ReadOnly))
-        isl = QJsonDocument::fromJson(file.readAll()).object();
-    const QString pos = isl.value("position").toString();
-    QVariantMap island;
-    island["enabled"] = isl.value("enabled").toBool(false);
-    island["position"] = (pos == "top" || pos == "bottom" || pos == "left" || pos == "right") ? pos : QStringLiteral("top");
-    island["offset"] = std::clamp(isl.value("offset").toDouble(0.5), 0.0, 1.0);
-    // Keep watching: the island writes here itself when it is dragged.
-    if (!path.isEmpty()) {
-        const QString dir = QFileInfo(path).absolutePath();
-        if (QFileInfo::exists(dir) && !m_islandWatcher.directories().contains(dir))
-            m_islandWatcher.addPath(dir);
-        if (QFileInfo::exists(path) && !m_islandWatcher.files().contains(path))
-            m_islandWatcher.addPath(path);
-    }
-    if (island != m_island) {
-        m_island = island;
-        emit islandChanged();
-    }
-}
-
-// Copies the island plugin into the shell's plugins and lists it in
-// shell.json, so the shell runs it whichever bar is in use.
-bool Backend::installIslandPlugin() {
-    if (m_shellConfig.isEmpty())
-        return false;
-    const QString appDir = QCoreApplication::applicationDirPath();
-    QString source;
-    for (const QString &candidate : {appDir + QStringLiteral("/../share/omagami/shell-island"),
-                                     appDir + QStringLiteral("/../share/shell-island"),
-                                     QDir::homePath() + QStringLiteral("/.local/share/omagami/shell-island"),
-                                     QStringLiteral("/usr/share/omagami/shell-island")}) {
-        if (QFileInfo::exists(candidate + QStringLiteral("/manifest.json"))) {
-            source = QDir(candidate).absolutePath();
-            break;
-        }
-    }
-    const QString target = QFileInfo(m_shellConfig).absolutePath() + QStringLiteral("/plugins/omagami.island");
-    if (!source.isEmpty()) {
-        if (!QDir().mkpath(target))
-            return false;
-        const QDir src(source);
-        for (const QString &name : src.entryList(QDir::Files)) {
-            const QString to = target + QLatin1Char('/') + name;
-            QFile::remove(to);
-            if (!QFile::copy(src.absoluteFilePath(name), to))
-                return false;
-        }
-    } else if (!QFileInfo::exists(target + QStringLiteral("/manifest.json"))) {
-        return false;
-    }
-
+void Backend::activateIslandBar() {
     bool parseError = false;
     QJsonObject config = readShellConfig(&parseError);
-    if (parseError)
-        return false;
+    if (parseError) {
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
+        return;
+    }
     if (config.isEmpty())
         config.insert("version", 1);
-    QJsonArray plugins = config.value("plugins").toArray();
-    for (const auto &v : plugins)
-        if (v.toObject().value("id").toString() == QStringLiteral("omagami.island"))
-            return true;
-    plugins.append(QJsonObject{{"id", QStringLiteral("omagami.island")}});
-    config.insert("plugins", plugins);
-    return writeShellConfig(config);
-}
-
-void Backend::setIslandSetting(const QString &key, const QVariant &value) {
-    const QString path = islandSettingsPath();
-    if (path.isEmpty())
-        return;
-    QJsonObject island;
-    {
-        QFile in(path);
-        if (in.open(QIODevice::ReadOnly))
-            island = QJsonDocument::fromJson(in.readAll()).object();
-    }
-    if (key == "enabled") {
-        island.insert("enabled", value.toBool());
-    } else if (key == "position") {
-        const QString pos = value.toString();
-        if (pos != "top" && pos != "bottom" && pos != "left" && pos != "right")
-            return;
-        island.insert("position", pos);
-    } else if (key == "offset") {
-        island.insert("offset", std::clamp(value.toDouble(), 0.0, 1.0));
-    } else {
-        return;
-    }
-    // Written in place, never by rename: the shell's watch on it would be
-    // lost. And before the plugin is listed, so it starts with its settings.
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile file(path);
-    const QByteArray payload = QJsonDocument(island).toJson(QJsonDocument::Indented);
-    if (!(file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(payload) == payload.size())) {
-        setError(tr("Couldn't save the island settings. Check that the Omarchy shell config is writable and try again."));
-        return;
-    }
-    file.close();
-    if (island.value("enabled").toBool() && !installIslandPlugin()) {
-        setError(tr("Couldn't save the island settings. Check that the Omarchy shell config is writable and try again."));
+    QJsonObject bar = config.value("bar").toObject();
+    enterIslandLayout(bar);
+    bar.insert("id", QString::fromLatin1(omagamiBarId));
+    removeFromTray(bar, QString::fromLatin1(omagamiBarId));
+    removeFromTray(bar, QStringLiteral("omagami.widget"));
+    config.insert("bar", bar);
+    if (!writeShellConfig(config)) {
+        setError(tr("Couldn't switch to the Omagami bar. Check that the Omarchy shell is running and try again."));
         return;
     }
     setError({});
-    loadIsland();
+    updateMonitorBarSettings();
+    updateWorkspaceSettings();
+}
+
+void Backend::setIslandOption(const QString &key, const QVariant &value) {
+    bool parseError = false;
+    QJsonObject config = readShellConfig(&parseError);
+    if (parseError) {
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
+        return;
+    }
+    QJsonObject bar = config.value("bar").toObject();
+    QJsonObject opts = bar.value("islandOptions").toObject();
+    if (key == "unfold") {
+        const QString v = value.toString();
+        if (v != "hover" && v != "click" && v != "off")
+            return;
+        opts.insert("unfold", v);
+    } else if (key == "card" || key == "activity") {
+        opts.insert(key, value.toBool());
+    } else {
+        return;
+    }
+    bar.insert("islandOptions", opts);
+    config.insert("bar", bar);
+    if (!writeShellConfig(config)) {
+        setError(tr("Couldn't save the bar settings. Check that the Omarchy shell config is writable and try again."));
+        return;
+    }
+    setError({});
+    updateMonitorBarSettings();
 }
 
 void Backend::activateOmagamiBar() {
@@ -3916,6 +3887,7 @@ void Backend::activateOmagamiBar() {
     if (config.isEmpty())
         config.insert("version", 1);
     QJsonObject bar = config.value("bar").toObject();
+    leaveIslandLayout(bar);
     bar.insert("id", QString::fromLatin1(omagamiBarId));
     removeFromTray(bar, QString::fromLatin1(omagamiBarId));
     removeFromTray(bar, QStringLiteral("omagami.widget"));
@@ -3939,6 +3911,7 @@ void Backend::activateDefaultBar() {
     if (config.isEmpty())
         config.insert("version", 1);
     QJsonObject bar = config.value("bar").toObject();
+    leaveIslandLayout(bar);
     bar.insert("id", QStringLiteral("omarchy.bar"));
 
     QJsonObject layout = bar.value(QStringLiteral("layout")).toObject();

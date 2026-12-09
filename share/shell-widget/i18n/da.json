@@ -28,6 +28,7 @@
   "omagami.bar.transparent": "Klar",
   "omagami.bar.default": "Standard",
   "omagami.bar.pill": "Pille",
+  "omagami.bar.island": "Ø",
   "omagami.open.displays": "Skærmopsætning…",
   "omagami.station.tooltip": "Skift til Station %1",
   "omagami.workspace.tooltip": "Skift til arbejdsområde %1"
