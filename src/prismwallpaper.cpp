@@ -133,7 +133,9 @@ QVector3D rotateBack(const Rotation &r, const QVector3D &v) {
 
 QVector2D project(const QVector3D &p) { return QVector2D(p.x(), p.y()) * (kFocal / (kCameraZ - p.z())); }
 
-QVector2D stoneCentre() { return QVector2D(-0.04f, 0.02f); }
+// Its middle (halfway from table to culet, with the perspective of the camera)
+// in the middle of the screen
+QVector2D stoneCentre() { return QVector2D(0.0f, 0.006f); }
 QVector2D beamSource(float aspect) { return QVector2D(-aspect * 0.5f * 1.05f, -0.16f); }
 
 static QVector3D stoneWorld() { return QVector3D(stoneCentre() * kWorldPerScreen, 0.0f); }
@@ -178,7 +180,7 @@ bool coversPoint(const Rotation &r, const QVector2D &screen) {
 BeamPath traceBeam(const Rotation &r, float aspect) {
     BeamPath path;
     const QVector2D source = beamSource(aspect);
-    const QVector2D heart = stoneCentre() + QVector2D(-0.02f, 0.0f);
+    const QVector2D heart = stoneCentre();
     const QVector3D origin(source * kWorldPerScreen, 0.0f), target(heart * kWorldPerScreen, 0.0f);
     const QVector3D dir = (target - origin).normalized();
     const QVector3D pos = stoneWorld();
@@ -309,7 +311,7 @@ void setFrameUniforms(QOpenGLShaderProgram &program, const QSize &pixels, const 
 // bent a little below the beam, red above violet. The turning stone only sways
 // it and breathes its width, in step with its six facets passing the light.
 void steadyFan(float yaw, float aspect, QVector2D &apex, QVector2D &red, QVector2D &violet) {
-    const QVector2D heart = stoneCentre() + QVector2D(-0.02f, 0.0f);
+    const QVector2D heart = stoneCentre();
     const QVector2D beam = (heart - beamSource(aspect)).normalized();
     const float facet = 6.0f * yaw;
     const float mid = std::atan2(beam.y(), beam.x()) - 0.30f + 0.035f * std::sin(facet);
