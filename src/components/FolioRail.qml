@@ -11,7 +11,9 @@ Item {
     id: rail
     property string currentPage: ""
     property string currentSection: ""
-    // [{ key, label, keys, sections: [{ key, label, description, objectName }] }]
+    // [{ key, label, keys, sections: [{ key, label, description, objectName, depth, children }] }]
+    // A section with children is a group heading: it opens its first child and
+    // reads as current while any of them is; depth 1 rows sit in under it.
     property var pages: []
     signal pagePicked(string key)
     signal sectionPicked(string page, string key)
@@ -29,7 +31,8 @@ Item {
             if (p.key === currentPage)
                 for (const s of (p.sections || []))
                     out.push({ kind: "section", page: p.key, key: s.key, label: s.label,
-                               description: s.description || "", objectName: s.objectName || "" })
+                               description: s.description || "", objectName: s.objectName || "",
+                               depth: s.depth || 0, children: s.children || [] })
         }
         return out
     }
@@ -93,6 +96,8 @@ Item {
                 readonly property bool isPage: modelData.kind === "page"
                 readonly property bool open: rail.activeRow === index
                 readonly property bool onOpenPage: isPage && modelData.key === rail.currentPage
+                readonly property bool groupOpen: !isPage && (modelData.children || []).indexOf(rail.currentSection) !== -1
+                    && modelData.page === rail.currentPage
                 property alias pressItem: press
                 objectName: modelData.objectName || ("railPage-" + modelData.key)
                 width: column.width
@@ -134,13 +139,13 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
                             anchors.right: keyHint.left
-                            anchors.leftMargin: row.isPage ? 10 : 22
+                            anchors.leftMargin: row.isPage ? 10 : 22 + (row.modelData.depth || 0) * 12
                             anchors.rightMargin: 6
                             text: row.modelData.label
-                            font.pixelSize: row.isPage ? 13 : 12
-                            font.weight: row.open || row.onOpenPage ? Font.DemiBold : Font.Medium
+                            font.pixelSize: row.isPage ? 13 : (row.modelData.depth || 0) > 0 ? 11.5 : 12
+                            font.weight: row.open || row.onOpenPage || row.groupOpen ? Font.DemiBold : Font.Medium
                             color: row.open ? theme.accentText
-                                : row.isPage ? theme.foreground : window.subtleForeground
+                                : row.isPage || row.groupOpen ? theme.foreground : window.subtleForeground
                         }
                         RelayLabel {
                             id: keyHint
@@ -161,13 +166,15 @@ Item {
                     description: row.modelData.description || ""
                     role: row.isPage ? Accessible.PageTab : Accessible.TreeItem
                     checkable: true
-                    checked: row.open || row.onOpenPage
+                    checked: row.open || row.onOpenPage || row.groupOpen
                     focusable: row.open || activeFocus || (rail.activeRow < 0 && row.index === 0)
                     onActivated: {
                         if (activeFocus)
                             rail.refocus = row.modelData.kind + ":" + row.modelData.key
                         if (row.isPage)
                             rail.pagePicked(row.modelData.key)
+                        else if ((row.modelData.children || []).length > 0)
+                            rail.sectionPicked(row.modelData.page, row.modelData.children[0])
                         else
                             rail.sectionPicked(row.modelData.page, row.modelData.key)
                     }

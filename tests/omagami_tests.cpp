@@ -1924,15 +1924,16 @@ private slots:
         auto *searchField = item(window->contentItem(), "themeSearchField");
         QVERIFY(pages && themesPage && themesTabBar && modeBar && searchField);
         QCOMPARE(pages->property("currentIndex").toInt(), 4);
-        // Bar is the first tab under Themes, followed by Installed, Discover and Wallpapers
+        // Desktop: Theme (Installed, Discover, Wallpapers), then Bar & Dock
         QCOMPARE(window->property("themesTab").toInt(), 0);
         QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
         const QVariantList tabItems = themesTabBar->property("items").toList();
-        QCOMPARE(tabItems.size(), 4);
-        QCOMPARE(tabItems.at(0).toMap().value("key").toString(), QString("bar"));
+        QCOMPARE(tabItems.size(), 5);
+        QCOMPARE(tabItems.at(0).toMap().value("key").toString(), QString("theme"));
         QCOMPARE(tabItems.at(1).toMap().value("key").toString(), QString("installed"));
         QCOMPARE(tabItems.at(2).toMap().value("key").toString(), QString("discover"));
         QCOMPARE(tabItems.at(3).toMap().value("key").toString(), QString("wallhaven"));
+        QCOMPARE(tabItems.at(4).toMap().value("key").toString(), QString("bar"));
 
         QMetaObject::invokeMethod(window, "openInstalledThemes");
         QTest::qWait(50);

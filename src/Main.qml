@@ -1522,11 +1522,12 @@ ApplicationWindow {
                 pages: [
                     { key: "spaces", label: qsTr("Spaces"), keys: "F1" },
                     { key: "displays", label: qsTr("Displays"), keys: "F2" },
-                    { key: "themes", label: qsTr("Themes"), keys: "F3", sectionsObjectName: "themesTabBar", sections: [
-                        { key: "bar", label: qsTr("Bar"), objectName: "themesSectionBar" },
-                        { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length), objectName: "themesSectionInstalled" },
-                        { key: "discover", label: qsTr("Discover"), description: "omarchytheme.com", objectName: "themesSectionDiscover" },
-                        { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers" }
+                    { key: "themes", label: qsTr("Desktop"), keys: "F3", sectionsObjectName: "themesTabBar", sections: [
+                        { key: "theme", label: qsTr("Theme"), objectName: "themesSectionTheme", children: ["installed", "discover", "wallhaven"] },
+                        { key: "installed", label: qsTr("Installed (%1)").arg(backend.themes.length), objectName: "themesSectionInstalled", depth: 1 },
+                        { key: "discover", label: qsTr("Discover"), description: "omarchytheme.com", objectName: "themesSectionDiscover", depth: 1 },
+                        { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers", depth: 1 },
+                        { key: "bar", label: qsTr("Bar & Dock"), objectName: "themesSectionBar" }
                     ] },
                     { key: "settings", label: qsTr("Settings"), keys: "F4", sectionsObjectName: "settingsSections", sections: [
                         { key: "shortcuts", label: qsTr("Shortcuts"), objectName: "settingsTabShortcuts" },
@@ -1927,7 +1928,7 @@ ApplicationWindow {
                     { keys: backend.searchShortcut.length > 0 ? backend.shortcutParts(backend.searchShortcut) : [], desc: qsTr("Quick search shortcut"), chord: true },
                     { keys: ["F1"], desc: qsTr("Spaces"), chord: false },
                     { keys: ["F2"], desc: qsTr("Displays"), chord: false },
-                    { keys: ["F3"], desc: qsTr("Themes"), chord: false },
+                    { keys: ["F3"], desc: qsTr("Desktop"), chord: false },
                     { keys: ["F4"], desc: qsTr("Settings"), chord: false },
                     { keys: ["F5"], desc: qsTr("Snap layouts"), chord: false },
                     { keys: ["F6"], desc: qsTr("Help"), chord: false },

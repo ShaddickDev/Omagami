@@ -135,7 +135,7 @@ ColumnLayout {
                 // always open.
                 SettingsCard {
                     RelayLabel {
-                        text: qsTr("Bar")
+                        text: qsTr("Bar & Dock")
                         font.pixelSize: 22
                         font.weight: Font.DemiBold
                     }
