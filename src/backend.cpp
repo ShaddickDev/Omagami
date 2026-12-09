@@ -346,6 +346,11 @@ QVariantMap normalizeBarRow(const QJsonObject &rowObj, const QJsonObject &shellB
         row["style"] = style;
     if (rowObj.contains("contentSize") && rowObj.value("contentSize").isDouble())
         row["contentSize"] = std::clamp(qRound(rowObj.value("contentSize").toDouble(0.0)), 0, 64);
+    // Island-only keys the bar writes itself: keep them through every edit.
+    if (rowObj.contains("islandWidth") && rowObj.value("islandWidth").isDouble())
+        row["islandWidth"] = std::clamp(qRound(rowObj.value("islandWidth").toDouble(0.0)), 0, 100);
+    if (rowObj.contains("islandOffset") && rowObj.value("islandOffset").isDouble())
+        row["islandOffset"] = std::clamp(rowObj.value("islandOffset").toDouble(0.5), 0.0, 1.0);
     return row;
 }
 
@@ -3739,6 +3744,10 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
             row["height"] = std::clamp(value.toInt(), 0, 120);
             return true;
         }
+        if (key == "islandWidth") {
+            row["islandWidth"] = std::clamp(value.toInt(), 0, 100);
+            return true;
+        }
         if (key == "background") {
             const QString bg = value.toString();
             if (bg != "solid" && bg != "blur" && bg != "transparent")
@@ -3782,6 +3791,30 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
     setError({});
     updateMonitorBarSettings();
     updateWorkspaceSettings();
+}
+
+// A size being dragged out on the Width slider. The bar reads this file
+// live, the way it follows a drag on its own edge, so nothing is written
+// to shell.json (and nothing re-tiles) until the slider is let go.
+void Backend::previewBarWidth(const QString &monitorName, bool applyToAll, int percent) {
+    QJsonObject preview;
+    preview.insert("percent", percent < 0 ? -1 : std::clamp(percent, 0, 100));
+    QJsonArray names;
+    if (percent >= 0) {
+        if (applyToAll) {
+            for (const auto &v : m_monitors)
+                names.append(v.toMap().value("name").toString());
+        }
+        if (names.isEmpty() && isValidConnector(monitorName))
+            names.append(monitorName);
+    }
+    preview.insert("monitors", names);
+    const QString dir = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omagami";
+    QDir().mkpath(dir);
+    // Written in place: the bar watches this one file.
+    QFile file(dir + "/bar-preview.json");
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        file.write(QJsonDocument(preview).toJson(QJsonDocument::Compact));
 }
 
 void Backend::syncBarSettingsToAll(const QString &sourceMonitorName) {

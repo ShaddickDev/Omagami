@@ -192,6 +192,7 @@ public:
     Q_INVOKABLE void syncBarSettingsToAll(const QString &sourceMonitorName);
     Q_INVOKABLE void activateOmagamiBar();
     Q_INVOKABLE void activateIslandBar();
+    Q_INVOKABLE void previewBarWidth(const QString &monitorName, bool applyToAll, int percent);
     Q_INVOKABLE void setIslandOption(const QString &key, const QVariant &value);
     Q_INVOKABLE void activateDefaultBar();
     Q_INVOKABLE void saveShortcut(const QString &text);

@@ -27,6 +27,28 @@ Item {
   property bool barHidden: false
   property bool pendingSyncHidden: false
 
+  // A width being dragged on Omagami's Width slider: followed live, like a
+  // drag on the bar's own edge, until the saved size comes back.
+  property var widthPreview: ({ percent: -1, monitors: [] })
+  FileView {
+    id: widthPreviewFile
+    path: root.stateHome + "/omagami/bar-preview.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        var p = JSON.parse(text())
+        if (p && typeof p === "object") root.widthPreview = p
+      } catch (e) {}
+    }
+  }
+  function previewFor(name) {
+    var p = widthPreview
+    if (!p || !(Number(p.percent) >= 0) || !p.monitors || p.monitors.indexOf(String(name || "")) === -1) return -1
+    return Number(p.percent)
+  }
+
   FileView {
     id: togglesDirWatch
     path: root.stateHome + "/omarchy/toggles"
@@ -207,7 +229,10 @@ Item {
     copy.height = Number(entry.height) > 0 ? Math.round(Number(entry.height)) : 0
     copy.background = ["solid", "blur", "transparent"].indexOf(entry.background) !== -1
       ? entry.background : defaultBackground()
-    copy.style = entry.style === "pill" ? "pill" : "default"
+    // Pill is the only shape besides the Island now.
+    copy.style = "pill"
+    var iw = Number(entry.islandWidth)
+    copy.islandWidth = isFinite(iw) ? Math.max(0, Math.min(100, iw)) : 0
     var off = Number(entry.islandOffset)
     copy.islandOffset = isFinite(off) ? Math.max(0, Math.min(1, off)) : 0.5
     return copy
@@ -228,7 +253,7 @@ Item {
       var curEnabled = monitorEntry(Quickshell.screens[i].name).enabled !== false
       if (curEnabled !== refEnabled || cur.position !== ref.position
           || cur.widthPercent !== ref.widthPercent || cur.height !== ref.height
-          || cur.background !== ref.background || cur.style !== ref.style)
+          || cur.background !== ref.background || cur.islandWidth !== ref.islandWidth)
         return false
     }
     return true
@@ -428,6 +453,7 @@ Item {
         shell: root.shell
         manifest: root.manifest
         barConfig: root.configFor(modelData)
+        previewPercent: root.previewFor(modelData.name)
         barHidden: root.barHidden
         fullscreenRefreshSerial: root.fullscreenRefreshSerial
         joinedWidgets: function(pluginId) { return root.moduleWidgets(pluginId) }

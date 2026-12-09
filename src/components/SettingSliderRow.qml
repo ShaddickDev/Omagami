@@ -19,6 +19,8 @@ ColumnLayout {
     property bool followsTheme: false
     property string resetLabel: qsTr("Use theme")
     readonly property bool effectiveEnabled: enabled && sliderEnabled
+    // Held down by the pointer: a drag is still going on.
+    readonly property bool pressed: customSlider.pressed
     signal moved(real newValue)
     signal resetRequested()
 

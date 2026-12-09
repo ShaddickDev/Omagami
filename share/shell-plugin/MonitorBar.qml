@@ -66,8 +66,7 @@ Item {
   // reads as its own style everywhere the bar's shape is decided.
   readonly property string barStyle: {
     if (island) return "island"
-    var st = String(barConfig && barConfig.style || "default")
-    return st === "pill" ? st : "default"
+    return "pill"
   }
 
   // Island: the bar hangs from its edge as one notch. At rest it shows only
@@ -484,8 +483,25 @@ Item {
     var h = Number(barConfig && barConfig.height)
     return isFinite(h) && h > 0 ? Math.round(h) : 0
   }
+  readonly property real configIslandWidth: {
+    var w = Number(barConfig && barConfig.islandWidth)
+    return isFinite(w) ? Math.max(0, Math.min(100, w)) : 0
+  }
+  // The Width slider's live value (from Bar.qml), held after it is let go
+  // until the saved size arrives, so the bar never jumps back.
+  property real previewPercent: -1
+  property real heldPreview: -1
+  onPreviewPercentChanged: {
+    if (previewPercent >= 0) { heldPreview = previewPercent; previewHold.stop() }
+    else if (heldPreview >= 0) previewHold.restart()
+  }
+  onConfigIslandWidthChanged: if (previewPercent < 0) heldPreview = -1
+  Timer { id: previewHold; interval: 1500; onTriggered: root.heldPreview = -1 }
   readonly property real widthPercent: liveLength >= 0 && barWindow && barWindow.screenLength > 0
-    ? Math.max(15, Math.min(100, liveLength / barWindow.screenLength * 100)) : configWidthPercent
+    ? Math.max(15, Math.min(100, liveLength / barWindow.screenLength * 100))
+    : (!island && heldPreview >= 0 ? Math.max(15, heldPreview) : configWidthPercent)
+  // The Island is never shorter than what it holds; this only stretches it.
+  readonly property real islandWidthPercent: island && heldPreview >= 0 ? heldPreview : configIslandWidth
   readonly property int requestedHeight: liveHeight >= 0 ? liveHeight : configHeight
 
   function beginResize() {
@@ -509,7 +525,10 @@ Item {
     var heightDone = pendingHeight < 0 || configHeight === pendingHeight
     if (widthDone && heightDone) releaseLive()
   }
-  onConfigWidthPercentChanged: settleResize()
+  onConfigWidthPercentChanged: {
+    settleResize()
+    if (previewPercent < 0) heldPreview = -1
+  }
   onConfigHeightChanged: settleResize()
   Timer { id: resizeTimeout; interval: 1500; onTriggered: root.releaseLive() }
 
@@ -2299,7 +2318,7 @@ Item {
     // The Island is as long as what it holds (and its live activity).
     readonly property int islandLength: Math.min(screenLength, Math.max(220,
       (root.dragSource && lockedLength > 0 ? Math.max(lockedLength - activitySpan * 2, minContentLength) : minContentLength)
-      + activitySpan * 2))
+      + activitySpan * 2, Math.round(screenLength * root.islandWidthPercent / 100)))
     readonly property int fullLength: root.island
       ? Math.min(screenLength, islandLength + (root.islandShowing === "panel" ? Math.max(0, root.islandPanelAlong - islandLength) * islandT : 0))
       : Math.min(screenLength, effectiveLength)
