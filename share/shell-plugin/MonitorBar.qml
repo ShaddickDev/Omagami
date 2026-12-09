@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -86,12 +87,104 @@ Item {
   }
   property bool islandClicked: false
   property bool islandHovered: false
+  // The clock (or weather) on the Island opens its time, calendar and
+  // weather inside the island, not as a popout of its own.
+  property bool islandTime: false
+  function islandOwnsPopout(owner) {
+    if (!island || !owner) return false
+    var id = String(owner.moduleName || "")
+    return id === "omarchy.clock" || id === "omarchy.weather"
+  }
+  onIslandHoveredChanged: {
+    if (!islandHovered) islandTime = false
+    else islandTimeAutoClose.stop()
+  }
+  onIslandTimeChanged: {
+    if (islandTime) {
+      islandCalendarMonth = 0
+      islandWeatherRefresh()
+      if (!islandHovered) islandTimeAutoClose.restart()
+    }
+  }
+  // Opened from a hotkey with no pointer on it: it folds back by itself.
+  Timer { id: islandTimeAutoClose; interval: 8000; onTriggered: root.islandTime = false }
+  // Months away from this one, browsed in the calendar.
+  property int islandCalendarMonth: 0
+  property date islandNow: new Date()
+  Timer {
+    running: root.island
+    interval: 1000
+    repeat: true
+    onTriggered: root.islandNow = new Date()
+  }
+
+  // ---- weather, from the location the weather panel keeps ----
+  property var islandWeather: null
+  property real islandWeatherAt: 0
+  WatchedFile {
+    id: islandWeatherPlace
+    path: root.island ? Quickshell.env("HOME") + "/.local/state/omarchy/settings/weather.json" : ""
+  }
+  onIslandPlaceChanged: islandWeatherAt = 0
+  readonly property var islandPlace: {
+    try {
+      var d = JSON.parse(String(islandWeatherPlace.text || "{}"))
+      return isFinite(Number(d.latitude)) && isFinite(Number(d.longitude)) && d.latitude !== null
+        ? { name: String(d.name || ""), lat: Number(d.latitude), lon: Number(d.longitude) } : null
+    } catch (e) { return null }
+  }
+  function islandWeatherRefresh() {
+    if (!islandPlace || islandWeatherProc.running) return
+    if (islandWeather && Date.now() - islandWeatherAt < 10 * 60 * 1000) return
+    islandWeatherProc.command = ["curl", "-fsS", "--max-time", "8", "-A", "omarchy-shell (+https://github.com/omacom/omarchy)",
+      "https://api.open-meteo.com/v1/forecast?latitude=" + islandPlace.lat + "&longitude=" + islandPlace.lon
+      + "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m"
+      + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4"]
+    islandWeatherProc.running = true
+  }
+  Process {
+    id: islandWeatherProc
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var d = JSON.parse(text)
+          if (d && d.current) { root.islandWeather = d; root.islandWeatherAt = Date.now() }
+        } catch (e) {}
+      }
+    }
+  }
+  function islandSky(code, day) {
+    var c = Number(code)
+    if (c === 0) return { glyph: day === false ? "\u{F0594}" : "\u{F0599}", label: "Clear" }
+    if (c === 1 || c === 2) return { glyph: day === false ? "\u{F0F31}" : "\u{F0595}", label: c === 1 ? "Mostly clear" : "Partly cloudy" }
+    if (c === 3) return { glyph: "\u{F0590}", label: "Cloudy" }
+    if (c === 45 || c === 48) return { glyph: "\u{F0591}", label: "Fog" }
+    if (c >= 51 && c <= 57) return { glyph: "\u{F0F33}", label: "Drizzle" }
+    if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return { glyph: c >= 65 || c === 82 ? "\u{F0596}" : "\u{F0597}", label: c >= 65 || c === 82 ? "Heavy rain" : "Rain" }
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return { glyph: "\u{F0598}", label: "Snow" }
+    if (c >= 95) return { glyph: "\u{F0593}", label: "Thunder" }
+    return { glyph: "\u{F0590}", label: "" }
+  }
+  // The month shown in the calendar, as a list of weeks (Monday first).
+  readonly property var islandMonth: {
+    var now = islandNow
+    var first = new Date(now.getFullYear(), now.getMonth() + islandCalendarMonth, 1)
+    var lead = (first.getDay() + 6) % 7
+    var days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+    var cells = []
+    for (var i = 0; i < lead; i++) cells.push(0)
+    for (var d = 1; d <= days; d++) cells.push(d)
+    while (cells.length % 7) cells.push(0)
+    var today = islandCalendarMonth === 0 ? now.getDate() : -1
+    return { title: first.toLocaleDateString(Qt.locale(), "MMMM yyyy"), cells: cells, today: today }
+  }
   // The island never stretches: it is as long as its widgets. What it has
   // to say drops out of it, at its own width: a notification as it
   // arrives, or the player card when pointed at (or clicked).
   readonly property string islandExpansion: {
     if (!island || dragSource || barDragActive || resizing) return ""
     if (islandNote) return "note"
+    if (islandTime) return "time"
     var asked = (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
     return asked ? "control" : ""
   }
@@ -284,7 +377,9 @@ Item {
     Accessible.onPressAction: iconButton.activated()
   }
   readonly property bool islandCardShown: island && islandCard && islandCardPlayer !== null
-  readonly property int islandExtraSize: islandShowing === "note" ? islandNoteSize : islandCardSize
+  readonly property int islandTimeSize: Math.min(islandMaxDrop, Math.ceil(islandTimeBody.implicitHeight + Style.space(14) * 2))
+  readonly property int islandExtraSize: islandShowing === "note" ? islandNoteSize
+    : (islandShowing === "time" ? islandTimeSize : islandCardSize)
   // While an edge is dragged, the size being shown: the length in pixels
   // (smooth, not in whole-percent steps) and the thickness. After release
   // they hold until the saved config says the same, so the bar never snaps
@@ -1323,6 +1418,13 @@ Item {
 
   function requestPopout(owner) {
     hideTooltip(null)
+    if (islandOwnsPopout(owner)) {
+      // Its own popout never shows: the island opens instead (or closes,
+      // when it already is open — a second click on the clock).
+      Qt.callLater(function() { if (typeof owner.close === "function") owner.close() })
+      islandTime = !islandTime
+      return
+    }
     var prev = activePopout
     activePopout = owner
     if (prev && prev !== owner) {
@@ -2846,6 +2948,218 @@ Item {
                   glyph: modelData.glyph
                   label: modelData.label
                   onActivated: modelData.menu ? root.islandOpen_("omarchy.menu", { menu: modelData.menu }) : root.islandRun(modelData.cmd)
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // The time, the weather and the month, dropping out of the island
+      // when its clock is clicked (or pointed at, where clocks open so).
+      Item {
+        id: islandTimeZone
+        readonly property int size: root.islandTimeSize
+        visible: root.islandShowing === "time" && barWindow.islandT > 0.01
+        opacity: Math.max(0, barWindow.islandT * 2 - 1)
+        enabled: barWindow.islandT > 0.8
+        x: !root.vertical ? 0 : (root.position === "left" ? root.barSize : parent.width - root.barSize - size)
+        y: root.vertical ? 0 : (root.position === "top" ? root.barSize : parent.height - root.barSize - size)
+        width: root.vertical ? size : parent.width
+        height: root.vertical ? parent.height : size
+        readonly property var w: root.islandWeather
+        readonly property var sky: w && w.current ? root.islandSky(w.current.weather_code, w.current.is_day === 1) : null
+
+        Item {
+          id: islandTimeFace
+          anchors.centerIn: parent
+          width: root.vertical ? parent.height : parent.width
+          height: root.vertical ? parent.width : parent.height
+          rotation: !root.vertical ? 0 : (root.position === "left" ? -90 : 90)
+
+          Rectangle {
+            color: Util.alpha(root.barForeground, 0.1)
+            x: Style.space(14)
+            y: root.position === "bottom" ? parent.height - 1 : 0
+            width: parent.width - Style.space(28)
+            height: 1
+          }
+
+          RowLayout {
+            id: islandTimeBody
+            width: Math.min(560, islandTimeFace.width - Style.space(14) * 2)
+            anchors.centerIn: parent
+            spacing: Style.space(18)
+
+            // The time, the day, and the weather under them.
+            ColumnLayout {
+              Layout.fillWidth: true
+              Layout.alignment: Qt.AlignTop
+              spacing: Style.space(2)
+              Text {
+                text: root.islandNow.toLocaleTimeString(Qt.locale(), "HH:mm")
+                font.family: root.fontFamily
+                font.pixelSize: 44
+                font.weight: Font.DemiBold
+                color: root.barForeground
+              }
+              Text {
+                text: root.islandNow.toLocaleDateString(Qt.locale(), "dddd d MMMM")
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                color: Util.alpha(root.barForeground, 0.72)
+              }
+              Item { implicitHeight: Style.space(8) }
+              RowLayout {
+                visible: !!islandTimeZone.sky
+                spacing: Style.space(8)
+                Text {
+                  text: islandTimeZone.sky ? islandTimeZone.sky.glyph : ""
+                  font.family: root.fontFamily
+                  font.pixelSize: 28
+                  color: Commons.Color.accent
+                }
+                ColumnLayout {
+                  spacing: 0
+                  Text {
+                    text: islandTimeZone.w ? Math.round(islandTimeZone.w.current.temperature_2m) + "°  " + islandTimeZone.sky.label : ""
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.body
+                    font.weight: Font.DemiBold
+                    color: root.barForeground
+                  }
+                  Text {
+                    text: islandTimeZone.w
+                      ? ((root.islandPlace && root.islandPlace.name ? root.islandPlace.name + " · " : "")
+                        + "feels " + Math.round(islandTimeZone.w.current.apparent_temperature) + "°")
+                      : ""
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    color: Util.alpha(root.barForeground, 0.6)
+                  }
+                }
+              }
+              Text {
+                visible: !islandTimeZone.sky
+                text: root.islandPlace ? "Fetching the weather…" : "Set a place in the weather panel for the weather here"
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                color: Util.alpha(root.barForeground, 0.6)
+              }
+              // The next three days.
+              RowLayout {
+                visible: !!(islandTimeZone.w && islandTimeZone.w.daily)
+                Layout.topMargin: Style.space(6)
+                spacing: Style.space(14)
+                Repeater {
+                  model: islandTimeZone.w && islandTimeZone.w.daily ? [1, 2, 3] : []
+                  delegate: ColumnLayout {
+                    required property int modelData
+                    readonly property var daily: islandTimeZone.w.daily
+                    spacing: 0
+                    Text {
+                      Layout.alignment: Qt.AlignHCenter
+                      text: new Date(String(parent.daily.time[parent.modelData]) + "T12:00").toLocaleDateString(Qt.locale(), "ddd")
+                      font.family: root.fontFamily
+                      font.pixelSize: Style.font.caption
+                      color: Util.alpha(root.barForeground, 0.6)
+                    }
+                    Text {
+                      Layout.alignment: Qt.AlignHCenter
+                      text: root.islandSky(parent.daily.weather_code[parent.modelData], true).glyph
+                      font.family: root.fontFamily
+                      font.pixelSize: 16
+                      color: root.barForeground
+                    }
+                    Text {
+                      Layout.alignment: Qt.AlignHCenter
+                      text: Math.round(parent.daily.temperature_2m_max[parent.modelData]) + "° " + Math.round(parent.daily.temperature_2m_min[parent.modelData]) + "°"
+                      font.family: root.fontFamily
+                      font.pixelSize: Style.font.caption
+                      color: Util.alpha(root.barForeground, 0.8)
+                    }
+                  }
+                }
+              }
+            }
+
+            // The month.
+            ColumnLayout {
+              Layout.alignment: Qt.AlignTop
+              spacing: Style.space(4)
+              RowLayout {
+                Layout.fillWidth: true
+                IslandIconButton {
+                  glyph: "\u{F0141}"
+                  label: "Previous month"
+                  implicitWidth: 22
+                  implicitHeight: 22
+                  onActivated: root.islandCalendarMonth -= 1
+                }
+                Text {
+                  Layout.fillWidth: true
+                  horizontalAlignment: Text.AlignHCenter
+                  text: root.islandMonth.title
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.weight: Font.DemiBold
+                  color: root.barForeground
+                  MouseArea {
+                    anchors.fill: parent
+                    enabled: root.islandCalendarMonth !== 0
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: root.islandCalendarMonth = 0
+                  }
+                }
+                IslandIconButton {
+                  glyph: "\u{F0142}"
+                  label: "Next month"
+                  implicitWidth: 22
+                  implicitHeight: 22
+                  onActivated: root.islandCalendarMonth += 1
+                }
+              }
+              Grid {
+                columns: 7
+                Repeater {
+                  model: ["M", "T", "W", "T", "F", "S", "S"]
+                  delegate: Text {
+                    required property string modelData
+                    width: 26
+                    height: 18
+                    horizontalAlignment: Text.AlignHCenter
+                    text: modelData
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    color: Util.alpha(root.barForeground, 0.5)
+                  }
+                }
+                Repeater {
+                  model: root.islandMonth.cells
+                  delegate: Item {
+                    required property int modelData
+                    required property int index
+                    width: 26
+                    height: 24
+                    readonly property bool today: modelData === root.islandMonth.today
+                    Rectangle {
+                      anchors.centerIn: parent
+                      width: 22
+                      height: 22
+                      radius: 11
+                      visible: parent.today
+                      color: Commons.Color.accent
+                    }
+                    Text {
+                      anchors.centerIn: parent
+                      text: parent.modelData > 0 ? String(parent.modelData) : ""
+                      font.family: root.fontFamily
+                      font.pixelSize: Style.font.caption
+                      font.weight: parent.today ? Font.DemiBold : Font.Normal
+                      color: parent.today ? Commons.Color.bar.background
+                        : (parent.index % 7 >= 5 ? Util.alpha(root.barForeground, 0.55) : root.barForeground)
+                    }
+                  }
                 }
               }
             }
