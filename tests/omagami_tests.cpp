@@ -862,6 +862,7 @@ private slots:
         QVERIFY(!tokens.isEmpty());
         QCOMPARE(read(root + "/share/shell-plugin/Interaction.js"), tokens);
         QCOMPARE(read(root + "/share/shell-widget/Interaction.js"), tokens);
+        QCOMPARE(read(root + "/share/shell-island/Interaction.js"), tokens);
 
         QString widget = read(root + "/share/shell-widget/BarWidget.qml");
         widget.replace("moduleName: \"omagami.widget\"", "moduleName: \"omagami.bar\"");
@@ -869,7 +870,7 @@ private slots:
 
         const QRegularExpression raw(R"(Style\.duration\((?!1\)|Ix\.)|duration:\s*\d|Easing\.(In[A-Z]|OutBack))");
         QStringList problems;
-        for (const QString &dir : {QStringLiteral("shell-plugin"), QStringLiteral("shell-widget")}) {
+        for (const QString &dir : {QStringLiteral("shell-plugin"), QStringLiteral("shell-widget"), QStringLiteral("shell-island")}) {
             for (const QFileInfo &info : QDir(root + "/share/" + dir).entryInfoList({"*.qml"}, QDir::Files)) {
                 const QStringList lines = read(info.filePath()).split('\n');
                 for (int i = 0; i < lines.size(); ++i)

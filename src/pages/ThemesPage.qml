@@ -260,7 +260,6 @@ ColumnLayout {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 1
                                 spacing: 4
                                 RelayLabel {
                                     text: qsTr("Background")
@@ -285,9 +284,7 @@ ColumnLayout {
                             }
 
                             ColumnLayout {
-                                // Three styles now, so it takes an even share with Background.
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
+                                Layout.preferredWidth: 165
                                 spacing: 4
                                 RelayLabel {
                                     text: qsTr("Style")
@@ -300,8 +297,7 @@ ColumnLayout {
                                     currentId: themesPage.selectedBar ? (themesPage.selectedBar.style || "default") : "default"
                                     items: [
                                         { key: "default", label: qsTr("Default"), glyph: "style-default" },
-                                        { key: "pill", label: qsTr("Pill"), glyph: "style-pill" },
-                                        { key: "island", label: qsTr("Island"), glyph: "style-island" }
+                                        { key: "pill", label: qsTr("Pill"), glyph: "style-pill" }
                                     ]
                                     onPicked: function(value) {
                                         if (themesPage.selectedLive)
@@ -325,6 +321,57 @@ ColumnLayout {
                                 if (themesPage.selectedLive)
                                     backend.setMonitorBarSetting(themesPage.selectedLive.name, "width", Math.round(v),
                                                                  window.applyBarToAll && backend.barsSynced)
+                            }
+                        }
+                    }
+                }
+
+                // The Island: its own surface, apart from the bar.
+                SettingsCard {
+                    visible: backend.activeBarId === "omagami.bar"
+                    objectName: "islandCard"
+
+                    SettingToggleRow {
+                        objectName: "islandToggle"
+                        title: qsTr("Island")
+                        subtitle: qsTr("A notch of its own on a screen edge: the time and what's playing, unfolding when you point at it. Drag it to any edge.")
+                        checked: backend.island.enabled === true
+                        onToggled: function(v) {
+                            backend.setIslandSetting("enabled", v)
+                            window.applySafely(v ? qsTr("Island on") : qsTr("Island off"),
+                                               () => backend.setIslandSetting("enabled", !v))
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        enabled: backend.island.enabled === true
+
+                        RelayLabel {
+                            text: qsTr("Island edge")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                        SpecimenPicker {
+                            name: qsTr("Island edge")
+                            objectName: "islandEdgeSelector"
+                            Layout.fillWidth: true
+                            currentId: backend.island.position || "top"
+                            items: [
+                                { key: "top", label: qsTr("Top"), glyph: "island-top" },
+                                { key: "bottom", label: qsTr("Bottom"), glyph: "island-bottom" },
+                                { key: "left", label: qsTr("Left"), glyph: "island-left" },
+                                { key: "right", label: qsTr("Right"), glyph: "island-right" }
+                            ]
+                            onPicked: function(value) {
+                                const before = backend.island.position || "top"
+                                if (value === before)
+                                    return
+                                backend.setIslandSetting("position", value)
+                                // Picked from here, it sits in the middle of that edge.
+                                backend.setIslandSetting("offset", 0.5)
+                                window.applySafely(qsTr("Island moved"), () => backend.setIslandSetting("position", before))
                             }
                         }
                     }

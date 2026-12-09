@@ -37,6 +37,9 @@ class Backend : public QObject {
     Q_PROPERTY(QString primaryMonitor READ primaryMonitor NOTIFY monitorsChanged)
     Q_PROPERTY(QString activeBarId READ activeBarId NOTIFY monitorsChanged)
     Q_PROPERTY(bool barsSynced READ barsSynced NOTIFY monitorsChanged)
+    // The Omagami Island: its own shell plugin (omagami.island), apart from
+    // any bar. Settings: ~/.config/omagami/island.json {enabled, position, offset}.
+    Q_PROPERTY(QVariantMap island READ island NOTIFY islandChanged)
     Q_PROPERTY(int previewSeconds READ previewSeconds NOTIFY previewChanged)
     Q_PROPERTY(bool previewActive READ previewActive NOTIFY previewChanged)
     Q_PROPERTY(bool glass READ glass WRITE setGlass NOTIFY glassChanged)
@@ -111,6 +114,7 @@ public:
     QString primaryMonitor() const { return m_primaryMonitor; }
     QString activeBarId() const { return m_activeBarId; }
     bool barsSynced() const { return m_barsSynced; }
+    QVariantMap island() const { return m_island; }
     int previewSeconds() const { return m_previewSeconds; }
     bool previewActive() const { return m_previewSeconds > 0; }
     bool glass() const { return m_glass; }
@@ -185,6 +189,7 @@ public:
                                           bool applyToAll = false);
     Q_INVOKABLE void syncBarSettingsToAll(const QString &sourceMonitorName);
     Q_INVOKABLE void activateOmagamiBar();
+    Q_INVOKABLE void setIslandSetting(const QString &key, const QVariant &value);
     Q_INVOKABLE void activateDefaultBar();
     Q_INVOKABLE void saveShortcut(const QString &text);
     Q_INVOKABLE void saveSearchShortcut(const QString &text);
@@ -274,6 +279,7 @@ signals:
     void switched();
     void workspacesChanged();
     void monitorsChanged();
+    void islandChanged();
     void previewChanged();
     void overlayOpened();
     void workspaceSwitched();
@@ -391,6 +397,7 @@ private:
     QString m_primaryMonitor;
     QString m_activeBarId;
     bool m_barsSynced = true;
+    QVariantMap m_island;
     int m_previewSeconds = 0;
     int m_activeWorkspace = 0;
     bool m_stationActive = false;
@@ -444,6 +451,10 @@ private:
     QTimer m_glassApplyTimer;
     QTimer m_settingsFlushTimer;
     QFileSystemWatcher m_modeWatcher;
+    QFileSystemWatcher m_islandWatcher;
+    QString islandSettingsPath() const;
+    void loadIsland();
+    bool installIslandPlugin();
     QFileSystemWatcher m_stationWatcher;
     QFileSystemWatcher m_themeWatcher;
 };

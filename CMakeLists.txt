@@ -50,6 +50,7 @@ install(FILES share/icons/papercraft/omagami.svg.tpl DESTINATION ${CMAKE_INSTALL
 install(FILES share/icons/arcade/omagami.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/icons/arcade)
 install(DIRECTORY share/shell-plugin DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
 install(DIRECTORY share/shell-widget DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
+install(DIRECTORY share/shell-island DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
 install(CODE "
   set(_hicolor \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps/omagami.svg\")
   if(NOT IS_SYMLINK \"\${_hicolor}\")
