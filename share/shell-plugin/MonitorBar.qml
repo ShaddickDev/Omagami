@@ -189,7 +189,7 @@ Item {
     islandPanel = null
     islandPanelOwner = null
   }
-  onIslandChanged: if (!island) { islandRestorePanels(); ccDragging = null }
+  onIslandChanged: if (!island) { islandRestorePanels(); ccDragging = null; ccEditActions = false }
   Component.onDestruction: islandRestorePanels()
 
   // The clock (or weather) on the Island opens its time, calendar and
@@ -291,7 +291,7 @@ Item {
     if (islandPanel) return "panel"
     if (islandNote) return "note"
     if (islandTime) return "time"
-    var asked = !!ccDragging || (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
+    var asked = !!ccDragging || ccEditActions || (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
     return asked ? "control" : ""
   }
   readonly property bool islandOpen: islandExpansion !== ""
@@ -469,7 +469,7 @@ Item {
       if (out.indexOf(ccDefaultOrder[j]) === -1) out.push(ccDefaultOrder[j])
     return out
   }
-  onIslandOptionsChanged: ccLocalOrder = null
+  onIslandOptionsChanged: { ccLocalOrder = null; ccLocalActions = null }
   // Holding anything in a block (a moment, then moving) carries the block;
   // a quick click still does what it says. The centre stays open meanwhile.
   property var ccDragging: null
@@ -551,6 +551,63 @@ Item {
       })
     }
   }
+  // ---- the Actions block: your own buttons, from a tray (like One UI) ----
+  readonly property var ccActionCatalog: [
+    { key: "screenshot", glyph: "\u{F0104}", label: "Screenshot", cmd: ["omarchy-capture-screenshot"] },
+    { key: "region", glyph: "\u{F019E}", label: "Capture region", cmd: ["omarchy-capture-region"] },
+    { key: "record", glyph: "\u{F044A}", label: "Record", cmd: ["omarchy-capture-screenrecording"] },
+    { key: "text", glyph: "\u{F113A}", label: "Capture text", cmd: ["omarchy-capture-text"] },
+    { key: "qr", glyph: "\u{F0433}", label: "Scan QR", cmd: ["omarchy-capture-qr"] },
+    { key: "picker", glyph: "\u{F020A}", label: "Colour picker", cmd: ["hyprpicker", "-a"] },
+    { key: "lock", glyph: "\u{F033E}", label: "Lock", cmd: ["omarchy-system-lock"] },
+    { key: "sleep", glyph: "\u{F04B2}", label: "Sleep", cmd: ["omarchy-system-sleep-lock"] },
+    { key: "power", glyph: "\u{F0425}", label: "Power", menu: "system" },
+    { key: "omagami", glyph: "\u{F01C8}", label: "Omagami", cmd: ["omagami", "--toggle"] },
+    { key: "clipboard", glyph: "\u{F0147}", label: "Clipboard", cmd: ["omarchy-menu-clipboard"] },
+    { key: "emoji", glyph: "\u{F0785}", label: "Emoji", cmd: ["omarchy-menu-emoji"] },
+    { key: "wallpaper", glyph: "\u{F02F9}", label: "Next wallpaper", cmd: ["omarchy-theme-bg-next"] },
+    { key: "files", glyph: "\u{F024B}", label: "Files", cmd: ["omarchy-launch-files"] },
+    { key: "terminal", glyph: "\u{F018D}", label: "Terminal", cmd: ["omarchy-launch-terminal"] },
+    { key: "browser", glyph: "\u{F059F}", label: "Browser", cmd: ["omarchy-launch-browser"] },
+    { key: "screensaver", glyph: "\u{F0374}", label: "Screensaver", cmd: ["omarchy-launch-screensaver"] },
+    { key: "gaps", glyph: "\u{F04C3}", label: "Window gaps", cmd: ["omarchy-hyprland-window-gaps-toggle"] },
+    { key: "transparency", glyph: "\u{F05C9}", label: "Transparency", cmd: ["omarchy-hyprland-window-transparency-toggle"] }
+  ]
+  readonly property var ccActionDefault: ["screenshot", "record", "lock", "omagami", "power"]
+  readonly property int ccActionMax: 7
+  function ccAction(key) {
+    for (var i = 0; i < ccActionCatalog.length; i++) if (ccActionCatalog[i].key === key) return ccActionCatalog[i]
+    return null
+  }
+  property var ccLocalActions: null
+  readonly property var ccActions: {
+    if (ccLocalActions) return ccLocalActions
+    var saved = islandOptions && Array.isArray(islandOptions.actions) ? islandOptions.actions : ccActionDefault
+    var out = []
+    for (var i = 0; i < saved.length && out.length < ccActionMax; i++)
+      if (ccAction(saved[i]) && out.indexOf(saved[i]) === -1) out.push(saved[i])
+    return out
+  }
+  readonly property var ccActionsSpare: ccActionCatalog.filter(function(a) { return ccActions.indexOf(a.key) === -1 })
+  // Editing them keeps the control centre open until Done.
+  property bool ccEditActions: false
+  function ccSetActions(keys) {
+    ccLocalActions = keys
+    if (shell && typeof shell.mutateShellConfig === "function") {
+      shell.mutateShellConfig(function(config) {
+        if (!config.bar || typeof config.bar !== "object") config.bar = {}
+        if (!config.bar.islandOptions || typeof config.bar.islandOptions !== "object") config.bar.islandOptions = {}
+        config.bar.islandOptions.actions = keys
+      })
+    }
+  }
+  function ccRunAction(key) {
+    var a = ccAction(key)
+    if (!a) return
+    if (a.menu) islandOpen_("omarchy.menu", { menu: a.menu })
+    else islandRun(a.cmd)
+  }
+
   // Wi-Fi and Bluetooth, as the shell's own panels read them.
   readonly property var ccWifiDevice: {
     var devs = Networking.devices ? Networking.devices.values : []
@@ -584,6 +641,9 @@ Item {
   component CcBlock: Rectangle {
     id: ccb
     property bool shown: true
+    // False while the block is being edited: holding then does the edit's work.
+    property bool holdable: true
+    signal secondaryClicked()
     default property alias content: ccbBody.data
     implicitHeight: ccbBody.implicitHeight + Style.space(12) * 2
     radius: 18
@@ -592,6 +652,9 @@ Item {
     MouseArea {
       id: ccbHold
       anchors.fill: parent
+      enabled: ccb.holdable
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onClicked: function(m) { if (m.button === Qt.RightButton) ccb.secondaryClicked() }
       pressAndHoldInterval: root.ccHoldMs
       cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
       onPressAndHold: function(m) { root.ccHold(ccbHold, m) }
@@ -694,11 +757,17 @@ Item {
     id: ccr
     property string glyph: ""
     property string label: ""
+    // "+" or "−" in a corner, while editing.
+    property string badge: ""
+    property bool holdable: true
+    property bool faint: false
     signal activated()
     implicitWidth: 44
     implicitHeight: 44
     radius: 22
-    color: ccrArea.containsMouse ? Util.alpha(root.barForeground, 0.14) : Util.alpha(root.barForeground, 0.07)
+    color: ccrArea.containsMouse ? Util.alpha(root.barForeground, 0.14) : Util.alpha(root.barForeground, ccr.faint ? 0.0 : 0.07)
+    border.width: ccr.faint ? 1 : 0
+    border.color: Util.alpha(root.barForeground, 0.16)
     Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
     scale: ccrArea.pressed ? Ix.pressScale : 1
     Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
@@ -707,7 +776,26 @@ Item {
       text: ccr.glyph
       font.family: root.fontFamily
       font.pixelSize: 17
-      color: root.barForeground
+      color: Util.alpha(root.barForeground, ccr.faint ? 0.6 : 1)
+    }
+    Rectangle {
+      visible: ccr.badge.length > 0
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.rightMargin: -3
+      anchors.topMargin: -3
+      width: 18
+      height: 18
+      radius: 9
+      color: ccr.badge === "+" ? Commons.Color.accent : Util.alpha(root.barForeground, 0.85)
+      Text {
+        anchors.centerIn: parent
+        text: ccr.badge
+        font.family: root.fontFamily
+        font.pixelSize: 13
+        font.weight: Font.Bold
+        color: Commons.Color.bar.background
+      }
     }
     MouseArea {
       id: ccrArea
@@ -716,7 +804,7 @@ Item {
       cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
       onClicked: ccr.activated()
       pressAndHoldInterval: root.ccHoldMs
-      onPressAndHold: function(m) { root.ccHold(ccrArea, m) }
+      onPressAndHold: function(m) { if (ccr.holdable) root.ccHold(ccrArea, m); else ccr.activated() }
       onPositionChanged: function(m) { root.ccMove(ccrArea, m) }
       onReleased: root.ccRelease()
       onCanceled: root.ccRelease()
@@ -3171,7 +3259,7 @@ Item {
                   width: parent.width
                   y: ccBlock.lifted ? ccBlock.dragY : ccBlock.shownShift
                   sourceComponent: ({ media: ccMedia, connect: ccConnect, toggles: ccToggles,
-                                      volume: ccVolume, actions: ccActions })[ccBlock.modelData] || null
+                                      volume: ccVolume, actions: ccActionsBlock })[ccBlock.modelData] || null
                 }
                 // Held, a block lifts: outlined, a touch larger, following the pointer.
                 Rectangle {
@@ -3473,29 +3561,199 @@ Item {
             }
 
             Component {
-              id: ccActions
+              id: ccActionsBlock
               CcBlock {
+                holdable: !root.ccEditActions
+                onSecondaryClicked: root.ccEditActions = !root.ccEditActions
+
+                // Your buttons; the faint + at the end edits them.
                 RowLayout {
+                  visible: !root.ccEditActions
                   Layout.fillWidth: true
                   spacing: Style.space(6)
                   Repeater {
-                    model: [
-                      { glyph: "\u{F0104}", label: "Screenshot", cmd: ["omarchy-capture-screenshot"] },
-                      { glyph: "\u{F044A}", label: "Record", cmd: ["omarchy-capture-screenrecording"] },
-                      { glyph: "\u{F033E}", label: "Lock", cmd: ["omarchy-system-lock"] },
-                      { glyph: "\u{F01C8}", label: "Omagami", cmd: ["omagami", "--toggle"] },
-                      { glyph: "\u{F0425}", label: "Power", menu: "system" }
-                    ]
+                    model: root.ccActions
                     delegate: Item {
-                      required property var modelData
+                      required property string modelData
+                      readonly property var act: root.ccAction(modelData)
                       Layout.fillWidth: true
                       implicitHeight: 44
                       CcRound {
                         anchors.centerIn: parent
-                        glyph: parent.modelData.glyph
-                        label: parent.modelData.label
-                        onActivated: parent.modelData.menu ? root.islandOpen_("omarchy.menu", { menu: parent.modelData.menu })
-                          : root.islandRun(parent.modelData.cmd)
+                        glyph: parent.act ? parent.act.glyph : ""
+                        label: parent.act ? parent.act.label : ""
+                        onActivated: root.ccRunAction(parent.modelData)
+                      }
+                    }
+                  }
+                  Item {
+                    Layout.preferredWidth: 44
+                    implicitHeight: 44
+                    CcRound {
+                      anchors.centerIn: parent
+                      faint: true
+                      glyph: "\u{F0415}"
+                      label: "Edit buttons"
+                      onActivated: root.ccEditActions = true
+                    }
+                  }
+                }
+
+                // Editing: yours on top (tap to take one off, hold and slide
+                // to move it), what else there is below (tap to add).
+                ColumnLayout {
+                  visible: root.ccEditActions
+                  Layout.fillWidth: true
+                  spacing: Style.space(8)
+                  RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                      Layout.fillWidth: true
+                      text: root.ccActions.length + " of " + root.ccActionMax + " buttons"
+                      font.family: root.fontFamily
+                      font.pixelSize: Style.font.caption
+                      font.weight: Font.DemiBold
+                      color: Util.alpha(root.barForeground, 0.7)
+                    }
+                    Rectangle {
+                      implicitWidth: doneLabel.implicitWidth + Style.space(20)
+                      implicitHeight: 28
+                      radius: 14
+                      color: doneArea.containsMouse ? Util.alpha(Commons.Color.accent, 0.85) : Commons.Color.accent
+                      Text {
+                        id: doneLabel
+                        anchors.centerIn: parent
+                        text: "Done"
+                        font.family: root.fontFamily
+                        font.pixelSize: Style.font.caption
+                        font.weight: Font.DemiBold
+                        color: Commons.Color.bar.background
+                      }
+                      MouseArea {
+                        id: doneArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.ccEditActions = false
+                      }
+                    }
+                  }
+
+                  // Yours, in order. Hold one and slide it along to move it.
+                  Item {
+                    id: mineRow
+                    Layout.fillWidth: true
+                    implicitHeight: 52
+                    readonly property int n: Math.max(1, root.ccActions.length)
+                    readonly property real slotW: width / root.ccActionMax
+                    property int carried: -1
+                    property real carryX: 0
+                    property int carryTo: -1
+                    Repeater {
+                      model: root.ccActions
+                      delegate: Item {
+                        id: mine
+                        required property string modelData
+                        required property int index
+                        readonly property var act: root.ccAction(modelData)
+                        readonly property bool isCarried: mineRow.carried === index
+                        readonly property int place: {
+                          var c = mineRow.carried, t = mineRow.carryTo
+                          if (c < 0 || isCarried) return index
+                          if (c < t && index > c && index <= t) return index - 1
+                          if (c > t && index >= t && index < c) return index + 1
+                          return index
+                        }
+                        width: mineRow.slotW
+                        height: mineRow.height
+                        x: isCarried ? mineRow.carryX : place * mineRow.slotW
+                        z: isCarried ? 5 : 0
+                        Behavior on x { enabled: !mine.isCarried; NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+                        CcRound {
+                          anchors.centerIn: parent
+                          holdable: false
+                          badge: "\u2212"
+                          glyph: mine.act ? mine.act.glyph : ""
+                          label: mine.act ? mine.act.label : ""
+                          scale: mine.isCarried ? 1.12 : 1
+                          onActivated: {
+                            var keys = root.ccActions.slice()
+                            keys.splice(mine.index, 1)
+                            root.ccSetActions(keys)
+                          }
+                        }
+                        // Holding takes it up; sliding moves it; a tap still takes it off.
+                        MouseArea {
+                          anchors.fill: parent
+                          pressAndHoldInterval: root.ccHoldMs
+                          cursorShape: mine.isCarried ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                          property real grabX: 0
+                          onClicked: {
+                            var keys = root.ccActions.slice()
+                            keys.splice(mine.index, 1)
+                            root.ccSetActions(keys)
+                          }
+                          onPressAndHold: function(m) {
+                            grabX = m.x
+                            mineRow.carryX = mine.x
+                            mineRow.carryTo = mine.index
+                            mineRow.carried = mine.index
+                          }
+                          onPositionChanged: function(m) {
+                            if (!mine.isCarried) return
+                            var p = mapToItem(mineRow, m.x, m.y)
+                            mineRow.carryX = Math.max(0, Math.min(mineRow.width - mine.width, p.x - grabX))
+                            mineRow.carryTo = Math.max(0, Math.min(root.ccActions.length - 1,
+                              Math.round(mineRow.carryX / mineRow.slotW)))
+                          }
+                          onReleased: {
+                            if (!mine.isCarried) return
+                            var from = mineRow.carried, to = mineRow.carryTo
+                            mineRow.carried = -1
+                            if (to !== from && to >= 0) {
+                              var keys = root.ccActions.slice()
+                              var k = keys.splice(from, 1)[0]
+                              keys.splice(to, 0, k)
+                              root.ccSetActions(keys)
+                            }
+                          }
+                          onCanceled: mineRow.carried = -1
+                        }
+                      }
+                    }
+                  }
+
+                  Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: Util.alpha(root.barForeground, 0.1)
+                  }
+
+                  // The rest of the tray.
+                  GridLayout {
+                    Layout.fillWidth: true
+                    columns: root.ccActionMax
+                    rowSpacing: Style.space(6)
+                    columnSpacing: 0
+                    Repeater {
+                      model: root.ccActionsSpare
+                      delegate: Item {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        implicitHeight: 52
+                        opacity: root.ccActions.length >= root.ccActionMax ? 0.4 : 1
+                        CcRound {
+                          anchors.centerIn: parent
+                          holdable: false
+                          badge: "+"
+                          glyph: parent.modelData.glyph
+                          label: parent.modelData.label
+                          onActivated: {
+                            if (root.ccActions.length >= root.ccActionMax) return
+                            root.ccSetActions(root.ccActions.concat([parent.modelData.key]))
+                          }
+                        }
                       }
                     }
                   }
