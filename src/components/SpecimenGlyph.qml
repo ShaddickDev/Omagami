@@ -72,12 +72,34 @@ Canvas {
             if (s === "solid") { ctx.fillStyle = ink; ctx.fill() }
             else if (s === "blur") { ctx.fillStyle = Qt.alpha(ink, 0.55); ctx.fill() }
             else { ctx.lineWidth = 1.2; ctx.strokeStyle = ink; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]) }
-        } else if (k === "style-default" || k === "style-pill") {
+        } else if (k === "style-default" || k === "style-pill" || k === "style-island") {
             screen(ctx, x0, y0, bw, bh)
             if (k === "style-default")
                 block(ctx, x0 + 1.5, y0 + 1.5, bw - 3, t + 1, 1, ink)
-            else
+            else if (k === "style-pill")
                 block(ctx, x0 + bw * 0.22, y0 + 4, bw * 0.56, t + 2, (t + 2) / 2, ink)
+            else {
+                // A notch hanging from the edge: square into the frame,
+                // round below, with concave shoulders where it meets it.
+                const iw = bw * 0.36, ih = t + 3, ix = x0 + (bw - iw) / 2, iy = y0 + 1, r = ih / 2, s = 2.5
+                ctx.beginPath()
+                ctx.moveTo(ix - s, iy)
+                ctx.lineTo(ix + iw + s, iy)
+                ctx.quadraticCurveTo(ix + iw, iy, ix + iw, iy + s)
+                ctx.lineTo(ix + iw, iy + ih - r)
+                ctx.arcTo(ix + iw, iy + ih, ix + iw - r, iy + ih, r)
+                ctx.lineTo(ix + r, iy + ih)
+                ctx.arcTo(ix, iy + ih, ix, iy + ih - r, r)
+                ctx.lineTo(ix, iy + s)
+                ctx.quadraticCurveTo(ix, iy, ix - s, iy)
+                ctx.closePath()
+                ctx.fillStyle = ink
+                ctx.fill()
+                // what lives in it: art on one side, a level on the other
+                block(ctx, ix + 2, iy + 1.5, 3.5, 3.5, 1, Qt.alpha(theme.background, 0.8))
+                for (let i = 0; i < 3; ++i)
+                    block(ctx, ix + iw - 8 + i * 2, iy + 2 + (i % 2), 1.2, 3 - (i % 2), 0.5, Qt.alpha(theme.background, 0.8))
+            }
         } else if (k === "bar-omagami" || k === "bar-default") {
             screen(ctx, x0, y0, bw, bh)
             block(ctx, x0 + 2, y0 + 2, bw - 4, t + 2, 1.5, wash)

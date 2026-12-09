@@ -342,7 +342,7 @@ QVariantMap normalizeBarRow(const QJsonObject &rowObj, const QJsonObject &shellB
     if (bg == "solid" || bg == "blur" || bg == "transparent")
         row["background"] = bg;
     const QString style = rowObj.value("style").toString();
-    if (style == "default" || style == "pill")
+    if (style == "default" || style == "pill" || style == "island")
         row["style"] = style;
     if (rowObj.contains("contentSize") && rowObj.value("contentSize").isDouble())
         row["contentSize"] = std::clamp(qRound(rowObj.value("contentSize").toDouble(0.0)), 0, 64);
@@ -3693,7 +3693,7 @@ void Backend::setMonitorBarSetting(const QString &monitorName, const QString &ke
         }
         if (key == "style") {
             const QString style = value.toString();
-            if (style != "default" && style != "pill")
+            if (style != "default" && style != "pill" && style != "island")
                 return false;
             row["style"] = style;
             return true;

@@ -260,6 +260,7 @@ ColumnLayout {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 spacing: 4
                                 RelayLabel {
                                     text: qsTr("Background")
@@ -284,7 +285,9 @@ ColumnLayout {
                             }
 
                             ColumnLayout {
-                                Layout.preferredWidth: 165
+                                // Three styles now, so it takes an even share with Background.
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 spacing: 4
                                 RelayLabel {
                                     text: qsTr("Style")
@@ -297,7 +300,8 @@ ColumnLayout {
                                     currentId: themesPage.selectedBar ? (themesPage.selectedBar.style || "default") : "default"
                                     items: [
                                         { key: "default", label: qsTr("Default"), glyph: "style-default" },
-                                        { key: "pill", label: qsTr("Pill"), glyph: "style-pill" }
+                                        { key: "pill", label: qsTr("Pill"), glyph: "style-pill" },
+                                        { key: "island", label: qsTr("Island"), glyph: "style-island" }
                                     ]
                                     onPicked: function(value) {
                                         if (themesPage.selectedLive)

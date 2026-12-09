@@ -207,7 +207,7 @@ Item {
     copy.height = Number(entry.height) > 0 ? Math.round(Number(entry.height)) : 0
     copy.background = ["solid", "blur", "transparent"].indexOf(entry.background) !== -1
       ? entry.background : defaultBackground()
-    copy.style = entry.style === "pill" ? "pill" : "default"
+    copy.style = entry.style === "pill" || entry.style === "island" ? entry.style : "default"
     return copy
   }
 

@@ -169,7 +169,7 @@ BarWidget {
       position: ["top", "bottom", "left", "right"].indexOf(row.position) !== -1
         ? row.position : (["top", "bottom", "left", "right"].indexOf(b.position) !== -1 ? b.position : "top"),
       background: ["solid", "blur", "transparent"].indexOf(row.background) !== -1 ? row.background : fallbackBg,
-      style: ["default", "pill"].indexOf(row.style) !== -1 ? row.style : "default",
+      style: ["default", "pill", "island"].indexOf(row.style) !== -1 ? row.style : "default",
       width: Number(row.width) >= 15 ? Math.min(100, Math.round(Number(row.width))) : 100,
       height: Number(row.height) > 0 ? Math.round(Number(row.height)) : 0
     }
@@ -1128,7 +1128,7 @@ BarWidget {
     owner: root
     open: root.panelOpen
     focusTarget: popupKeyCatcher
-    gap: Style.gapsOut + (root.isOmagamiBarActive && (root.currentMonitorBar.style === "pill" || (root.currentMonitorBar.background !== "transparent" && root.currentMonitorBar.width < 100)) ? Math.round(Style.space(8)) : 0)
+    gap: Style.gapsOut + (root.isOmagamiBarActive && (root.currentMonitorBar.style === "pill" || (root.currentMonitorBar.style !== "island" && root.currentMonitorBar.background !== "transparent" && root.currentMonitorBar.width < 100)) ? Math.round(Style.space(8)) : 0)
     contentWidth: popup.fittedContentWidth(Style.space(304))
     contentHeight: popup.fittedContentHeight(popupCol.implicitHeight)
 
@@ -1288,7 +1288,8 @@ BarWidget {
           currentKey: root.currentMonitorBar.style || "default"
           items: [
             { key: "default", label: strings.t("omagami.bar.default") },
-            { key: "pill", label: strings.t("omagami.bar.pill") }
+            { key: "pill", label: strings.t("omagami.bar.pill") },
+            { key: "island", label: strings.t("omagami.bar.island") }
           ]
           onPicked: function(key) { root.updateMonitorBar("style", key) }
         }

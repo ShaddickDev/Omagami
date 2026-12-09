@@ -3,6 +3,8 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
+import Quickshell.Widgets
+import Quickshell.Services.Mpris
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -10,7 +12,7 @@ import "Interaction.js" as Ix
 
 // Single-monitor bar surface hosted by Omagami's Bar.qml.
 // Each connected display gets its own isolated instance with independent
-// position, width %, height, background (solid / blur / transparent), and style (default / pill).
+// position, width %, height, background (solid / blur / transparent), and style (default / pill / island).
 Item {
   id: root
 
@@ -58,7 +60,39 @@ Item {
     var bg = String(barConfig && barConfig.background || "solid")
     return ["solid", "blur", "transparent"].indexOf(bg) !== -1 ? bg : "solid"
   }
-  readonly property string barStyle: String(barConfig && barConfig.style || "default") === "pill" ? "pill" : "default"
+  readonly property string barStyle: {
+    var st = String(barConfig && barConfig.style || "default")
+    return st === "pill" || st === "island" ? st : "default"
+  }
+
+  // Island: the bar hangs from its edge as one notch. At rest it shows only
+  // the centre cluster (and what is playing); pointing at it, dragging a
+  // button or opening a popout unfolds it to the whole bar.
+  readonly property bool island: barStyle === "island"
+  property bool islandHovered: false
+  readonly property bool islandOpen: island && (islandHovered || !!dragSource || barDragActive
+    || resizing || !!activePopout)
+  function islandPointer(inside) {
+    if (inside) { islandLeaveTimer.stop(); if (!islandHovered) islandDwellTimer.restart() }
+    else { islandDwellTimer.stop(); if (islandHovered) islandLeaveTimer.restart() }
+  }
+  // A short dwell, so sweeping past the island on the way to something
+  // else never unfolds it; a longer grace on leaving, so it never snaps
+  // shut under a pointer that slipped off for a moment.
+  Timer { id: islandDwellTimer; interval: 90; onTriggered: root.islandHovered = true }
+  Timer { id: islandLeaveTimer; interval: 420; onTriggered: root.islandHovered = false }
+
+  // What is playing, for the island's live activity.
+  readonly property var islandPlayer: {
+    if (!island) return null
+    var list = Mpris.players ? Mpris.players.values : []
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i]
+      if (p && p.isPlaying && (p.trackTitle || p.trackArtist)) return p
+    }
+    return null
+  }
+  readonly property bool islandMedia: islandPlayer !== null
   // While an edge is dragged, the size being shown: the length in pixels
   // (smooth, not in whole-percent steps) and the thickness. After release
   // they hold until the saved config says the same, so the bar never snaps
@@ -153,7 +187,7 @@ Item {
   }
   readonly property int baseBarSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
   readonly property int barSize: requestedHeight > 0 ? Math.max(baseBarSize, Math.min(80, requestedHeight)) : baseBarSize
-  readonly property int outerGap: (barStyle === "pill" || (backgroundMode !== "transparent" && widthPercent < 100))
+  readonly property int outerGap: !island && (barStyle === "pill" || (backgroundMode !== "transparent" && widthPercent < 100))
     ? Math.round(Style.space(8)) : 0
   readonly property int panelThickness: barSize + outerGap
   // The layer surface is always this thick (the bar is drawn inside it and
@@ -1840,7 +1874,7 @@ Item {
 
     readonly property int screenLength: root.targetScreen
       ? (barWindow.surfaceVertical ? root.targetScreen.height : root.targetScreen.width) : 0
-    readonly property int edgeMargin: root.barStyle === "pill" ? Style.space(8) : Style.space(4)
+    readonly property int edgeMargin: root.barStyle !== "default" ? Style.space(8) : Style.space(4)
     readonly property int sectionGap: Style.space(10)
     readonly property int centerClusterGap: Style.space(6)
     readonly property real leftSpan: root.vertical ? leftSection.implicitHeight : leftSection.implicitWidth
@@ -1858,6 +1892,45 @@ Item {
     property int lockedLength: 0
     readonly property int effectiveLength: root.dragSource && lockedLength > 0
       ? Math.max(lockedLength, desiredLength) : desiredLength
+
+    // Island geometry, along the bar. The content is always laid out at the
+    // full length; the island is a window onto it that slides open.
+    readonly property int fullLength: Math.min(screenLength, effectiveLength)
+    readonly property real clusterStart: {
+      var c = root.vertical ? centerSection.y : centerSection.x
+      if (centerBeginRaw > 0) c = root.vertical ? centerBeginSection.y : centerBeginSection.x
+      return c
+    }
+    readonly property real clusterEnd: {
+      if (centerEndRaw > 0) return root.vertical ? centerEndSection.y + centerEndSection.height : centerEndSection.x + centerEndSection.width
+      return root.vertical ? centerSection.y + centerSection.height : centerSection.x + centerSection.width
+    }
+    // With nothing in the centre the island has no face of its own, so it
+    // stays open as a plain notch bar.
+    readonly property bool islandHasFace: centerTotalSpan > 0
+    readonly property int islandArt: Math.max(12, Math.round(root.barSize * 0.62))
+    readonly property int activitySpan: root.islandMedia ? islandArt + Style.space(8) : 0
+    readonly property int compactLength: Math.min(fullLength, Math.ceil(edgeMargin * 2 + (clusterEnd - clusterStart) + activitySpan * 2))
+    // 0 = folded to the face, 1 = the whole bar.
+    property real islandT: !root.island || root.islandOpen || !islandHasFace ? 1 : 0
+    Behavior on islandT {
+      enabled: barWindow.initialRevealed
+      NumberAnimation {
+        duration: barWindow.islandT < 0.5 ? Style.duration(Ix.medium) : Style.duration(Ix.short)
+        easing.type: Easing.OutCubic
+      }
+    }
+    readonly property real surfaceLength: root.island
+      ? compactLength + (fullLength - compactLength) * islandT
+      : fullLength
+    // Where the content sits inside the island: its cluster centred while
+    // folded, the plain margin once open.
+    readonly property real contentOffset: {
+      if (!root.island) return edgeMargin
+      var folded = surfaceLength / 2 - (clusterStart + clusterEnd) / 2
+      return folded + (edgeMargin - folded) * islandT
+    }
+    readonly property int shoulder: Math.min(Style.space(10), Math.round(root.barSize / 2))
 
     // In-window widget pool so every WidgetHost always keeps barWindow as its
     // QsWindow.window and moves seamlessly between slots without recreation.
@@ -1923,8 +1996,9 @@ Item {
       y: barWindow.surfaceVertical
         ? Math.max(0, Math.round((parent.height - height) / 2))
         : (barWindow.surfaceEdge === "top" ? root.outerGap : parent.height - root.outerGap - height)
-      width: barWindow.surfaceVertical ? root.barSize : Math.min(parent.width, barWindow.effectiveLength)
-      height: barWindow.surfaceVertical ? Math.min(parent.height, barWindow.effectiveLength) : root.barSize
+      width: barWindow.surfaceVertical ? root.barSize : barWindow.surfaceLength
+      height: barWindow.surfaceVertical ? barWindow.surfaceLength : root.barSize
+      clip: root.island
       opacity: barWindow.reveal
       // Slides a little toward its edge as it fades out, and back as it fades in.
       transform: Translate {
@@ -1933,27 +2007,33 @@ Item {
         y: barWindow.surfaceEdge === "top" ? -off : (barWindow.surfaceEdge === "bottom" ? off : 0)
       }
       color: root.surfaceColor
-      radius: root.barStyle === "pill" ? Math.round(root.barSize / 2)
+      radius: root.barStyle !== "default" ? Math.round(root.barSize / 2)
         : (root.widthPercent < 100 ? Math.min(Style.space(8), Style.cornerRadius) : 0)
-      border.width: (root.barStyle === "pill" || root.glassy || root.widthPercent < 100) && !root.transparent ? 1 : 0
+      // The island is square where it meets its edge.
+      readonly property string flushEdge: root.island ? barWindow.surfaceEdge : ""
+      topLeftRadius: flushEdge === "top" || flushEdge === "left" ? 0 : radius
+      topRightRadius: flushEdge === "top" || flushEdge === "right" ? 0 : radius
+      bottomLeftRadius: flushEdge === "bottom" || flushEdge === "left" ? 0 : radius
+      bottomRightRadius: flushEdge === "bottom" || flushEdge === "right" ? 0 : radius
+      border.width: !root.island && (root.barStyle === "pill" || root.glassy || root.widthPercent < 100) && !root.transparent ? 1 : 0
       border.color: root.glassy && root.omagamiGlass && root.omagamiAccentTint > 0
         ? Util.alpha(root.accentColor, 0.22 + root.omagamiAccentTint * 0.45)
         : Util.alpha(Commons.Color.bar.text, root.glassy ? 0.18 : 0.14)
 
       Behavior on width {
-        enabled: barWindow.canAnimateGeometry
+        enabled: barWindow.canAnimateGeometry && !(root.island && !barWindow.surfaceVertical)
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on height {
-        enabled: barWindow.canAnimateGeometry
+        enabled: barWindow.canAnimateGeometry && !(root.island && barWindow.surfaceVertical)
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on x {
-        enabled: barWindow.canAnimateGeometry
+        enabled: barWindow.canAnimateGeometry && !(root.island && !barWindow.surfaceVertical)
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on y {
-        enabled: barWindow.canAnimateGeometry
+        enabled: barWindow.canAnimateGeometry && !(root.island && barWindow.surfaceVertical)
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on radius {
@@ -1961,6 +2041,11 @@ Item {
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on color { ColorAnimation { duration: Style.duration(Ix.medium); easing.type: Easing.OutCubic } }
+
+      HoverHandler {
+        enabled: root.island
+        onHoveredChanged: root.islandPointer(hovered)
+      }
 
       // Double-click empty bar space to cycle Solid -> Glassy -> Clear for this display.
       // Drag empty bar space toward any screen edge to move the bar there.
@@ -2023,14 +2108,17 @@ Item {
       // and left/right changes GridLayout.flow in place with zero SlotHost teardown.
       Item {
         id: contentArea
-        anchors.fill: parent
-        anchors.leftMargin: root.vertical ? 0 : barWindow.edgeMargin
-        anchors.rightMargin: root.vertical ? 0 : barWindow.edgeMargin
-        anchors.topMargin: root.vertical ? barWindow.edgeMargin : 0
-        anchors.bottomMargin: root.vertical ? barWindow.edgeMargin : 0
+        readonly property real span: barWindow.fullLength - barWindow.edgeMargin * 2
+        x: root.vertical ? 0 : barWindow.contentOffset
+        y: root.vertical ? barWindow.contentOffset : 0
+        width: root.vertical ? parent.width : span
+        height: root.vertical ? span : parent.height
 
         GridLayout {
           id: leftSection
+          // Folded away with the island; back in as it opens.
+          opacity: root.island ? Math.max(0, barWindow.islandT * 1.6 - 0.6) : 1
+          enabled: !root.island || barWindow.islandT > 0.6
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
           rowSpacing: 0
           columnSpacing: 0
@@ -2147,6 +2235,9 @@ Item {
 
         GridLayout {
           id: rightSection
+          // Folded away with the island; back in as it opens.
+          opacity: root.island ? Math.max(0, barWindow.islandT * 1.6 - 0.6) : 1
+          enabled: !root.island || barWindow.islandT > 0.6
           flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
           rowSpacing: 0
           columnSpacing: 0
@@ -2164,6 +2255,106 @@ Item {
               region: "right"
               fixedEdge: "end"
               activeOrientation: true
+            }
+          }
+        }
+      }
+
+      // The island's live activity while folded: what is playing, its cover
+      // at the start and a level at the end. Gone as the island opens, where
+      // the bar's own widgets take over.
+      Item {
+        id: islandActivity
+        anchors.fill: parent
+        z: 20
+        readonly property real shown: root.islandMedia ? Math.max(0, 1 - barWindow.islandT * 1.8) : 0
+        visible: shown > 0.01
+        opacity: shown
+        readonly property int art: barWindow.islandArt
+        readonly property int inset: barWindow.edgeMargin
+
+        ClippingRectangle {
+          id: islandCover
+          width: islandActivity.art
+          height: islandActivity.art
+          x: root.vertical ? Math.round((parent.width - width) / 2) : islandActivity.inset
+          y: root.vertical ? islandActivity.inset : Math.round((parent.height - height) / 2)
+          radius: Math.round(width * 0.28)
+          color: Util.alpha(root.barForeground, 0.14)
+          readonly property string url: root.islandPlayer && root.islandPlayer.trackArtUrl ? String(root.islandPlayer.trackArtUrl) : ""
+
+          Image {
+            id: islandCoverImage
+            anchors.fill: parent
+            source: islandCover.url
+            visible: status === Image.Ready
+            fillMode: Image.PreserveAspectCrop
+            sourceSize.width: islandActivity.art * 2
+            sourceSize.height: islandActivity.art * 2
+            asynchronous: true
+            smooth: true
+          }
+          Text {
+            anchors.centerIn: parent
+            visible: islandCoverImage.status !== Image.Ready
+            text: "\u266A"
+            font.family: root.fontFamily
+            font.pixelSize: Math.round(islandActivity.art * 0.6)
+            color: root.barForeground
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            enabled: islandActivity.shown > 0.5
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: if (root.islandPlayer && root.islandPlayer.canTogglePlaying) root.islandPlayer.togglePlaying()
+            onContainsMouseChanged: {
+              var p = root.islandPlayer
+              if (containsMouse && p) root.showTooltip(islandCover, [p.trackTitle, p.trackArtist].filter(function(v) { return !!v }).join(" \u2014 "))
+              else root.hideTooltip(islandCover)
+            }
+          }
+          Accessible.role: Accessible.Button
+          Accessible.name: root.islandPlayer ? String(root.islandPlayer.trackTitle || "") : ""
+          Accessible.onPressAction: if (root.islandPlayer && root.islandPlayer.canTogglePlaying) root.islandPlayer.togglePlaying()
+        }
+
+        // A small level, in the accent. Mpris gives no audio, so it is a
+        // lively stand-in that rests when motion is off.
+        Item {
+          id: islandLevel
+          readonly property int bars: 4
+          readonly property real barW: Math.max(2, Math.round(islandActivity.art / 7))
+          readonly property real gap: Math.max(1.5, Math.round(barW * 0.7))
+          readonly property real run: bars * barW + (bars - 1) * gap
+          width: root.vertical ? islandActivity.art : run
+          height: root.vertical ? run : islandActivity.art
+          x: root.vertical ? Math.round((parent.width - width) / 2) : parent.width - islandActivity.inset - width
+          y: root.vertical ? parent.height - islandActivity.inset - height : Math.round((parent.height - height) / 2)
+          readonly property bool moving: islandActivity.visible && Style.duration(Ix.short) > 0
+
+          Repeater {
+            model: islandLevel.bars
+            delegate: Rectangle {
+              id: levelBar
+              required property int index
+              property real level: 0.35
+              readonly property real len: Math.max(islandLevel.barW, islandActivity.art * level)
+              radius: islandLevel.barW / 2
+              color: Commons.Color.accent
+              x: root.vertical ? Math.round((islandLevel.width - len) / 2) : index * (islandLevel.barW + islandLevel.gap)
+              y: root.vertical ? index * (islandLevel.barW + islandLevel.gap) : Math.round((islandLevel.height - len) / 2)
+              width: root.vertical ? len : islandLevel.barW
+              height: root.vertical ? islandLevel.barW : len
+              Behavior on level { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+              Timer {
+                running: islandLevel.moving
+                repeat: true
+                interval: 170 + levelBar.index * 23
+                onTriggered: levelBar.level = 0.25 + Math.random() * 0.75
+                onRunningChanged: if (!running) levelBar.level = 0.35
+              }
             }
           }
         }
@@ -2208,6 +2399,59 @@ Item {
 
         Behavior on x { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
         Behavior on y { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
+      }
+    }
+
+    // The island's shoulders: concave fillets either side where it meets its
+    // edge, so it reads as hanging from the frame like a notch.
+    Repeater {
+      model: root.island ? ["start", "end"] : []
+      delegate: Canvas {
+        id: shoulder
+        required property string modelData
+        readonly property int s: barWindow.shoulder
+        readonly property string edge: barWindow.surfaceEdge
+        readonly property bool atStart: modelData === "start"
+        readonly property color fill: root.surfaceColor
+        width: s
+        height: s
+        opacity: barSurface.opacity
+        visible: !root.transparent && barSurface.visible
+        x: {
+          if (edge === "top" || edge === "bottom") return atStart ? barSurface.x - s : barSurface.x + barSurface.width
+          return edge === "left" ? barSurface.x : barSurface.x + barSurface.width - s
+        }
+        y: {
+          if (edge === "left" || edge === "right") return atStart ? barSurface.y - s : barSurface.y + barSurface.height
+          return edge === "top" ? barSurface.y : barSurface.y + barSurface.height - s
+        }
+        // The corner that touches both the edge and the island.
+        readonly property real cx: edge === "top" || edge === "bottom" ? (atStart ? s : 0) : (edge === "left" ? 0 : s)
+        readonly property real cy: edge === "left" || edge === "right" ? (atStart ? s : 0) : (edge === "top" ? 0 : s)
+        onFillChanged: requestPaint()
+        onCxChanged: requestPaint()
+        onCyChanged: requestPaint()
+        onSChanged: requestPaint()
+        onPaint: {
+          var ctx = getContext("2d")
+          ctx.reset()
+          ctx.fillStyle = fill
+          ctx.beginPath()
+          ctx.moveTo(cx, cy)
+          // Along the edge, then the concave curve back to the island's side.
+          var ex = cx === 0 ? s : 0, ey = cy === 0 ? s : 0
+          var alongX = edge === "top" || edge === "bottom"
+          var p1x = alongX ? ex : cx, p1y = alongX ? cy : ey
+          var p2x = alongX ? cx : ex, p2y = alongX ? ey : cy
+          var a0 = Math.atan2(p1y - ey, p1x - ex), a1 = Math.atan2(p2y - ey, p2x - ex)
+          var d = a1 - a0
+          while (d > Math.PI) d -= 2 * Math.PI
+          while (d <= -Math.PI) d += 2 * Math.PI
+          ctx.lineTo(p1x, p1y)
+          ctx.arc(ex, ey, s, a0, a1, d < 0)
+          ctx.closePath()
+          ctx.fill()
+        }
       }
     }
 
