@@ -126,21 +126,49 @@ Item {
     }
     return null
   }
+  // The panel's own card (its fill and rounded corners) inside it.
+  function islandFindCard(obj, depth) {
+    if (!obj || depth > 4) return null
+    try {
+      if (obj.contentTopInset !== undefined && obj.color !== undefined && obj.radius !== undefined) return obj
+    } catch (e) {}
+    var kids = []
+    try { if (obj.contentItem && typeof obj.contentItem === "object") kids.push(obj.contentItem) } catch (e) {}
+    try { if (obj.data) for (var i = 0; i < obj.data.length; i++) kids.push(obj.data[i]) } catch (e) {}
+    try { if (obj.children) for (var j = 0; j < obj.children.length; j++) kids.push(obj.children[j]) } catch (e) {}
+    for (var k = 0; k < kids.length; k++) {
+      var found = islandFindCard(kids[k], depth + 1)
+      if (found) return found
+    }
+    return null
+  }
   function islandAdopt(owner) {
     var panel = islandFindPanel(owner, owner, 0, [])
     if (!panel) return null
-    var known = false
-    for (var i = 0; i < islandAdopted.length; i++) if (islandAdopted[i].panel === panel) known = true
-    if (!known) {
-      var keep = { panel: panel, anchorItem: panel.anchorItem, borderSpec: panel.borderSpec }
+    var keep = null
+    for (var i = 0; i < islandAdopted.length; i++) if (islandAdopted[i].panel === panel) keep = islandAdopted[i]
+    if (!keep) {
+      keep = { panel: panel, anchorItem: panel.anchorItem, borderSpec: panel.borderSpec }
       if (panel.gap !== undefined) keep.gap = panel.gap
       if (panel.margin !== undefined) keep.margin = panel.margin
+      keep.card = islandFindCard(panel, 0)
+      if (panel.contentWidth !== undefined) keep.contentWidth = Number(panel.contentWidth) || 0
       islandAdopted = islandAdopted.concat([keep])
     }
     if (panel.anchorItem !== barWindow.islandAnchor) panel.anchorItem = barWindow.islandAnchor
     panel.borderSpec = { color: "transparent", widths: { top: 0, right: 0, bottom: 0, left: 0 }, gradient: null }
     if (panel.gap !== undefined) panel.gap = 0
     else if (panel.margin !== undefined) panel.margin = 0
+    // No card of its own: what it holds sits straight on the island's
+    // surface, in the island's shape. Across the bar it also fills the
+    // island's width, so the two read as one piece.
+    if (keep.card) keep.card.color = "transparent"
+    if (keep.contentWidth !== undefined && !root.vertical) {
+      var own = keep.contentWidth
+      panel.contentWidth = Qt.binding(function() {
+        return Math.max(own, Math.round(barWindow.islandLength - root.islandPanelPad * 2))
+      })
+    }
     return panel
   }
   function islandRestorePanels() {
@@ -151,6 +179,8 @@ Item {
         keep.panel.borderSpec = keep.borderSpec
         if (keep.gap !== undefined) keep.panel.gap = keep.gap
         if (keep.margin !== undefined) keep.panel.margin = keep.margin
+        if (keep.contentWidth !== undefined) keep.panel.contentWidth = keep.contentWidth
+        if (keep.card) keep.card.color = Qt.binding(function() { return Commons.Color.popups.background })
       } catch (e) {}
     }
     islandAdopted = []
