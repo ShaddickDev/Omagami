@@ -291,7 +291,7 @@ Item {
     if (islandPanel) return "panel"
     if (islandNote) return "note"
     if (islandTime) return "time"
-    var asked = !!ccDragging || ccEditActions || (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
+    var asked = !!ccDragging || ccCarrying || ccEditActions || (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
     return asked ? "control" : ""
   }
   readonly property bool islandOpen: islandExpansion !== ""
@@ -457,19 +457,52 @@ Item {
     Accessible.onPressAction: tile.activated()
   }
   // ---- control centre blocks ----
-  readonly property var ccDefaultOrder: ["media", "connect", "toggles", "volume", "actions"]
+  readonly property var ccDefaultOrder: ["media", "tiles", "volume", "actions"]
   property var ccLocalOrder: null
   readonly property var ccOrder: {
     if (ccLocalOrder) return ccLocalOrder
     var saved = islandOptions && Array.isArray(islandOptions.controlOrder) ? islandOptions.controlOrder : []
     var out = []
-    for (var i = 0; i < saved.length; i++)
-      if (ccDefaultOrder.indexOf(saved[i]) !== -1 && out.indexOf(saved[i]) === -1) out.push(saved[i])
+    for (var i = 0; i < saved.length; i++) {
+      // Connections and Switches became one grid of tiles.
+      var k = saved[i] === "connect" || saved[i] === "toggles" ? "tiles" : saved[i]
+      if (ccDefaultOrder.indexOf(k) !== -1 && out.indexOf(k) === -1) out.push(k)
+    }
     for (var j = 0; j < ccDefaultOrder.length; j++)
       if (out.indexOf(ccDefaultOrder[j]) === -1) out.push(ccDefaultOrder[j])
     return out
   }
-  onIslandOptionsChanged: { ccLocalOrder = null; ccLocalActions = null }
+  onIslandOptionsChanged: { ccLocalOrder = null; ccLocalActions = null; ccLocalTiles = null }
+  // The tiles, each movable on its own.
+  readonly property var ccTileDefault: ["wifi", "bluetooth", "dnd", "nightlight", "awake"]
+  property var ccLocalTiles: null
+  readonly property var ccTileOrder: {
+    if (ccLocalTiles) return ccLocalTiles
+    var saved = islandOptions && Array.isArray(islandOptions.tileOrder) ? islandOptions.tileOrder : []
+    var out = []
+    for (var i = 0; i < saved.length; i++)
+      if (ccTileDefault.indexOf(saved[i]) !== -1 && out.indexOf(saved[i]) === -1) out.push(saved[i])
+    for (var j = 0; j < ccTileDefault.length; j++)
+      if (out.indexOf(ccTileDefault[j]) === -1) out.push(ccTileDefault[j])
+    return out
+  }
+  function ccSaveOption(key, value) {
+    if (!shell || typeof shell.mutateShellConfig !== "function") return
+    shell.mutateShellConfig(function(config) {
+      if (!config.bar || typeof config.bar !== "object") config.bar = {}
+      if (!config.bar.islandOptions || typeof config.bar.islandOptions !== "object") config.bar.islandOptions = {}
+      config.bar.islandOptions[key] = value
+    })
+  }
+  // Moves one item of a list from one place to another.
+  function ccMoved(list, from, to) {
+    var out = list.slice()
+    var k = out.splice(from, 1)[0]
+    out.splice(to, 0, k)
+    return out
+  }
+  // Something carried within its block (a tile, a button) keeps the centre open too.
+  property bool ccCarrying: false
   // Holding anything in a block (a moment, then moving) carries the block;
   // a quick click still does what it says. The centre stays open meanwhile.
   property var ccDragging: null
@@ -678,8 +711,14 @@ Item {
     property string status: ""
     property bool on: false
     property bool more: false
+    // Carried on its own (rather than lifting its block) when set.
+    property bool carry: false
+    property bool carrying: false
     signal activated()
     signal moreActivated()
+    signal carryStart(real x, real y)
+    signal carryMove(real x, real y)
+    signal carryEnd()
     implicitHeight: 54
     radius: 14
     color: cctArea.containsMouse ? Util.alpha(root.barForeground, 0.08) : Util.alpha(root.barForeground, 0.04)
@@ -693,10 +732,22 @@ Item {
       cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
       onClicked: cct.activated()
       pressAndHoldInterval: root.ccHoldMs
-      onPressAndHold: function(m) { root.ccHold(cctArea, m) }
-      onPositionChanged: function(m) { root.ccMove(cctArea, m) }
-      onReleased: root.ccRelease()
-      onCanceled: root.ccRelease()
+      onPressAndHold: function(m) {
+        if (cct.carry) { cct.carrying = true; cct.carryStart(m.x, m.y) }
+        else root.ccHold(cctArea, m)
+      }
+      onPositionChanged: function(m) {
+        if (cct.carrying) cct.carryMove(m.x, m.y)
+        else root.ccMove(cctArea, m)
+      }
+      onReleased: {
+        if (cct.carrying) { cct.carrying = false; cct.carryEnd() }
+        else root.ccRelease()
+      }
+      onCanceled: {
+        if (cct.carrying) { cct.carrying = false; cct.carryEnd() }
+        else root.ccRelease()
+      }
     }
     RowLayout {
       anchors.fill: parent
@@ -761,7 +812,12 @@ Item {
     property string badge: ""
     property bool holdable: true
     property bool faint: false
+    property bool carry: false
+    property bool carrying: false
     signal activated()
+    signal carryStart(real x, real y)
+    signal carryMove(real x, real y)
+    signal carryEnd()
     implicitWidth: 44
     implicitHeight: 44
     radius: 22
@@ -804,10 +860,23 @@ Item {
       cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
       onClicked: ccr.activated()
       pressAndHoldInterval: root.ccHoldMs
-      onPressAndHold: function(m) { if (ccr.holdable) root.ccHold(ccrArea, m); else ccr.activated() }
-      onPositionChanged: function(m) { root.ccMove(ccrArea, m) }
-      onReleased: root.ccRelease()
-      onCanceled: root.ccRelease()
+      onPressAndHold: function(m) {
+        if (ccr.carry) { ccr.carrying = true; root.hideTooltip(ccr); ccr.carryStart(m.x, m.y) }
+        else if (ccr.holdable) root.ccHold(ccrArea, m)
+        else ccr.activated()
+      }
+      onPositionChanged: function(m) {
+        if (ccr.carrying) ccr.carryMove(m.x, m.y)
+        else root.ccMove(ccrArea, m)
+      }
+      onReleased: {
+        if (ccr.carrying) { ccr.carrying = false; ccr.carryEnd() }
+        else root.ccRelease()
+      }
+      onCanceled: {
+        if (ccr.carrying) { ccr.carrying = false; ccr.carryEnd() }
+        else root.ccRelease()
+      }
       onContainsMouseChanged: if (containsMouse) root.showTooltip(ccr, ccr.label); else root.hideTooltip(ccr)
     }
     Accessible.role: Accessible.Button
@@ -3258,7 +3327,7 @@ Item {
                   id: blockLoader
                   width: parent.width
                   y: ccBlock.lifted ? ccBlock.dragY : ccBlock.shownShift
-                  sourceComponent: ({ media: ccMedia, connect: ccConnect, toggles: ccToggles,
+                  sourceComponent: ({ media: ccMedia, tiles: ccTiles,
                                       volume: ccVolume, actions: ccActionsBlock })[ccBlock.modelData] || null
                 }
                 // Held, a block lifts: outlined, a touch larger, following the pointer.
@@ -3423,58 +3492,97 @@ Item {
             }
 
             Component {
-              id: ccConnect
+              id: ccTiles
               CcBlock {
-                RowLayout {
+                // Hold a tile and take it anywhere; the rest make room as it goes.
+                Item {
+                  id: tileGrid
                   Layout.fillWidth: true
-                  spacing: Style.space(8)
-                  CcTile {
-                    Layout.fillWidth: true
-                    glyph: root.ccWifiOn ? "\u{F05A9}" : "\u{F05AA}"
-                    label: "Wi-Fi"
-                    status: !root.ccWifiOn ? "Off" : (root.ccWifiName || "Not connected")
-                    on: root.ccWifiOn
-                    more: true
-                    onActivated: root.ccToggleWifi()
-                    onMoreActivated: root.islandSwitch("wifi")
-                  }
-                  CcTile {
-                    Layout.fillWidth: true
-                    glyph: root.ccBtOn ? "\u{F00AF}" : "\u{F00B2}"
-                    label: "Bluetooth"
-                    status: !root.ccBtAdapter ? "No adapter" : !root.ccBtOn ? "Off"
-                      : (root.ccBtConnected.length > 0 ? root.ccBtConnected.join(", ") : "On")
-                    on: root.ccBtOn
-                    more: true
-                    onActivated: root.ccToggleBluetooth()
-                    onMoreActivated: root.islandSwitch("bluetooth")
-                  }
-                }
-              }
-            }
-
-            Component {
-              id: ccToggles
-              CcBlock {
-                GridLayout {
-                  Layout.fillWidth: true
-                  columns: islandControl.width >= 440 ? 3 : 2
-                  rowSpacing: Style.space(8)
-                  columnSpacing: Style.space(8)
+                  readonly property int cols: width >= 440 ? 3 : 2
+                  readonly property real gap: Style.space(8)
+                  readonly property real tileW: (width - gap * (cols - 1)) / cols
+                  readonly property real tileH: 54
+                  readonly property int count: root.ccTileOrder.length
+                  implicitHeight: Math.ceil(count / cols) * (tileH + gap) - gap
+                  property int carried: -1
+                  property int carryTo: -1
+                  property real carryX: 0
+                  property real carryY: 0
+                  property real grabX: 0
+                  property real grabY: 0
+                  function slotX(i) { return (i % cols) * (tileW + gap) }
+                  function slotY(i) { return Math.floor(i / cols) * (tileH + gap) }
                   Repeater {
-                    model: [
-                      { key: "dnd", glyph: "\u{F009B}", label: "Quiet" },
-                      { key: "nightlight", glyph: "\u{F0594}", label: "Night light" },
-                      { key: "awake", glyph: "\u{F0176}", label: "Stay awake" }
-                    ]
+                    model: root.ccTileOrder
                     delegate: CcTile {
-                      required property var modelData
-                      Layout.fillWidth: true
-                      glyph: modelData.glyph
-                      label: modelData.label
-                      on: root.islandSwitchOn(modelData.key)
-                      status: on ? "On" : "Off"
-                      onActivated: root.islandSwitch(modelData.key)
+                      id: gridTile
+                      required property string modelData
+                      required property int index
+                      readonly property bool isCarried: tileGrid.carried === index
+                      readonly property int place: {
+                        var c = tileGrid.carried, t = tileGrid.carryTo
+                        if (c < 0 || isCarried) return index
+                        if (c < t && index > c && index <= t) return index - 1
+                        if (c > t && index >= t && index < c) return index + 1
+                        return index
+                      }
+                      width: tileGrid.tileW
+                      height: tileGrid.tileH
+                      x: isCarried ? tileGrid.carryX : tileGrid.slotX(place)
+                      y: isCarried ? tileGrid.carryY : tileGrid.slotY(place)
+                      z: isCarried ? 5 : 0
+                      Behavior on x { enabled: !gridTile.isCarried; NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+                      Behavior on y { enabled: !gridTile.isCarried; NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
+                      border.width: isCarried ? 1.5 : 0
+                      border.color: Util.alpha(Commons.Color.accent, 0.85)
+                      carry: true
+                      glyph: modelData === "wifi" ? (root.ccWifiOn ? "\u{F05A9}" : "\u{F05AA}")
+                        : modelData === "bluetooth" ? (root.ccBtOn ? "\u{F00AF}" : "\u{F00B2}")
+                        : modelData === "dnd" ? "\u{F009B}"
+                        : modelData === "nightlight" ? "\u{F0594}" : "\u{F0176}"
+                      label: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", dnd: "Quiet",
+                                nightlight: "Night light", awake: "Stay awake" })[modelData] || ""
+                      on: modelData === "wifi" ? root.ccWifiOn
+                        : modelData === "bluetooth" ? root.ccBtOn
+                        : root.islandSwitchOn(modelData)
+                      status: modelData === "wifi" ? (!root.ccWifiOn ? "Off" : (root.ccWifiName || "Not connected"))
+                        : modelData === "bluetooth" ? (!root.ccBtAdapter ? "No adapter" : !root.ccBtOn ? "Off"
+                            : (root.ccBtConnected.length > 0 ? root.ccBtConnected.join(", ") : "On"))
+                        : (on ? "On" : "Off")
+                      more: modelData === "wifi" || modelData === "bluetooth"
+                      onActivated: {
+                        if (modelData === "wifi") root.ccToggleWifi()
+                        else if (modelData === "bluetooth") root.ccToggleBluetooth()
+                        else root.islandSwitch(modelData)
+                      }
+                      onMoreActivated: root.islandSwitch(modelData)
+                      onCarryStart: function(px, py) {
+                        tileGrid.grabX = px
+                        tileGrid.grabY = py
+                        tileGrid.carryX = x
+                        tileGrid.carryY = y
+                        tileGrid.carryTo = index
+                        tileGrid.carried = index
+                        root.ccCarrying = true
+                      }
+                      onCarryMove: function(px, py) {
+                        var p = mapToItem(tileGrid, px, py)
+                        tileGrid.carryX = Math.max(0, Math.min(tileGrid.width - width, p.x - tileGrid.grabX))
+                        tileGrid.carryY = Math.max(0, Math.min(tileGrid.height - height, p.y - tileGrid.grabY))
+                        var col = Math.max(0, Math.min(tileGrid.cols - 1, Math.round(tileGrid.carryX / (tileGrid.tileW + tileGrid.gap))))
+                        var row = Math.max(0, Math.round(tileGrid.carryY / (tileGrid.tileH + tileGrid.gap)))
+                        tileGrid.carryTo = Math.min(tileGrid.count - 1, row * tileGrid.cols + col)
+                      }
+                      onCarryEnd: {
+                        var from = tileGrid.carried, to = tileGrid.carryTo
+                        tileGrid.carried = -1
+                        root.ccCarrying = false
+                        if (from >= 0 && to >= 0 && to !== from) {
+                          var order = root.ccMoved(root.ccTileOrder, from, to)
+                          root.ccLocalTiles = order
+                          root.ccSaveOption("tileOrder", order)
+                        }
+                      }
                     }
                   }
                 }
@@ -3566,29 +3674,74 @@ Item {
                 holdable: !root.ccEditActions
                 onSecondaryClicked: root.ccEditActions = !root.ccEditActions
 
-                // Your buttons; the faint + at the end edits them.
-                RowLayout {
+                // Your buttons: hold one and slide it along to move it. The
+                // faint + at the end edits which ones there are.
+                Item {
+                  id: actionRow
                   visible: !root.ccEditActions
                   Layout.fillWidth: true
-                  spacing: Style.space(6)
+                  implicitHeight: 44
+                  readonly property int count: root.ccActions.length
+                  readonly property real slotW: width / (count + 1)
+                  property int carried: -1
+                  property int carryTo: -1
+                  property real carryX: 0
+                  property real grabX: 0
                   Repeater {
                     model: root.ccActions
                     delegate: Item {
+                      id: actionSlot
                       required property string modelData
+                      required property int index
                       readonly property var act: root.ccAction(modelData)
-                      Layout.fillWidth: true
-                      implicitHeight: 44
+                      readonly property bool isCarried: actionRow.carried === index
+                      readonly property int place: {
+                        var c = actionRow.carried, t = actionRow.carryTo
+                        if (c < 0 || isCarried) return index
+                        if (c < t && index > c && index <= t) return index - 1
+                        if (c > t && index >= t && index < c) return index + 1
+                        return index
+                      }
+                      width: actionRow.slotW
+                      height: actionRow.height
+                      x: isCarried ? actionRow.carryX : place * actionRow.slotW
+                      z: isCarried ? 5 : 0
+                      Behavior on x { enabled: !actionSlot.isCarried; NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
                       CcRound {
                         anchors.centerIn: parent
-                        glyph: parent.act ? parent.act.glyph : ""
-                        label: parent.act ? parent.act.label : ""
-                        onActivated: root.ccRunAction(parent.modelData)
+                        carry: true
+                        scale: actionSlot.isCarried ? 1.12 : 1
+                        border.width: actionSlot.isCarried ? 1.5 : 0
+                        border.color: Util.alpha(Commons.Color.accent, 0.85)
+                        glyph: actionSlot.act ? actionSlot.act.glyph : ""
+                        label: actionSlot.act ? actionSlot.act.label : ""
+                        onActivated: root.ccRunAction(actionSlot.modelData)
+                        onCarryStart: function(px, py) {
+                          actionRow.grabX = mapToItem(actionSlot, px, py).x
+                          actionRow.carryX = actionSlot.x
+                          actionRow.carryTo = actionSlot.index
+                          actionRow.carried = actionSlot.index
+                          root.ccCarrying = true
+                        }
+                        onCarryMove: function(px, py) {
+                          var p = mapToItem(actionRow, px, py)
+                          actionRow.carryX = Math.max(0, Math.min(actionRow.width - actionRow.slotW * 2, p.x - actionRow.grabX))
+                          actionRow.carryTo = Math.max(0, Math.min(actionRow.count - 1, Math.round(actionRow.carryX / actionRow.slotW)))
+                        }
+                        onCarryEnd: {
+                          var from = actionRow.carried, to = actionRow.carryTo
+                          actionRow.carried = -1
+                          root.ccCarrying = false
+                          if (from >= 0 && to >= 0 && to !== from)
+                            root.ccSetActions(root.ccMoved(root.ccActions, from, to))
+                        }
                       }
                     }
                   }
                   Item {
-                    Layout.preferredWidth: 44
-                    implicitHeight: 44
+                    x: actionRow.count * actionRow.slotW
+                    width: actionRow.slotW
+                    height: actionRow.height
                     CcRound {
                       anchors.centerIn: parent
                       faint: true
