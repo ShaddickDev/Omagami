@@ -125,13 +125,14 @@ ColumnLayout {
                                 { key: "island", label: qsTr("Island"), glyph: "bar-island" }
                             ]
                             onPicked: function(value) {
-                                const before = themesPage.barMode
-                                if (value === before)
+                                if (value === themesPage.barMode)
                                     return
-                                const use = key => key === "default" ? backend.activateDefaultBar()
-                                    : key === "island" ? backend.activateIslandBar() : backend.activateOmagamiBar()
-                                use(value)
-                                window.applySafely(qsTr("Bar switched"), () => use(before))
+                                if (value === "default")
+                                    backend.activateDefaultBar()
+                                else if (value === "island")
+                                    backend.activateIslandBar()
+                                else
+                                    backend.activateOmagamiBar()
                             }
                         }
                     }
@@ -194,12 +195,7 @@ ColumnLayout {
                         onToggled: function(v) {
                             if (!themesPage.selectedLive)
                                 return
-                            const name = themesPage.selectedLive.name
-                            backend.setMonitorBarSetting(name, "enabled", v, false)
-                            // Losing the bar is the risky direction.
-                            if (!v)
-                                window.applySafely(qsTr("Bar hidden on %1").arg(name),
-                                                   () => backend.setMonitorBarSetting(name, "enabled", true, false))
+                            backend.setMonitorBarSetting(themesPage.selectedLive.name, "enabled", v, false)
                         }
                     }
 
@@ -233,14 +229,7 @@ ColumnLayout {
                             onPicked: function(value) {
                                 if (!themesPage.selectedLive)
                                     return
-                                const name = themesPage.selectedLive.name
-                                const all = barLookCard.synced
-                                const before = themesPage.selectedBar ? (themesPage.selectedBar.position || "top") : "top"
-                                if (value === before)
-                                    return
-                                backend.setMonitorBarSetting(name, "position", value, all)
-                                window.applySafely(qsTr("Bar moved"),
-                                                   () => backend.setMonitorBarSetting(name, "position", before, all))
+                                backend.setMonitorBarSetting(themesPage.selectedLive.name, "position", value, barLookCard.synced)
                             }
                         }
                     }
