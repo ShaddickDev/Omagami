@@ -16,6 +16,22 @@
   "%1° · %2×%3": "%1° · %2×%3",
   "%1× · %2%": "%1× · %2%",
   "%1×%2": "%1×%2",
+  "%n displays": {
+    "one": "%n display",
+    "other": "%n displays"
+  },
+  "%n frames": {
+    "one": "%n frame",
+    "other": "%n frames"
+  },
+  "%n spaces": {
+    "one": "%n space",
+    "other": "%n spaces"
+  },
+  "%n wallpapers": {
+    "one": "%n wallpaper",
+    "other": "%n wallpapers"
+  },
   "+ press a key…": "+ press a key…",
   "+%1 auto-placed": "+%1 auto-placed",
   "1 frame": "1 frame",
@@ -65,6 +81,7 @@
   "Built-in themes come with Omarchy and can't be removed.": "Built-in themes come with Omarchy and can't be removed.",
   "Cancel": "Cancel",
   "Captured %1 — click Apply or press Enter to save.": "Captured %1 — click Apply or press Enter to save.",
+  "Change theme": "Change theme",
   "Changes apply to every display together": "Changes apply to every display together",
   "Clean pixel division · Larger UI & crisp layout": "Clean pixel division · Larger UI & crisp layout",
   "Clear": "Clear",
@@ -150,9 +167,14 @@
   "General": "General",
   "Glassy": "Glassy",
   "Global shortcut": "Global shortcut",
+  "Good afternoon": "Good afternoon",
+  "Good evening": "Good evening",
+  "Good morning": "Good morning",
+  "Good night": "Good night",
   "Halves": "Halves",
   "Help": "Help",
   "Hold a modifier (Super, Ctrl, Alt, Shift) and press a key. Esc cancels.": "Hold a modifier (Super, Ctrl, Alt, Shift) and press a key. Esc cancels.",
+  "Home": "Home",
   "Hot": "Hot",
   "Hyprland didn't apply the display changes, so nothing was changed. Check the settings and apply again.": "Hyprland didn't apply the display changes, so nothing was changed. Check the settings and apply again.",
   "Hyprland didn't apply the space layout. Run `hyprctl reload` and try again.": "Hyprland didn't apply the space layout. Run `hyprctl reload` and try again.",
@@ -223,6 +245,7 @@
   "Omagami bar settings apply live per display": "Omagami bar settings apply live per display",
   "Omagami is killed on all workspaces. Switch off to restore your setup.": "Omagami is killed on all workspaces. Switch off to restore your setup.",
   "Omagami is switched off. Open Advanced settings to turn it back on": "Omagami is switched off. Open Advanced settings to turn it back on",
+  "On": "On",
   "On click": "On click",
   "On hover": "On hover",
   "One active display has to keep its bar, so it stays switched on here. Turn a bar on elsewhere first.": "One active display has to keep its bar, so it stays switched on here. Turn a bar on elsewhere first.",
@@ -234,6 +257,7 @@
   "Open frame switcher": "Open frame switcher",
   "Open on wallhaven.cc": "Open on wallhaven.cc",
   "Open the frame switcher and cycle frames": "Open the frame switcher and cycle frames",
+  "Opens the frame switcher": "Opens the frame switcher",
   "Optional shortcut to open all-space search directly": "Optional shortcut to open all-space search directly",
   "Overlay": "Overlay",
   "Pages": "Pages",
@@ -283,6 +307,7 @@
   "Saved with the %1 theme's wallpapers": "Saved with the %1 theme's wallpapers",
   "Scale": "Scale",
   "Scratchpad": "Scratchpad",
+  "Screen": "Screen",
   "Scrolling": "Scrolling",
   "Search omarchytheme.com by name or author…": "Search omarchytheme.com by name or author…",
   "Search spaces and frames": "Search spaces and frames",
@@ -364,6 +389,7 @@
   "Width": "Width",
   "Window glass shortcut": "Window glass shortcut",
   "Window shape": "Window shape",
+  "Windows": "Windows",
   "Working": "Working",
   "Year": "Year",
   "by %1": "by %1",

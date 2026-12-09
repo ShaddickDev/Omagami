@@ -22,11 +22,17 @@ Item {
     property string refocus: ""
     readonly property int pageRow: window.isCompact ? 30 : 34
     readonly property int sectionRow: window.isCompact ? 26 : 29
+    readonly property int captionRow: window.isCompact ? 24 : 28
 
     // The rows as drawn, top to bottom: pages, and the open page's sections.
     readonly property var rows: {
         const out = []
         for (const p of pages) {
+            // A caption names the group of pages under it; it is not a page.
+            if (p.caption !== undefined) {
+                out.push({ kind: "caption", page: "", key: "caption:" + p.caption, label: p.caption })
+                continue
+            }
             out.push({ kind: "page", page: p.key, key: p.key, label: p.label, keys: p.keys || "" })
             if (p.key !== currentPage)
                 continue
@@ -56,7 +62,7 @@ Item {
     function rowY(i) {
         let y = 0
         for (let k = 0; k < i && k < rows.length; ++k)
-            y += rows[k].kind === "page" ? pageRow : sectionRow
+            y += rows[k].kind === "page" ? pageRow : rows[k].kind === "caption" ? captionRow : sectionRow
         return y
     }
 
@@ -110,13 +116,14 @@ Item {
                 property alias pressItem: press
                 objectName: modelData.objectName || ("railPage-" + modelData.key)
                 width: column.width
-                height: isPage ? rail.pageRow : rail.sectionRow
+                readonly property bool isCaption: modelData.kind === "caption"
+                height: isPage ? rail.pageRow : isCaption ? rail.captionRow : rail.sectionRow
                 clip: true
 
                 // Sections fold out from under their page.
                 opacity: 1
                 Component.onCompleted: {
-                    if (!isPage && window.fade(1) > 0)
+                    if (!isPage && !isCaption && window.fade(1) > 0)
                         unfold.start()
                     if (rail.refocus === modelData.kind + ":" + modelData.key) {
                         rail.refocus = ""
@@ -129,7 +136,23 @@ Item {
                     NumberAnimation { target: rowContent; property: "y"; from: window.motion(1) > 0 ? -8 : 0; to: 0; duration: window.motion(Ix.medium); easing.type: Easing.OutCubic }
                 }
 
+                RelayLabel {
+                    visible: row.isCaption
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: 16
+                    anchors.bottomMargin: 5
+                    text: row.modelData.label.toUpperCase()
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 1.1
+                    color: Qt.alpha(theme.foreground, 0.42)
+                    elide: Text.ElideRight
+                }
+
                 Rectangle {
+                    visible: !row.isCaption
                     // A group's rows are lit from their guide line inward.
                     readonly property int lead: (row.modelData.depth || 0) > 0 ? 32 : 6
                     anchors.fill: parent
@@ -185,12 +208,13 @@ Item {
 
                 Pressable {
                     id: press
+                    enabled: !row.isCaption
                     name: row.modelData.label
                     description: row.modelData.description || ""
                     role: row.isPage ? Accessible.PageTab : Accessible.TreeItem
                     checkable: true
                     checked: row.open || row.onOpenPage || row.groupOpen
-                    focusable: row.open || activeFocus || (rail.activeRow < 0 && row.index === 0)
+                    focusable: !row.isCaption && (row.open || activeFocus || (rail.activeRow < 0 && row.index === 0))
                     onActivated: {
                         if (activeFocus)
                             rail.refocus = row.modelData.kind + ":" + row.modelData.key
@@ -213,6 +237,11 @@ Item {
         else if (event.key === Qt.Key_Up) next = Math.max(0, from - 1)
         else if (event.key === Qt.Key_Home) next = 0
         else if (event.key === Qt.Key_End) next = rows.length - 1
+        // Captions are not stops: step past them.
+        const dir = event.key === Qt.Key_Up || event.key === Qt.Key_End ? -1 : 1
+        while (next >= 0 && next < rows.length && rows[next].kind === "caption")
+            next += dir
+        if (next >= rows.length) next = -1
         if (next < 0 || next === from)
             return
         event.accepted = true

@@ -861,6 +861,8 @@ int main(int argc, char *argv[]) {
             QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "showWorkspaces");
         else if (settingsArgument)
             QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "showSettings");
+        else if (arguments.contains("--home"))
+            QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "showHome");
         if (titlebarPopup)
             QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "showSnapForAddress", QVariant(snapRequest->address));
         if (titlebarPopup)
@@ -969,6 +971,9 @@ int main(int argc, char *argv[]) {
                         return;
                     }
                     if (fields[0] == "raise") {
+                        // Opened from the launcher: start at Home.
+                        if (!window->isVisible())
+                            QMetaObject::invokeMethod(window, "showHome");
                         bringToFront();
                         return;
                     }
@@ -1020,6 +1025,8 @@ int main(int argc, char *argv[]) {
                     QMetaObject::invokeMethod(window, "showWorkspaces");
                 else if (settingsArgument)
                     QMetaObject::invokeMethod(window, "showSettings");
+                else if (!backgroundArgument)
+                    QMetaObject::invokeMethod(window, "showHome");
                 if (!backgroundArgument)
                     QTimer::singleShot(0, window, bringToFront);
             }

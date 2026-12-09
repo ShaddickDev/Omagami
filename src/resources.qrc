@@ -26,6 +26,7 @@
         <file alias="pages/DisplaysPage.qml">pages/DisplaysPage.qml</file>
         <file alias="pages/SettingsPage.qml">pages/SettingsPage.qml</file>
         <file alias="pages/ThemesPage.qml">pages/ThemesPage.qml</file>
+        <file alias="pages/HomePage.qml">pages/HomePage.qml</file>
         <file alias="pages/WorkspacesPage.qml">pages/WorkspacesPage.qml</file>
         <file alias="Interaction.js">Interaction.js</file>
         <file alias="MarkLight.js">MarkLight.js</file>

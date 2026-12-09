@@ -16,6 +16,22 @@
   "%1° · %2×%3": "%1° · %2×%3",
   "%1× · %2%": "%1× · %2%",
   "%1×%2": "%1×%2",
+  "%n displays": {
+    "one": "%n skærm",
+    "other": "%n skærme"
+  },
+  "%n frames": {
+    "one": "%n vindue",
+    "other": "%n vinduer"
+  },
+  "%n spaces": {
+    "one": "%n område",
+    "other": "%n områder"
+  },
+  "%n wallpapers": {
+    "one": "%n baggrund",
+    "other": "%n baggrunde"
+  },
   "+ press a key…": "+ tryk på en tast…",
   "+%1 auto-placed": "+%1 auto-placeret",
   "1 frame": "1 vindue",
@@ -65,6 +81,7 @@
   "Built-in themes come with Omarchy and can't be removed.": "Indbyggede temaer følger med Omarchy og kan ikke fjernes.",
   "Cancel": "Annuller",
   "Captured %1 — click Apply or press Enter to save.": "Optaget %1 — klik Anvend eller tryk Enter for at gemme.",
+  "Change theme": "Skift tema",
   "Changes apply to every display together": "Ændringer gælder alle skærme på én gang",
   "Clean pixel division · Larger UI & crisp layout": "Ren pixeldeling · Større brugerflade og skarpt layout",
   "Clear": "Ryd",
@@ -150,9 +167,14 @@
   "General": "Generelt",
   "Glassy": "Glas",
   "Global shortcut": "Global genvej",
+  "Good afternoon": "God eftermiddag",
+  "Good evening": "God aften",
+  "Good morning": "Godmorgen",
+  "Good night": "Godnat",
   "Halves": "Halvdele",
   "Help": "Hjælp",
   "Hold a modifier (Super, Ctrl, Alt, Shift) and press a key. Esc cancels.": "Hold en modifikatortast (Super, Ctrl, Alt, Shift) og tryk på en tast. Esc annullerer.",
+  "Home": "Hjem",
   "Hot": "Populære nu",
   "Hyprland didn't apply the display changes, so nothing was changed. Check the settings and apply again.": "Hyprland anvendte ikke skærmændringerne, så intet er ændret. Tjek indstillingerne, og anvend igen.",
   "Hyprland didn't apply the space layout. Run `hyprctl reload` and try again.": "Hyprland anvendte ikke arbejdsområdets layout. Kør `hyprctl reload`, og prøv igen.",
@@ -223,6 +245,7 @@
   "Omagami bar settings apply live per display": "Indstillinger for Omagami-bjælken anvendes straks pr. skærm",
   "Omagami is killed on all workspaces. Switch off to restore your setup.": "Omagami er stoppet på alle arbejdsområder. Slå fra for at gendanne din opsætning.",
   "Omagami is switched off. Open Advanced settings to turn it back on": "Omagami er slået fra. Åbn Avanceret for at slå det til igen",
+  "On": "Til",
   "On click": "Ved klik",
   "On hover": "Ved peg",
   "One active display has to keep its bar, so it stays switched on here. Turn a bar on elsewhere first.": "Én aktiv skærm skal beholde sin bjælke, så den forbliver tændt her. Tænd en bjælke et andet sted først.",
@@ -234,6 +257,7 @@
   "Open frame switcher": "Åbn vinduesskifter",
   "Open on wallhaven.cc": "Åbn på wallhaven.cc",
   "Open the frame switcher and cycle frames": "Åbn vinduesskifteren og skift mellem vinduer",
+  "Opens the frame switcher": "Åbner vinduesskifteren",
   "Optional shortcut to open all-space search directly": "Valgfri genvej til direkte søgning på alle arbejdsområder",
   "Overlay": "Overlejring",
   "Pages": "Sider",
@@ -283,6 +307,7 @@
   "Saved with the %1 theme's wallpapers": "Gemt sammen med temaet %1s baggrunde",
   "Scale": "Skalering",
   "Scratchpad": "Scratchpad",
+  "Screen": "Skærm",
   "Scrolling": "Rullende",
   "Search omarchytheme.com by name or author…": "Søg på omarchytheme.com efter navn eller forfatter…",
   "Search spaces and frames": "Søg i vinduer og arbejdsområder",
@@ -364,6 +389,7 @@
   "Width": "Bredde",
   "Window glass shortcut": "Genvej til vinduesglas",
   "Window shape": "Vinduesform",
+  "Windows": "Vinduer",
   "Working": "Arbejder",
   "Year": "År",
   "by %1": "af %1",
