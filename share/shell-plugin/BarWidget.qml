@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -85,6 +86,24 @@ BarWidget {
   Commons.Translations {
     id: strings
     directory: Qt.resolvedUrl("i18n")
+  }
+
+  // The Width slider's live value, read by the bar as it would follow a
+  // drag on its own edge; shell.json is written once, on release.
+  FileView {
+    id: widthPreviewOut
+    path: root.stateHome + "/omagami/bar-preview.json"
+    atomicWrites: false
+    printErrors: false
+  }
+  function previewWidth(percent) {
+    var names = []
+    if (percent >= 0) {
+      if (root.allBarsMatch)
+        for (var i = 0; i < Quickshell.screens.length; i++) names.push(String(Quickshell.screens[i].name || ""))
+      else if (screenName) names.push(screenName)
+    }
+    widthPreviewOut.setText(JSON.stringify({ percent: percent >= 0 ? Math.round(percent) : -1, monitors: names }))
   }
 
   // Observe Station's workspace map & config when present so Omagami's bar strip
@@ -174,6 +193,7 @@ BarWidget {
       background: ["solid", "blur", "transparent"].indexOf(row.background) !== -1 ? row.background : fallbackBg,
       style: ["default", "pill"].indexOf(row.style) !== -1 ? row.style : "default",
       width: Number(row.width) >= 15 ? Math.min(100, Math.round(Number(row.width))) : 100,
+      islandWidth: Number(row.islandWidth) > 0 ? Math.min(100, Math.round(Number(row.islandWidth))) : 0,
       height: Number(row.height) > 0 ? Math.round(Number(row.height)) : 0
     }
   }
@@ -1215,13 +1235,14 @@ BarWidget {
         color: Util.alpha(Commons.Color.popups.text, 0.12)
       }
 
-      // Bar mode switcher (Omagami bar vs Omarchy default bar with Omagami in tray)
+      // Same order as the Bar page in the app: which bar; then the Omagami
+      // bar's style, position, background and width.
       ColumnLayout {
         Layout.fillWidth: true
         spacing: Style.spacing.sm
 
         Text {
-          text: strings.t("omagami.bar.mode")
+          text: strings.t("omagami.bar.title")
           textFormat: Text.PlainText
           font.family: root.monoFont
           font.pixelSize: Style.font.caption
@@ -1231,30 +1252,18 @@ BarWidget {
 
         SegmentControl {
           Layout.fillWidth: true
-          currentKey: root.barModeKey
+          currentKey: root.isOmagamiBarActive ? "omagami" : "default"
           items: [
-            { key: "omagami", label: strings.t("omagami.bar.mode.omagami") },
             { key: "default", label: strings.t("omagami.bar.mode.default") },
-            { key: "island", label: strings.t("omagami.bar.island") }
+            { key: "omagami", label: strings.t("omagami.bar.mode.omagami") }
           ]
           onPicked: function(key) {
-            if (key !== root.barModeKey) root.switchBarMode(key)
+            if (key === "default" && root.isOmagamiBarActive) root.switchBarMode("default")
+            else if (key === "omagami" && !root.isOmagamiBarActive) root.switchBarMode("omagami")
           }
-        }
-
-        Text {
-          visible: !root.isOmagamiBarActive
-          Layout.fillWidth: true
-          text: strings.t("omagami.bar.defaultHint")
-          textFormat: Text.PlainText
-          wrapMode: Text.WordWrap
-          font.family: root.monoFont
-          font.pixelSize: Style.font.caption
-          color: Util.alpha(Commons.Color.popups.text, 0.58)
         }
       }
 
-      // Per-display / synced bar settings (when Omagami bar is active)
       ColumnLayout {
         visible: root.isOmagamiBarActive
         Layout.fillWidth: true
@@ -1263,10 +1272,8 @@ BarWidget {
         RowLayout {
           Layout.fillWidth: true
           spacing: Style.spacing.xs
-
           Text {
-            text: root.allBarsMatch && Quickshell.screens.length > 1
-              ? strings.t("omagami.bar.section.all") : strings.t("omagami.bar.section")
+            text: strings.t("omagami.bar.mode.omagami")
             textFormat: Text.PlainText
             font.family: root.monoFont
             font.pixelSize: Style.font.caption
@@ -1274,11 +1281,32 @@ BarWidget {
             color: Util.alpha(Commons.Color.popups.text, 0.72)
           }
           Item { Layout.fillWidth: true }
+          Text {
+            visible: Quickshell.screens.length > 1 && root.allBarsMatch
+            text: strings.t("omagami.bar.allDisplays")
+            textFormat: Text.PlainText
+            font.family: root.monoFont
+            font.pixelSize: Style.font.caption
+            color: Util.alpha(Commons.Color.popups.text, 0.5)
+          }
           QuickChip {
             visible: Quickshell.screens.length > 1 && !root.allBarsMatch
             ghost: true
             label: strings.t("omagami.bar.syncAll")
             onTriggered: root.syncAllMonitorBars()
+          }
+        }
+
+        SegmentControl {
+          Layout.fillWidth: true
+          currentKey: root.isIslandActive ? "island" : "pill"
+          items: [
+            { key: "island", label: strings.t("omagami.bar.island") },
+            { key: "pill", label: strings.t("omagami.bar.pill") }
+          ]
+          onPicked: function(key) {
+            if (key === "island" && !root.isIslandActive) root.switchBarMode("island")
+            else if (key === "pill" && root.isIslandActive) root.switchBarMode("omagami")
           }
         }
 
@@ -1305,14 +1333,46 @@ BarWidget {
           onPicked: function(key) { root.updateMonitorBar("background", key) }
         }
 
-        SegmentControl {
+        // Pill: how much of the edge it spans. Island: never shorter than
+        // its widgets; this stretches it further (0 = fit).
+        RowLayout {
           Layout.fillWidth: true
-          currentKey: root.currentMonitorBar.style || "default"
-          items: [
-            { key: "default", label: strings.t("omagami.bar.default") },
-            { key: "pill", label: strings.t("omagami.bar.pill") }
-          ]
-          onPicked: function(key) { root.updateMonitorBar("style", key) }
+          spacing: Style.spacing.sm
+          readonly property bool isl: root.isIslandActive
+          readonly property int saved: isl ? root.currentMonitorBar.islandWidth : root.currentMonitorBar.width
+          Text {
+            text: (root.currentMonitorBar.position === "left" || root.currentMonitorBar.position === "right")
+              ? strings.t("omagami.bar.length") : strings.t("omagami.bar.width")
+            textFormat: Text.PlainText
+            font.family: root.monoFont
+            font.pixelSize: Style.font.caption
+            color: Util.alpha(Commons.Color.popups.text, 0.72)
+          }
+          PanelSlider {
+            id: widthSlider
+            Layout.fillWidth: true
+            bar: root.bar
+            minimum: parent.isl ? 0 : 15
+            maximum: 100
+            step: 1
+            integer: true
+            value: parent.saved
+            onMoved: function(v) { root.previewWidth(v) }
+            onReleased: function(v) {
+              root.updateMonitorBar(parent.isl ? "islandWidth" : "width", Math.round(v))
+              root.previewWidth(-1)
+            }
+          }
+          Text {
+            Layout.minimumWidth: 34
+            horizontalAlignment: Text.AlignRight
+            text: parent.isl && Math.round(widthSlider.liveValue) <= 0
+              ? strings.t("omagami.bar.fit") : Math.round(widthSlider.liveValue) + "%"
+            textFormat: Text.PlainText
+            font.family: root.monoFont
+            font.pixelSize: Style.font.caption
+            color: Util.alpha(Commons.Color.popups.text, 0.72)
+          }
         }
       }
 

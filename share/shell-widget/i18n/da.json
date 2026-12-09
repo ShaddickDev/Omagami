@@ -14,7 +14,6 @@
   "omagami.bar.mode": "Statusbjælke",
   "omagami.bar.mode.omagami": "Omagami-bjælke",
   "omagami.bar.mode.default": "Standardbjælke",
-  "omagami.bar.defaultHint": "Standardbjælke aktiv — Omagami ligger i bakken.",
   "omagami.bar.section": "Bjælke på denne skærm",
   "omagami.bar.position": "Placering",
   "omagami.bar.background": "Baggrund",
@@ -31,5 +30,10 @@
   "omagami.bar.island": "Ø",
   "omagami.open.displays": "Skærmopsætning…",
   "omagami.station.tooltip": "Skift til Station %1",
-  "omagami.workspace.tooltip": "Skift til arbejdsområde %1"
+  "omagami.workspace.tooltip": "Skift til arbejdsområde %1",
+  "omagami.bar.title": "Bjælke",
+  "omagami.bar.allDisplays": "Alle skærme",
+  "omagami.bar.width": "Bredde",
+  "omagami.bar.length": "Længde",
+  "omagami.bar.fit": "Tilpas"
 }

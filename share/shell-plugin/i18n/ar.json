@@ -14,7 +14,6 @@
   "omagami.bar.mode": "شريط الحالة",
   "omagami.bar.mode.omagami": "شريط Omagami",
   "omagami.bar.mode.default": "الشريط الافتراضي",
-  "omagami.bar.defaultHint": "الشريط الافتراضي نشط — يبقى Omagami في علبة النظام.",
   "omagami.bar.section": "الشريط على هذه الشاشة",
   "omagami.bar.position": "الموضع",
   "omagami.bar.background": "الخلفية",
@@ -31,5 +30,10 @@
   "omagami.bar.island": "جزيرة",
   "omagami.open.displays": "ترتيب الشاشات…",
   "omagami.station.tooltip": "التبديل إلى المحطة %1",
-  "omagami.workspace.tooltip": "التبديل إلى مساحة العمل %1"
+  "omagami.workspace.tooltip": "التبديل إلى مساحة العمل %1",
+  "omagami.bar.title": "الشريط",
+  "omagami.bar.allDisplays": "كل الشاشات",
+  "omagami.bar.width": "العرض",
+  "omagami.bar.length": "الطول",
+  "omagami.bar.fit": "ملاءمة"
 }
