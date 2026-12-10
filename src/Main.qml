@@ -54,8 +54,8 @@ ApplicationWindow {
     readonly property int hudWidth: Math.min(Math.max(460, Math.min(6, Math.max(3, visibleResults.length)) * 144 + 44), screenW * 0.80)
     readonly property int hudHeight: 214
 
-    // The window's size: the density's, and on Desktop as much as the screen
-    // gives, so its pages and the theme grids show everything. Hyprland keeps
+    // The window's size: the density's, and a little wider on Desktop for
+    // the theme grids. Hyprland keeps
     // a floating window at the size it opened at, so each new size is asked
     // of it once things have settled.
     property int fitWidth: Math.min(preferredWidth, screenW * 0.90)
@@ -66,13 +66,12 @@ ApplicationWindow {
             return
         let w = preferredWidth
         let h = preferredHeight
-        // Desktop keeps one size for all its pages, big enough for the theme
-        // grids, so moving between them never resizes the window (a window
-        // shrinking out from under the pointer loses the keyboard).
-        if (pages.currentIndex === 4) {
-            h = Math.max(h, screenH * 0.90)
-            w = Math.max(w, isCompact ? 960 : isSpacious ? 1180 : 1080)
-        }
+        // Desktop is wider, for the theme grids, at the usual height; it keeps
+        // that one size for all its pages, so moving between them never
+        // resizes the window (one shrinking out from under the pointer loses
+        // the keyboard).
+        if (pages.currentIndex === 4)
+            w = Math.max(w, isCompact ? 900 : isSpacious ? 1080 : 980)
         fitWidth = Math.round(Math.min(w, screenW * 0.92))
         fitHeight = Math.round(Math.min(h, screenH * 0.90))
     }
