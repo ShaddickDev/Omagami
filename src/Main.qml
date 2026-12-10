@@ -152,6 +152,14 @@ ApplicationWindow {
                   () => { backend.deleteWallhaven(path); if (pendingDeletePath === path) pendingDeletePath = "" },
                   () => { if (pendingDeletePath === path) pendingDeletePath = "" })
     }
+    property string pendingRemoveBackgroundPath: ""
+    function removeBackgroundWithUndo(path) {
+        finishUndo(true)
+        pendingRemoveBackgroundPath = path
+        offerUndo(qsTr("Wallpaper removed"),
+                  () => { backend.removeBackground(path); if (pendingRemoveBackgroundPath === path) pendingRemoveBackgroundPath = "" },
+                  () => { if (pendingRemoveBackgroundPath === path) pendingRemoveBackgroundPath = "" })
+    }
     property bool showInstallThemeRow: false
     property string pendingRemoveThemeSlug: ""
     function removeThemeWithUndo(slug, name) {

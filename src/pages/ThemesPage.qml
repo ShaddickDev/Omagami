@@ -357,6 +357,85 @@ ColumnLayout {
                         }
                     }
                 }
+
+                // The dock: the same three choices its own right-click menu has.
+                RelayLabel {
+                    Layout.topMargin: 6
+                    text: qsTr("Dock")
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                }
+
+                FoldCard {
+                    objectName: "dockVisibility"
+                    title: qsTr("Show")
+                    readonly property string vis: backend.dock.visibility || "first-app"
+                    summary: ({ always: qsTr("Always"), "first-app": qsTr("Until a window opens"),
+                                hidden: qsTr("At the screen edge"), off: qsTr("Off") })[vis]
+                    expanded: themesPage.openFold === "dockVisibility"
+                    onToggled: function(open) { themesPage.openFold = open ? "dockVisibility" : "" }
+                    DetentPicker {
+                        name: qsTr("Show the dock")
+                        Layout.fillWidth: true
+                        currentId: backend.dock.visibility || "first-app"
+                        items: [
+                            { key: "always", label: qsTr("Always") },
+                            { key: "first-app", label: qsTr("Until a window opens") },
+                            { key: "hidden", label: qsTr("At the screen edge") },
+                            { key: "off", label: qsTr("Off") }
+                        ]
+                        onPicked: function(value) { backend.setDockSetting("visibility", value) }
+                    }
+                }
+
+                FoldCard {
+                    objectName: "dockPosition"
+                    enabled: backend.dock.visibility !== "off"
+                    title: qsTr("Position")
+                    readonly property string pos: backend.dock.position || "bottom"
+                    glyph: "edge-" + pos
+                    summary: ({ top: qsTr("Top"), bottom: qsTr("Bottom"), left: qsTr("Left"), right: qsTr("Right") })[pos]
+                    expanded: themesPage.openFold === "dockPosition"
+                    onToggled: function(open) { themesPage.openFold = open ? "dockPosition" : "" }
+                    SpecimenPicker {
+                        name: qsTr("Dock position")
+                        dense: true
+                        Layout.fillWidth: true
+                        currentId: backend.dock.position || "bottom"
+                        // Not the bar's edge: the two would sit on top of each other.
+                        readonly property string barEdge: barState.omagami && barState.barOn && themesPage.selectedBar
+                            ? (themesPage.selectedBar.position || "top") : ""
+                        items: [
+                            { key: "top", label: qsTr("Top"), glyph: "edge-top" },
+                            { key: "bottom", label: qsTr("Bottom"), glyph: "edge-bottom" },
+                            { key: "left", label: qsTr("Left"), glyph: "edge-left" },
+                            { key: "right", label: qsTr("Right"), glyph: "edge-right" }
+                        ].filter(item => item.key !== barEdge || item.key === currentId)
+                        onPicked: function(value) { backend.setDockSetting("position", value) }
+                    }
+                }
+
+                FoldCard {
+                    objectName: "dockBackground"
+                    enabled: backend.dock.visibility !== "off"
+                    title: qsTr("Background")
+                    readonly property string bg: backend.dock.background || "auto"
+                    glyph: bg === "glassy" ? "surface-blur" : "surface-transparent"
+                    summary: ({ auto: qsTr("Glassy once a window opens"), glassy: qsTr("Glassy"), none: qsTr("Clear") })[bg]
+                    expanded: themesPage.openFold === "dockBackground"
+                    onToggled: function(open) { themesPage.openFold = open ? "dockBackground" : "" }
+                    DetentPicker {
+                        name: qsTr("Dock background")
+                        Layout.fillWidth: true
+                        currentId: backend.dock.background || "auto"
+                        items: [
+                            { key: "auto", label: qsTr("Auto") },
+                            { key: "glassy", label: qsTr("Glassy") },
+                            { key: "none", label: qsTr("Clear") }
+                        ]
+                        onPicked: function(value) { backend.setDockSetting("background", value) }
+                    }
+                }
             }
         }
 
@@ -531,7 +610,8 @@ ColumnLayout {
                         spacing: 8
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        model: (!window.titlebarPopup && pages.currentIndex === 4) ? backend.currentThemeBackgrounds : []
+                        model: (!window.titlebarPopup && pages.currentIndex === 4)
+                            ? backend.currentThemeBackgrounds.filter(b => b.path !== window.pendingRemoveBackgroundPath) : []
 
                         readonly property int itemCount: backend.currentThemeBackgrounds.length
                         readonly property real minTileW: 116
@@ -653,6 +733,25 @@ ColumnLayout {
                                 description: qsTr("Set as background")
                                 group: "themeBackgrounds"
                                 onActivated: backend.setBackground(bgThumb.modelData.path)
+                            }
+
+                            // Remove, on hover: only wallpapers in your own folders.
+                            ActionButton {
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.margins: 4
+                                visible: bgThumb.modelData.removable === true && wallpaperStrip.itemCount > 1
+                                    && (bgThumbMouse.hovered || bgThumbMouse.activeFocus || hovered || visualFocus)
+                                text: "✕"
+                                ToolTip.visible: hovered || visualFocus
+                                ToolTip.delay: Ix.tooltipDelay
+                                ToolTip.text: qsTr("Remove wallpaper")
+                                danger: true
+                                buttonHeight: 20
+                                leftPadding: 4
+                                rightPadding: 4
+                                implicitWidth: 22
+                                onClicked: window.removeBackgroundWithUndo(bgThumb.modelData.path)
                             }
                         }
                     }

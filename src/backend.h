@@ -41,6 +41,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool barsSynced READ barsSynced NOTIFY monitorsChanged)
     // "island" when the Omagami bar runs as the Island, else "".
     Q_PROPERTY(QString barVariant READ barVariant NOTIFY monitorsChanged)
+    Q_PROPERTY(QVariantMap dock READ dock NOTIFY monitorsChanged)
     // The Island's own options: unfold ("hover"/"click"), card, activity.
     Q_PROPERTY(QVariantMap islandOptions READ islandOptions NOTIFY monitorsChanged)
     Q_PROPERTY(int previewSeconds READ previewSeconds NOTIFY previewChanged)
@@ -120,6 +121,7 @@ public:
     QString activeBarId() const { return m_activeBarId; }
     bool barsSynced() const { return m_barsSynced; }
     QString barVariant() const { return m_barVariant; }
+    QVariantMap dock() const { return m_dock; }
     QVariantMap islandOptions() const { return m_islandOptions; }
     int previewSeconds() const { return m_previewSeconds; }
     bool previewActive() const { return m_previewSeconds > 0; }
@@ -250,6 +252,8 @@ public:
     Q_INVOKABLE void applyTheme(const QString &slug);
     Q_INVOKABLE void setBackground(const QString &path);
     Q_INVOKABLE void nextBackground();
+    Q_INVOKABLE void removeBackground(const QString &path);
+    Q_INVOKABLE void setDockSetting(const QString &key, const QString &value);
     Q_INVOKABLE void refreshCurrentTheme();
     Q_INVOKABLE void installTheme(const QString &gitUrl);
     Q_INVOKABLE void installCatalogTheme(const QString &slug, const QString &gitUrl);
@@ -422,6 +426,7 @@ private:
     // Island (with its own layout) is showing: listed in shell.json plugins.
     void keepIslandPluginsEnabled(QJsonObject &config, const QJsonObject &bar, bool entering) const;
     QString m_barVariant;
+    QVariantMap m_dock;
     QVariantMap m_islandOptions;
     int m_previewSeconds = 0;
     int m_activeWorkspace = 0;

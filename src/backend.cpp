@@ -3109,6 +3109,15 @@ void Backend::updateMonitorBarSettings() {
     m_activeBarId = shellBar.value("id").toString();
     m_barVariant = shellBar.value("variant").toString() == QStringLiteral("island") ? QStringLiteral("island") : QString();
     {
+        // The dock's own settings, as omarchy-dock writes them (its defaults when unset).
+        const QJsonObject d = shellCfg.value("dock").toObject();
+        m_dock = QVariantMap{
+            {"position", d.value("position").toString(QStringLiteral("bottom"))},
+            {"visibility", d.value("visibility").toString(QStringLiteral("first-app"))},
+            {"background", d.value("background").toString(QStringLiteral("auto"))},
+        };
+    }
+    {
         const QJsonObject o = shellBar.value("islandOptions").toObject();
         QVariantMap opts;
         opts["unfold"] = o.value("unfold").toString() == QStringLiteral("click") ? QStringLiteral("click")
@@ -4403,6 +4412,9 @@ void Backend::refreshThemes() {
                     {"hasIntro", introStems.contains(stem)},
                     {"hasLoop", loopStems.contains(stem)},
                     {"active", active},
+                    // Built-in themes are read-only; your own folders aren't.
+                    {"removable", bgDirPath != stockDir + QStringLiteral("/backgrounds")
+                                      && QFileInfo(bgDirPath).isWritable()},
                 });
             }
         }
@@ -4615,6 +4627,60 @@ void Backend::nextBackground() {
         }
         applyThemeAnimationPolicy(true);
         QTimer::singleShot(350, this, &Backend::refreshThemes);
+    });
+}
+
+void Backend::removeBackground(const QString &path) {
+    // Only files in the current theme's own folders: yours, or a theme you installed.
+    const QFileInfo info(path);
+    QStringList allowed;
+    if (!m_currentTheme.isEmpty() && !m_currentTheme.contains('/') && !m_currentTheme.startsWith('.')) {
+        if (!m_userBackgroundsDir.isEmpty())
+            allowed << QFileInfo(m_userBackgroundsDir + '/' + m_currentTheme).canonicalFilePath();
+        if (!m_userThemesDir.isEmpty())
+            allowed << QFileInfo(m_userThemesDir + '/' + m_currentTheme + QStringLiteral("/backgrounds")).canonicalFilePath();
+    }
+    allowed.removeAll(QString());
+    if (info.isSymLink() || !info.isFile() || !isWallpaperFileName(info.fileName())
+        || !allowed.contains(QFileInfo(info.absolutePath()).canonicalFilePath())) {
+        setError(tr("This wallpaper comes with a built-in theme and can't be removed."));
+        return;
+    }
+    if (m_currentThemeBackgrounds.size() <= 1) {
+        setError(tr("A theme needs at least one wallpaper. Add another before removing this one."));
+        return;
+    }
+    const bool wasActive = !m_currentBackground.isEmpty() && info.canonicalFilePath() == m_currentBackground;
+    if (!QFile::remove(info.absoluteFilePath())) {
+        setError(tr("Couldn't remove that wallpaper. Check you have permission to change the theme folder."));
+        return;
+    }
+    setError({});
+    refreshWallhavenLibrary();
+    // The background link would point at nothing: move on to the next one.
+    if (wasActive)
+        nextBackground();
+    else
+        refreshThemes();
+}
+
+void Backend::setDockSetting(const QString &key, const QString &value) {
+    static const QHash<QString, QStringList> choices{
+        {QStringLiteral("position"), {"top", "bottom", "left", "right"}},
+        {QStringLiteral("visibility"), {"always", "first-app", "hidden", "off"}},
+        {QStringLiteral("background"), {"auto", "glassy", "none"}},
+    };
+    if (!choices.value(key).contains(value))
+        return;
+    setError({});
+    m_dock.insert(key, value);
+    emit monitorsChanged();
+    if (m_isolatedTest)
+        return;
+    runCommand(QStringLiteral("omarchy-dock"), {key, value}, [this](bool ok, const QByteArray &) {
+        if (!ok)
+            setError(tr("Couldn't change the dock. Try again from the dock's own menu."));
+        updateMonitorBarSettings();
     });
 }
 
