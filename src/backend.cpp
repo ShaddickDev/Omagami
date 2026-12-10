@@ -2994,13 +2994,26 @@ void Backend::setEdgeSnap(int id, bool enabled) {
 }
 
 void Backend::fitAppWindow(int width, int height) {
-    if (width < 200 || height < 150 || width > 8192 || height > 8192)
+    if (m_isolatedTest || width < 200 || height < 150 || width > 8192 || height > 8192)
         return;
-    const QString target = QStringLiteral("window=\"class:^(omagami)$\"");
-    const QString expr = QStringLiteral("hl.dispatch(hl.dsp.window.resize({x=%1,y=%2,%3})); "
-                                        "hl.dispatch(hl.dsp.window.center({%3}))")
-                             .arg(width).arg(height).arg(target);
-    hyprctl({"eval", expr}, [](bool, const QByteArray &) {});
+    // One animated step that grows or shrinks the window evenly about its
+    // centre. Omagami's window rule turns animations off (it opens without a
+    // pop-in), so they're on for the resize only.
+    const QString expr = QStringLiteral(
+        "local w = hl.get_window('class:^omagami$') "
+        "if w and w.at and w.size then "
+        "local cx, cy = w.at.x + w.size.x * 0.5, w.at.y + w.size.y * 0.5 "
+        "hl.dispatch(hl.dsp.window.set_prop({ window = w, prop = 'no_anim', value = 'false' })) "
+        "hl.dispatch(hl.dsp.window.resize({ x = %1, y = %2, window = w })) "
+        "hl.dispatch(hl.dsp.window.move({ x = math.floor(cx - %1 / 2), y = math.floor(cy - %2 / 2), relative = false, window = w })) "
+        "end").arg(width).arg(height);
+    hyprctl({"eval", expr}, [this](bool, const QByteArray &) {
+        QTimer::singleShot(600, this, [this] {
+            hyprctl({"eval", QStringLiteral("local w = hl.get_window('class:^omagami$') "
+                                            "if w then hl.dispatch(hl.dsp.window.set_prop({ window = w, prop = 'no_anim', value = 'true' })) end")},
+                    [](bool, const QByteArray &) {});
+        });
+    });
 }
 
 void Backend::tileWindow(const QString &address) {

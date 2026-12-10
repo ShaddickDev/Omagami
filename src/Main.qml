@@ -60,44 +60,50 @@ ApplicationWindow {
     // of it once things have settled.
     property int fitWidth: Math.min(preferredWidth, screenW * 0.90)
     property int fitHeight: Math.min(preferredHeight, screenH * 0.88)
-    property string lastFitRequest: ""
+    // While shown, a new size goes to Hyprland, which animates the window to
+    // it; the app follows the window as it changes instead of jumping ahead
+    // and being cut off. The bound size catches up once that has settled.
     function refitWindow() {
         if (titlebarPopup || hudMode)
             return
         let w = preferredWidth
-        let h = preferredHeight
         // Desktop is wider, for the theme grids, at the usual height; it keeps
         // that one size for all its pages, so moving between them never
         // resizes the window (one shrinking out from under the pointer loses
         // the keyboard).
         if (pages.currentIndex === 4)
             w = Math.max(w, isCompact ? 900 : isSpacious ? 1080 : 980)
-        fitWidth = Math.round(Math.min(w, screenW * 0.92))
-        fitHeight = Math.round(Math.min(h, screenH * 0.90))
+        const nextW = Math.round(Math.min(w, screenW * 0.92))
+        const nextH = Math.round(Math.min(preferredHeight, screenH * 0.88))
+        const target = settleFitTimer.running ? pendingFit : Qt.size(fitWidth, fitHeight)
+        if (nextW === target.width && nextH === target.height)
+            return
+        if (visible && !startHidden) {
+            backend.fitAppWindow(nextW, nextH)
+            pendingFit = Qt.size(nextW, nextH)
+            settleFitTimer.restart()
+        } else {
+            fitWidth = nextW
+            fitHeight = nextH
+        }
     }
-    Timer { id: refitTimer; interval: 90; onTriggered: window.refitWindow() }
+    property size pendingFit: Qt.size(0, 0)
+    Timer {
+        id: settleFitTimer
+        interval: 450
+        onTriggered: {
+            window.fitWidth = window.pendingFit.width
+            window.fitHeight = window.pendingFit.height
+        }
+    }
+    Timer { id: refitTimer; interval: 0; onTriggered: window.refitWindow() }
     onPreferredWidthChanged: refitTimer.restart()
     onPreferredHeightChanged: refitTimer.restart()
     Connections {
         target: pages
         function onCurrentIndexChanged() { refitTimer.restart() }
     }
-    onWidthChanged: fitWindowTimer.restart()
-    onHeightChanged: fitWindowTimer.restart()
     onVisibleChanged: if (visible) refitTimer.restart()
-    Timer {
-        id: fitWindowTimer
-        interval: 40
-        onTriggered: {
-            if (titlebarPopup || hudMode || !visible)
-                return
-            const request = width + "x" + height
-            if (request === window.lastFitRequest)
-                return
-            window.lastFitRequest = request
-            backend.fitAppWindow(width, height)
-        }
-    }
 
     width: titlebarPopup ? 386 : hudMode ? hudWidth : fitWidth
     height: titlebarPopup ? 224 : hudMode ? hudHeight : fitHeight
