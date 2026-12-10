@@ -2070,24 +2070,25 @@ private slots:
         auto *searchField = item(window->contentItem(), "themeSearchField");
         QVERIFY(pages && themesPage && themesTabBar && modeBar && searchField);
         QCOMPARE(pages->property("currentIndex").toInt(), 4);
-        // Desktop: Theme (Installed, Discover, Wallpapers), then Bar, Dock, Glass and Behavior
+        // Desktop: Theme, Bar, Dock, Glass and Behavior, one level deep. Theme's
+        // own views (Installed, Discover, Wallpapers) are tabs on its page.
         QCOMPARE(window->property("themesTab").toInt(), 0);
         QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
         const QVariantList tabItems = themesTabBar->property("items").toList();
-        QCOMPARE(tabItems.size(), 8);
-        QCOMPARE(tabItems.at(0).toMap().value("key").toString(), QString("theme"));
-        QCOMPARE(tabItems.at(1).toMap().value("key").toString(), QString("installed"));
-        QCOMPARE(tabItems.at(2).toMap().value("key").toString(), QString("discover"));
-        QCOMPARE(tabItems.at(3).toMap().value("key").toString(), QString("wallhaven"));
-        QCOMPARE(tabItems.at(4).toMap().value("key").toString(), QString("bar"));
-        QCOMPARE(tabItems.at(5).toMap().value("key").toString(), QString("dock"));
-        QCOMPARE(tabItems.at(6).toMap().value("key").toString(), QString("glass"));
-        QCOMPARE(tabItems.at(7).toMap().value("key").toString(), QString("behavior"));
+        QCOMPARE(tabItems.size(), 5);
+        const QStringList railKeys{"theme", "bar", "dock", "glass", "behavior"};
+        for (int i = 0; i < railKeys.size(); ++i)
+            QCOMPARE(tabItems.at(i).toMap().value("key").toString(), railKeys.at(i));
+        auto *themeViews = item(window->contentItem(), "themeViewsBar");
+        QVERIFY(themeViews);
+        QVERIFY(!themeViews->isVisible());
 
         QMetaObject::invokeMethod(window, "openInstalledThemes");
         QTest::qWait(50);
         QCOMPARE(window->property("themesTab").toInt(), 1);
-        QCOMPARE(themesTabBar->property("currentId").toString(), QString("installed"));
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("theme"));
+        QVERIFY(themeViews->isVisible());
+        QCOMPARE(themeViews->property("currentId").toString(), QString("installed"));
         QCOMPARE(modeBar->property("currentId").toString(), QString("all"));
 
         // Exercise Discover tab loading from warm cache
@@ -2135,7 +2136,8 @@ private slots:
         QMetaObject::invokeMethod(window, "openDiscoverThemes");
         QTest::qWait(50);
         QCOMPARE(window->property("themesTab").toInt(), 2);
-        QCOMPARE(themesTabBar->property("currentId").toString(), QString("discover"));
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("theme"));
+        QCOMPARE(themeViews->property("currentId").toString(), QString("discover"));
 
         QCOMPARE(backend.catalogThemes().size(), 2);
         QCOMPARE(backend.catalogThemes().at(0).toMap().value("slug").toString(), QString("aetheria"));
@@ -2162,7 +2164,8 @@ private slots:
         QMetaObject::invokeMethod(window, "openWallhaven");
         QTest::qWait(50);
         QCOMPARE(window->property("themesTab").toInt(), 3);
-        QCOMPARE(themesTabBar->property("currentId").toString(), QString("wallhaven"));
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("theme"));
+        QCOMPARE(themeViews->property("currentId").toString(), QString("wallhaven"));
         QVERIFY(item(window->contentItem(), "wallhavenTab"));
         window->setProperty("wallhavenView", "library");
         QTest::qWait(50);

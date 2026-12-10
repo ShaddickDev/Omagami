@@ -83,12 +83,12 @@ The rail on the left lists the pages. The open page's sections fold out beneath 
 | --- | --- | --- |
 | Spaces | `F1` | Switch each workspace between tiling, scrolling and floating. |
 | Displays | `F2` | Drag your monitors into place. They snap to ruler guides, but you can drag across a guide. A change rolls back after 12 seconds unless you keep it. |
-| Desktop | `F3` | **Theme**: installed themes, community themes from omarchytheme.com, and wallpapers. **Bar** and **Dock**: settings for every display or each one. **Glass**: frosted glass, window corners and borders, density and motion. **Behavior**: search and window arranging. |
+| Desktop | `F3` | **Theme**: your themes, community themes from omarchytheme.com, and wallpapers, as three tabs. **Bar** and **Dock**: settings for every display or each one. **Glass**: frosted glass, window corners and borders, density and motion. **Behavior**: search and window arranging. |
 | Settings | `F4` | **Shortcuts** for the switcher, search and Spotlight, and **Advanced**: switch Omagami off, reset it, or remove it. |
 | Snap layouts | `F5` | Snap floating windows into a layout, or into a frame you tile yourself. |
 | Help | `F6` | Every shortcut in the app. |
 
-**Wallpapers.** In Desktop, press `Ctrl+3` to search wallhaven.cc. It shows safe-for-work results only. You can use every sort the site offers and filter by category, resolution, aspect ratio and colour. Downloads are saved in `~/.config/omarchy/backgrounds/<theme>/`, so Omarchy's wallpaper cycling picks them up.
+**Wallpapers.** In Desktop → Theme, open the Wallpapers tab to search wallhaven.cc. It shows safe-for-work results only. You can use every sort the site offers and filter by category, resolution, aspect ratio and colour. Downloads are saved in `~/.config/omarchy/backgrounds/<theme>/`, so Omarchy's wallpaper cycling picks them up.
 
 **Changes you can take back.** When you remove a theme or reset settings, the app offers Undo. Bar changes revert after 12 seconds unless you keep them, and `Esc` reverts them at once. You can cancel theme installs and wallpaper downloads while they run.
 
@@ -96,7 +96,7 @@ The rail on the left lists the pages. The open page's sections fold out beneath 
 
 **Motion.** In Desktop → Glass, set motion to Full, Reduced or Off.
 
-**Sections from the keyboard.** In Desktop, `Ctrl+1` to `Ctrl+7` open Installed, Discover, Wallpapers, Bar, Dock, Glass and Behavior. In Settings, `Ctrl+1` and `Ctrl+2` open Shortcuts and Advanced.
+**Sections from the keyboard.** In Desktop, `Ctrl+1` to `Ctrl+5` open Theme, Bar, Dock, Glass and Behavior. Theme has three tabs at the top of its page: Installed, Discover and Wallpapers. In Settings, `Ctrl+1` and `Ctrl+2` open Shortcuts and Advanced.
 
 **Wallpaper colours.** In Desktop → Theme, under the wallpapers, choose where colours from the wallpaper go. **Omagami** recolours Omagami's app, bar, dock and Spotlight only. **Everything** builds an Omarchy theme called Omagami Wallpaper from the wallpaper and switches to it, so every themed app follows. The colours change with the wallpaper. Choosing another theme turns Everything off, and turning it off puts back the theme you had. The colours are made by [Matugen](https://github.com/InioX/matugen). Turning this on installs Matugen if it's missing. Turning it off removes Matugen, but only if Omagami installed it. Both steps ask for your password in a terminal.
 

@@ -2993,6 +2993,16 @@ void Backend::setEdgeSnap(int id, bool enabled) {
     });
 }
 
+void Backend::fitAppWindow(int width, int height) {
+    if (width < 200 || height < 150 || width > 8192 || height > 8192)
+        return;
+    const QString target = QStringLiteral("window=\"class:^(omagami)$\"");
+    const QString expr = QStringLiteral("hl.dispatch(hl.dsp.window.resize({x=%1,y=%2,%3})); "
+                                        "hl.dispatch(hl.dsp.window.center({%3}))")
+                             .arg(width).arg(height).arg(target);
+    hyprctl({"eval", expr}, [](bool, const QByteArray &) {});
+}
+
 void Backend::tileWindow(const QString &address) {
     static const QRegularExpression addressPattern(R"(\A0x[0-9a-fA-F]{1,16}\z)");
     if (m_busy || !addressPattern.match(address).hasMatch())

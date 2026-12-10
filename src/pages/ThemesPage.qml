@@ -62,6 +62,23 @@ ColumnLayout {
         }
     }
 
+    // Theme has three views (your themes, more from omarchytheme.com, and
+    // wallpapers from wallhaven.cc), switched here rather than in the rail.
+    SegmentedBar {
+        id: themeViews
+        objectName: "themeViewsBar"
+        visible: window.themesTab >= 1 && window.themesTab <= 3
+        Layout.fillWidth: true
+        variant: "tabs"
+        currentId: ["", "installed", "discover", "wallhaven"][window.themesTab] || ""
+        items: [
+            { key: "installed", label: qsTr("Installed") },
+            { key: "discover", label: qsTr("Discover") },
+            { key: "wallhaven", label: qsTr("Wallpapers") }
+        ]
+        onPicked: function(value) { window.openSection("themes", value) }
+    }
+
     StackLayout {
         id: themesStack
         Layout.fillWidth: true
@@ -364,95 +381,6 @@ ColumnLayout {
         ColumnLayout {
             spacing: window.cardSpacing
 
-            // Theme animation policy card (Full / Boot only / Paused)
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: themeAnimCardCol.implicitHeight + window.cardPadding * 2
-                radius: window.cardRadius
-                color: window.cardFill
-                border.width: 1
-                border.color: window.cardBorder
-
-                ColumnLayout {
-                    id: themeAnimCardCol
-                    anchors.fill: parent
-                    anchors.margins: window.cardPadding
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-
-                            RowLayout {
-                                spacing: 6
-                                RelayLabel {
-                                    text: qsTr("Theme animations")
-                                    font.pixelSize: 13
-                                    font.weight: Font.DemiBold
-                                }
-                                Rectangle {
-                                    radius: window.chipRadius
-                                    color: backend.themeAnimationMode === "all"
-                                        ? Qt.alpha(window.successColor, 0.16)
-                                        : backend.themeAnimationMode === "boot-only"
-                                            ? Qt.alpha(theme.accent, 0.18)
-                                            : Qt.alpha(theme.foreground, 0.10)
-                                    border.width: 1
-                                    border.color: backend.themeAnimationMode === "all"
-                                        ? Qt.alpha(window.successColor, 0.45)
-                                        : backend.themeAnimationMode === "boot-only"
-                                            ? Qt.alpha(theme.accent, 0.50)
-                                            : window.cardBorder
-                                    implicitWidth: animStatusText.implicitWidth + 10
-                                    implicitHeight: 18
-
-                                    RelayLabel {
-                                        id: animStatusText
-                                        anchors.centerIn: parent
-                                        text: backend.themeAnimationMode === "all"
-                                            ? (backend.themeLoopActive ? qsTr("Playing") : qsTr("Enabled"))
-                                            : backend.themeAnimationMode === "boot-only"
-                                                ? qsTr("Boot only")
-                                                : qsTr("Paused")
-                                        font.pixelSize: 10
-                                        font.weight: Font.DemiBold
-                                        color: backend.themeAnimationMode === "all"
-                                            ? window.successColor
-                                            : backend.themeAnimationMode === "boot-only"
-                                                ? theme.accentText
-                                                : window.subtleForeground
-                                    }
-                                }
-                            }
-
-                            RelayLabel {
-                                Layout.fillWidth: true
-                                text: window.themeAnimationDescription(backend.themeAnimationMode)
-                                font.pixelSize: 11
-                                color: window.subtleForeground
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-
-                        DetentPicker {
-                            name: qsTr("Theme animations")
-                            objectName: "themeAnimModeBar"
-                            implicitWidth: 252
-                            currentId: backend.themeAnimationMode
-                            items: [
-                                { key: "all", label: qsTr("Full") },
-                                { key: "boot-only", label: qsTr("Boot only") },
-                                { key: "off", label: qsTr("Paused") }
-                            ]
-                            onPicked: function(value) { backend.themeAnimationMode = value }
-                        }
-                    }
-                }
-            }
 
             // Active theme & wallpaper strip + Install from Git / omarchytheme.com row
             Rectangle {
@@ -3032,6 +2960,7 @@ ColumnLayout {
                         }
                         DetentPicker {
                             name: qsTr("Theme animations")
+                            objectName: "themeAnimModeBar"
                             Layout.fillWidth: true
                             currentId: backend.themeAnimationMode
                             items: [

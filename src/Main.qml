@@ -54,6 +54,16 @@ ApplicationWindow {
     readonly property int hudWidth: Math.min(Math.max(460, Math.min(6, Math.max(3, visibleResults.length)) * 144 + 44), screenW * 0.80)
     readonly property int hudHeight: 214
 
+    // A new density changes the size the window asks for; Hyprland only
+    // follows when told, so it's told once the new size has settled.
+    onPreferredWidthChanged: fitWindowTimer.restart()
+    onPreferredHeightChanged: fitWindowTimer.restart()
+    Timer {
+        id: fitWindowTimer
+        interval: 0
+        onTriggered: if (!titlebarPopup && !hudMode && visible) backend.fitAppWindow(width, height)
+    }
+
     width: titlebarPopup ? 386 : hudMode ? hudWidth : Math.min(preferredWidth, screenW * 0.90)
     height: titlebarPopup ? 224 : hudMode ? hudHeight : Math.min(preferredHeight, screenH * 0.88)
     // Set by `omagami --background`: loaded and ready, but not shown yet.
@@ -338,7 +348,7 @@ ApplicationWindow {
             else if (key === "dock") openThemeDock()
             else if (key === "glass") openThemeTab(5)
             else if (key === "behavior") openThemeTab(6)
-            else if (key === "installed") openInstalledThemes()
+            else if (key === "installed" || key === "theme") openInstalledThemes()
             else if (key === "discover") openDiscoverThemes()
             else openWallhaven()
         }
@@ -936,12 +946,11 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Q"; enabled: !window.recordingShortcut; onActivated: window.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !window.recordingShortcut; onActivated: window.close() }
     Shortcut { sequence: "Ctrl+1"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 1 : 0) }
-    Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 2 : 1) }
-    Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(3) }
-    Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(0) }
-    Shortcut { sequence: "Ctrl+5"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(4) }
-    Shortcut { sequence: "Ctrl+6"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(5) }
-    Shortcut { sequence: "Ctrl+7"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(6) }
+    Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 0 : 1) }
+    // Desktop, in the rail's order: Theme, Bar, Dock, Glass, Behavior.
+    Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(4) }
+    Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(5) }
+    Shortcut { sequence: "Ctrl+5"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(6) }
     Shortcut {
         sequence: "Up"
         enabled: !window.titlebarPopup && pages.currentIndex === 0 && !help.opened && !workspacePicker.activeFocus
@@ -1567,16 +1576,13 @@ ApplicationWindow {
                            : pages.currentIndex === 3 ? "displays"
                            : pages.currentIndex === 4 ? "themes" : "settings"
                 currentSection: pages.currentIndex === 1 ? ["shortcuts", "advanced"][window.settingsTab]
-                              : pages.currentIndex === 4 ? ["bar", "installed", "discover", "wallhaven", "dock", "glass", "behavior"][window.themesTab] : ""
+                              : pages.currentIndex === 4 ? ["bar", "theme", "theme", "theme", "dock", "glass", "behavior"][window.themesTab] : ""
                 pages: [
                     { key: "home", label: qsTr("Home") },
                     { key: "spaces", label: qsTr("Spaces"), keys: "F1" },
                     { key: "displays", label: qsTr("Displays"), keys: "F2" },
                     { key: "themes", label: qsTr("Desktop"), keys: "F3", sectionsObjectName: "themesTabBar", sections: [
-                        { key: "theme", label: qsTr("Theme"), objectName: "themesSectionTheme", children: ["installed", "discover", "wallhaven"] },
-                        { key: "installed", label: qsTr("Installed"), badge: backend.themes.length, objectName: "themesSectionInstalled", depth: 1 },
-                        { key: "discover", label: qsTr("Discover"), description: "omarchytheme.com", objectName: "themesSectionDiscover", depth: 1 },
-                        { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers", depth: 1 },
+                        { key: "theme", label: qsTr("Theme"), badge: backend.themes.length, objectName: "themesSectionTheme" },
                         { key: "bar", label: qsTr("Bar"), objectName: "themesSectionBar" },
                         { key: "dock", label: qsTr("Dock"), objectName: "themesSectionDock" },
                         { key: "glass", label: qsTr("Glass"), objectName: "themesSectionGlass" },

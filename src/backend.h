@@ -222,6 +222,9 @@ public:
     Q_INVOKABLE void setSnapGap(int id, int gap);
     Q_INVOKABLE void setEdgeSnap(int id, bool enabled);
     Q_INVOKABLE void tileWindow(const QString &address);
+    // Hyprland keeps a floating window at the size it opened at, so a new
+    // size is asked of it, and the window re-centred.
+    Q_INVOKABLE void fitAppWindow(int width, int height);
     Q_INVOKABLE void snapWindow(const QString &address, int columns, int rows,
                                 const QVariantList &zones, int chosenIndex);
     void setGlass(bool glass);
