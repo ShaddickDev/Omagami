@@ -1525,7 +1525,8 @@ ApplicationWindow {
             FolioRail {
                 id: folio
                 objectName: "folio"
-                visible: !window.hudMode && !window.titlebarPopup && pages.currentIndex !== 2
+                // Home is its own way in to everything, so it shows without the rail.
+                visible: !window.hudMode && !window.titlebarPopup && pages.currentIndex !== 2 && pages.currentIndex !== 5
                 Layout.fillHeight: true
                 Layout.topMargin: window.sectionSpacing
                 currentPage: pages.currentIndex === 5 ? "home"

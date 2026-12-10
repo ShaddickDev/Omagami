@@ -1145,6 +1145,63 @@ private slots:
         QCoreApplication::removeTranslator(&translator);
     }
 
+    void homeReachesEveryPageWithoutTheRail() {
+        // Home shows no rail, so its cards (and Change theme) are the way to
+        // every page and section, and each one has to land there.
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(dir.path());
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *pages = window->findChild<QObject *>("pages");
+        auto *folio = window->findChild<QQuickItem *>("folio");
+        QVERIFY(pages && folio);
+
+        struct Way { const char *card; const char *signal; int page; const char *tab; int index; };
+        const Way ways[] = {
+            {"homeSpaces", "opened", 0, nullptr, 0},
+            {"homeDisplays", "opened", 3, nullptr, 0},
+            {"homeTheme", "opened", 4, "themesTab", 1},
+            {"homeChangeTheme", "clicked", 4, "themesTab", 1},
+            {"homeDiscover", "opened", 4, "themesTab", 2},
+            {"homeWallpapers", "opened", 4, "themesTab", 3},
+            {"homeBar", "opened", 4, "themesTab", 0},
+            {"homeShortcuts", "opened", 1, "settingsTab", 0},
+            {"homeGlass", "opened", 1, "settingsTab", 1},
+            {"homeBehavior", "opened", 1, "settingsTab", 2},
+            {"homeAdvanced", "opened", 1, "settingsTab", 3},
+        };
+        QStringList problems;
+        for (const Way &way : ways) {
+            QMetaObject::invokeMethod(window, "showHome");
+            QTest::qWait(20);
+            if (pages->property("currentIndex").toInt() != 5 || folio->isVisible())
+                problems << QString("%1: Home didn't open without the rail").arg(way.card);
+            auto *target = window->findChild<QObject *>(way.card);
+            if (!target) { problems << QString("%1: not on Home").arg(way.card); continue; }
+            QMetaObject::invokeMethod(target, way.signal);
+            QTest::qWait(20);
+            const int page = pages->property("currentIndex").toInt();
+            if (page != way.page)
+                problems << QString("%1: opened page %2, not %3").arg(way.card).arg(page).arg(way.page);
+            if (way.tab && window->property(way.tab).toInt() != way.index)
+                problems << QString("%1: opened section %2, not %3").arg(way.card)
+                                .arg(window->property(way.tab).toInt()).arg(way.index);
+            if (!folio->isVisible())
+                problems << QString("%1: the rail didn't come back").arg(way.card);
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
+    }
+
     void everyTabStopIsNamedAndShowsFocus() {
         // Phase 2 of docs/interaction-language-plan.md: walk Tab through each
         // page and sub-tab; every stop is reachable, named and visibly focused.
