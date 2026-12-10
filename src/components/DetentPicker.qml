@@ -147,6 +147,19 @@ Item {
                     hoverEnabled: true
                     cursorShape: detent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: if (!panel.chosen) detent.picked(panel.modelData.key)
+                    // Held and pulled sideways, the open page follows the
+                    // pointer from panel to panel.
+                    onPositionChanged: function(mouse) {
+                        if (!pressed || detent.count < 2)
+                            return
+                        const p = mapToItem(strip, mouse.x, mouse.y)
+                        let i = Math.floor(p.x / (strip.width / detent.count))
+                        if (window.rightToLeft)
+                            i = detent.count - 1 - i
+                        i = Math.max(0, Math.min(detent.count - 1, i))
+                        if (i !== detent.activeIndex)
+                            detent.picked(detent.items[i].key)
+                    }
                 }
             }
         }

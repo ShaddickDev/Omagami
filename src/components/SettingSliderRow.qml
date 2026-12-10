@@ -99,39 +99,22 @@ ColumnLayout {
         }
         HoverHandler { cursorShape: customSlider.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
-        // A strip of pleated paper: every pleat is a fold, alternately facing
-        // the light and away. The stretch up to the value is unfolded flat in
-        // the accent; the rest stays pleated.
+        // A plain crease to run along: a hairline, darker up to the value.
         background: Item {
-            id: pleats
             x: customSlider.leftPadding
             y: customSlider.topPadding + customSlider.availableHeight / 2 - height / 2
             width: customSlider.availableWidth
-            height: 10
-            readonly property int count: Math.max(6, Math.floor(width / 9))
-            readonly property real reach: customSlider.visualPosition * width
-            Row {
-                anchors.fill: parent
-                Repeater {
-                    model: pleats.count
-                    delegate: Rectangle {
-                        required property int index
-                        readonly property bool flat: (index + 0.5) * width <= pleats.reach
-                        width: pleats.width / pleats.count
-                        height: pleats.height
-                        color: flat ? Qt.alpha(theme.accent, index % 2 ? 0.78 : 0.92)
-                            : Qt.alpha(theme.foreground, index % 2 ? 0.08 : 0.17)
-                        Behavior on color { ColorAnimation { duration: window.motion(Ix.micro) } }
-                    }
-                }
-            }
-            // Rounded ends without clipping every pleat.
+            height: 3
             Rectangle {
                 anchors.fill: parent
-                color: "transparent"
-                radius: 3
-                border.width: 1
-                border.color: Qt.alpha(theme.foreground, 0.12)
+                radius: 1.5
+                color: Qt.alpha(theme.foreground, 0.14)
+            }
+            Rectangle {
+                width: customSlider.visualPosition * parent.width
+                height: parent.height
+                radius: 1.5
+                color: Qt.alpha(theme.accent, 0.55)
             }
         }
         // A paper tag pinned at the value, its corner folded over.
@@ -145,7 +128,19 @@ ColumnLayout {
             color: theme.accent
             border.width: 1.5
             border.color: theme.background
-            rotation: customSlider.pressed ? -6 : 0
+            // Pulled along, the tag leans the way it's going, like a card
+            // drawn across a table, and swings upright when it stops.
+            property real lastX: x
+            property real lean: 0
+            onXChanged: {
+                if (customSlider.pressed && window.motion(1) > 0)
+                    lean = Math.max(-22, Math.min(22, lean * 0.5 + (x - lastX) * 2.2))
+                lastX = x
+                settle.restart()
+            }
+            Timer { id: settle; interval: 70; onTriggered: tag.lean = 0 }
+            rotation: lean
+            transformOrigin: Item.Bottom
             scale: customSlider.pressed ? 1.1 : 1.0
             Canvas {
                 id: tagEar
@@ -164,7 +159,7 @@ ColumnLayout {
             }
             FocusRing { controlRadius: parent.radius; shown: customSlider.visualFocus }
             Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
-            Behavior on rotation { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutBack; easing.overshoot: Ix.foldOvershoot } }
+            Behavior on rotation { SpringAnimation { spring: 4; damping: 0.28; epsilon: 0.2 } }
         }
     }
 }
