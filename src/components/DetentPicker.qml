@@ -51,7 +51,7 @@ Item {
             picked(items[next].key)
     }
 
-    // The track and the stretch already travelled.
+    // The track: only the notch it sits on is lit, not the stretch before it.
     Rectangle {
         id: track
         y: 9
@@ -60,14 +60,6 @@ Item {
         height: 3
         radius: 1.5
         color: Qt.alpha(theme.foreground, 0.16)
-    }
-    Rectangle {
-        y: track.y
-        height: track.height
-        radius: 1.5
-        color: Qt.alpha(theme.accent, 0.7)
-        x: window.rightToLeft ? knob.x + knob.width / 2 : track.x
-        width: window.rightToLeft ? track.x + track.width - x : knob.x + knob.width / 2 - track.x
     }
 
     Repeater {
@@ -89,7 +81,7 @@ Item {
                 width: 7
                 height: 7
                 radius: 3.5
-                color: stop.index <= detent.activeIndex ? theme.accent : Qt.alpha(theme.foreground, 0.30)
+                color: stop.chosen ? theme.accent : Qt.alpha(theme.foreground, 0.30)
             }
             RelayLabel {
                 id: label
