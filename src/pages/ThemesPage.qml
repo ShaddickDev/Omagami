@@ -605,54 +605,47 @@ ColumnLayout {
                         }
                     }
 
-                    // Colours from the wallpaper, made by Matugen.
+                    // Colours from the wallpaper, made by Matugen: one quiet
+                    // menu, with a line only while something is happening.
                     RowLayout {
                         objectName: "wallpaperColorsRow"
                         Layout.fillWidth: true
-                        Layout.topMargin: 4
-                        spacing: 12
+                        spacing: 10
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            RelayLabel {
-                                text: qsTr("Wallpaper colours")
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold
-                            }
-                            RelayLabel {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                font.pixelSize: 11
-                                color: window.subtleForeground
-                                text: {
-                                    const p = backend.wallpaperColorsPending
-                                    if (p.length > 0 && p !== "off" && !backend.matugenInstalled)
-                                        return qsTr("Installing Matugen in the terminal. It asks for your password.")
-                                    if (p === "off" && backend.matugenInstalled)
-                                        return qsTr("Removing Matugen in the terminal. It asks for your password.")
-                                    if (p.length > 0)
-                                        return qsTr("Making colours from the wallpaper…")
-                                    const m = backend.wallpaperColors
-                                    return m === "omagami" ? qsTr("Omagami's app, bar, dock and Spotlight take their colours from the wallpaper.")
-                                        : m === "system" ? qsTr("Every app takes its colours from the wallpaper, through the Omagami Wallpaper theme.")
-                                        : qsTr("Colours from the wallpaper, for Omagami only or for everything. Turning this on installs Matugen.")
-                                }
-                            }
+                        RelayLabel {
+                            text: qsTr("Colours")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: window.subtleForeground
                         }
-
-                        DetentPicker {
+                        FoldMenu {
                             name: qsTr("Wallpaper colours")
                             objectName: "wallpaperColorsPicker"
-                            implicitWidth: 252
+                            implicitWidth: 250
                             enabled: backend.wallpaperColorsPending.length === 0
                             currentId: backend.wallpaperColorsPending.length > 0 ? backend.wallpaperColorsPending : backend.wallpaperColors
                             items: [
-                                { key: "off", label: qsTr("Off") },
-                                { key: "omagami", label: qsTr("Omagami") },
-                                { key: "system", label: qsTr("Everything") }
+                                { key: "off", label: qsTr("From the theme") },
+                                { key: "omagami", label: qsTr("From the wallpaper, Omagami only") },
+                                { key: "system", label: qsTr("From the wallpaper, everything") }
                             ]
                             onPicked: function(value) { backend.setWallpaperColors(value) }
+                        }
+                        RelayLabel {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            font.pixelSize: 11
+                            color: window.subtleForeground
+                            text: {
+                                const p = backend.wallpaperColorsPending
+                                if (p.length > 0 && p !== "off" && !backend.matugenInstalled)
+                                    return qsTr("Installing Matugen in the terminal. It asks for your password.")
+                                if (p === "off" && backend.matugenInstalled)
+                                    return qsTr("Removing Matugen in the terminal. It asks for your password.")
+                                if (p.length > 0)
+                                    return qsTr("Making colours from the wallpaper…")
+                                return ""
+                            }
                         }
                     }
                 }
@@ -745,12 +738,14 @@ ColumnLayout {
                     }
                 }
 
-                SegmentedBar {
-                    variant: "pills"
+                FoldMenu {
+                    name: qsTr("Show")
+                    objectName: "themeFilterMenu"
                     Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 150
                     currentId: window.themeFilter
                     items: [
-                        { key: "all", label: qsTr("All") },
+                        { key: "all", label: qsTr("All themes") },
                         { key: "dark", label: qsTr("Dark") },
                         { key: "light", label: qsTr("Light") },
                         { key: "animated", label: qsTr("Animated") },
@@ -758,6 +753,8 @@ ColumnLayout {
                     ]
                     onPicked: function(value) { window.themeFilter = value }
                 }
+
+                ViewSizePicker { Layout.alignment: Qt.AlignVCenter }
             }
 
             // Installed theme gallery grid
@@ -773,7 +770,7 @@ ColumnLayout {
                 GridLayout {
                     id: themeGrid
                     width: parent.width - 4
-                    columns: window.isCompact ? 2 : 3
+                    columns: window.galleryColumns
                     columnSpacing: 10
                     rowSpacing: 10
 
@@ -785,7 +782,9 @@ ColumnLayout {
                             required property var modelData
                             readonly property bool isApplying: backend.themeBusySlug === modelData.slug
                             Layout.fillWidth: true
-                            implicitHeight: 158
+                            Layout.preferredWidth: 1
+                            // The preview keeps its shape at every tile size.
+                            implicitHeight: Math.round((themeGrid.width - themeGrid.columnSpacing * (themeGrid.columns - 1)) / themeGrid.columns * 0.48) + 56
                             radius: window.cardRadius
                             color: modelData.active
                                 ? Qt.alpha(theme.accent, 0.14)
@@ -1284,9 +1283,9 @@ ColumnLayout {
                     anchors.fill: parent
                     clip: true
                     visible: !backend.catalogLoading && backend.catalogError.length === 0 && count > 0
-                    readonly property int cols: window.isCompact ? 2 : 3
+                    readonly property int cols: window.galleryColumns
                     cellWidth: Math.max(1, Math.floor((width - 4) / cols))
-                    cellHeight: 184
+                    cellHeight: Math.round(cellWidth * 0.48) + 76
                     cacheBuffer: 400
                     boundsBehavior: Flickable.StopAtBounds
                     model: (!window.titlebarPopup && pages.currentIndex === 4) ? window.filteredDiscoverThemes : []
@@ -1926,7 +1925,7 @@ ColumnLayout {
                     anchors.fill: parent
                     clip: true
                     visible: window.wallhavenView === "browse" && count > 0
-                    readonly property int cols: window.isCompact ? 2 : 3
+                    readonly property int cols: window.galleryColumns
                     cellWidth: Math.max(1, Math.floor((width - 4) / cols))
                     cellHeight: Math.round(cellWidth * 0.62) + 38
                     cacheBuffer: 400
@@ -2126,7 +2125,7 @@ ColumnLayout {
                     anchors.fill: parent
                     clip: true
                     visible: window.wallhavenView === "library" && count > 0
-                    readonly property int cols: window.isCompact ? 2 : 3
+                    readonly property int cols: window.galleryColumns
                     cellWidth: Math.max(1, Math.floor((width - 4) / cols))
                     cellHeight: Math.round(cellWidth * 0.62) + 38
                     cacheBuffer: 400

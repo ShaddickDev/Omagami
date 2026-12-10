@@ -65,6 +65,8 @@ class Backend : public QObject {
     Q_PROPERTY(int cornerStrength READ cornerStrength WRITE setCornerStrength NOTIFY settingsChanged)
     Q_PROPERTY(int borderStrength READ borderStrength WRITE setBorderStrength NOTIFY settingsChanged)
     Q_PROPERTY(QString windowSize READ windowSize WRITE setWindowSize NOTIFY settingsChanged)
+    // How big the theme and wallpaper galleries draw their tiles: large, medium or small.
+    Q_PROPERTY(QString galleryView READ galleryView WRITE setGalleryView NOTIFY settingsChanged)
     Q_PROPERTY(bool animations READ animations WRITE setAnimations NOTIFY settingsChanged)
     // "full", "reduced" or "off"; animations is true unless it is "off".
     Q_PROPERTY(QString motion READ motion WRITE setMotion NOTIFY settingsChanged)
@@ -147,6 +149,7 @@ public:
     int cornerStrength() const { return m_cornerStrength; }
     int borderStrength() const { return m_borderStrength; }
     QString windowSize() const { return m_windowSize; }
+    QString galleryView() const { return m_galleryView; }
     bool animations() const { return m_motion != QLatin1String("off"); }
     QString motion() const { return m_motion; }
     bool showWorkspacesInSearch() const { return m_showWorkspacesInSearch; }
@@ -250,6 +253,7 @@ public:
     void setEnabledNow(bool enabled);
     Q_INVOKABLE bool removeOmagami();
     void setWindowSize(const QString &size);
+    void setGalleryView(const QString &view);
     void setAnimations(bool animations);
     void setMotion(const QString &motion);
     void setShowWorkspacesInSearch(bool show);
@@ -474,6 +478,7 @@ private:
     int m_cornerStrength = -1;
     int m_borderStrength = -1;
     QString m_windowSize = QStringLiteral("standard");
+    QString m_galleryView = QStringLiteral("medium");
     QString m_motion = QStringLiteral("full");
     QHash<QString, QByteArray> m_resetSnapshot;
     bool m_showWorkspacesInSearch = true;

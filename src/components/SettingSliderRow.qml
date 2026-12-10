@@ -99,33 +99,72 @@ ColumnLayout {
         }
         HoverHandler { cursorShape: customSlider.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
-        background: Rectangle {
+        // A strip of pleated paper: every pleat is a fold, alternately facing
+        // the light and away. The stretch up to the value is unfolded flat in
+        // the accent; the rest stays pleated.
+        background: Item {
+            id: pleats
             x: customSlider.leftPadding
             y: customSlider.topPadding + customSlider.availableHeight / 2 - height / 2
             width: customSlider.availableWidth
-            height: 5
-            radius: 2.5
-            color: Qt.alpha(theme.foreground, 0.16)
-
+            height: 10
+            readonly property int count: Math.max(6, Math.floor(width / 9))
+            readonly property real reach: customSlider.visualPosition * width
+            Row {
+                anchors.fill: parent
+                Repeater {
+                    model: pleats.count
+                    delegate: Rectangle {
+                        required property int index
+                        readonly property bool flat: (index + 0.5) * width <= pleats.reach
+                        width: pleats.width / pleats.count
+                        height: pleats.height
+                        color: flat ? Qt.alpha(theme.accent, index % 2 ? 0.78 : 0.92)
+                            : Qt.alpha(theme.foreground, index % 2 ? 0.08 : 0.17)
+                        Behavior on color { ColorAnimation { duration: window.motion(Ix.micro) } }
+                    }
+                }
+            }
+            // Rounded ends without clipping every pleat.
             Rectangle {
-                width: customSlider.visualPosition * parent.width
-                height: parent.height
-                radius: 2.5
-                color: theme.accent
+                anchors.fill: parent
+                color: "transparent"
+                radius: 3
+                border.width: 1
+                border.color: Qt.alpha(theme.foreground, 0.12)
             }
         }
+        // A paper tag pinned at the value, its corner folded over.
         handle: Rectangle {
+            id: tag
             x: customSlider.leftPadding + customSlider.visualPosition * (customSlider.availableWidth - width)
             y: customSlider.topPadding + customSlider.availableHeight / 2 - height / 2
-            width: 15
-            height: 15
-            radius: 7.5
+            width: 14
+            height: 20
+            radius: 3
             color: theme.accent
-            border.width: 2
+            border.width: 1.5
             border.color: theme.background
-            scale: customSlider.pressed ? 1.15 : 1.0
+            rotation: customSlider.pressed ? -6 : 0
+            scale: customSlider.pressed ? 1.1 : 1.0
+            Canvas {
+                id: tagEar
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 1.5
+                width: 6
+                height: 6
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(6, 6); ctx.lineTo(0, 6); ctx.closePath()
+                    ctx.fillStyle = Qt.alpha(theme.background, 0.45); ctx.fill()
+                }
+                Connections { target: theme; function onChanged() { tagEar.requestPaint() } }
+            }
             FocusRing { controlRadius: parent.radius; shown: customSlider.visualFocus }
             Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
+            Behavior on rotation { NumberAnimation { duration: window.motion(Ix.short); easing.type: Easing.OutBack; easing.overshoot: Ix.foldOvershoot } }
         }
     }
 }

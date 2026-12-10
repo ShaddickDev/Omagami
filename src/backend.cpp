@@ -1287,6 +1287,9 @@ void Backend::loadSettings() {
     const auto size = obj.value("windowSize").toString();
     if (size == "compact" || size == "standard" || size == "spacious")
         m_windowSize = size;
+    const auto gallery = obj.value("galleryView").toString();
+    if (gallery == "large" || gallery == "medium" || gallery == "small")
+        m_galleryView = gallery;
     const auto motion = obj.value("motion").toString();
     if (motion == "full" || motion == "reduced" || motion == "off")
         m_motion = motion;
@@ -1330,6 +1333,7 @@ bool Backend::saveSettings() {
         {"cornerStrength", m_cornerStrength},
         {"borderStrength", m_borderStrength},
         {"windowSize", m_windowSize},
+        {"galleryView", m_galleryView},
         {"motion", m_motion},
         {"animations", animations()},
         {"showWorkspacesInSearch", m_showWorkspacesInSearch},
@@ -2586,6 +2590,14 @@ void Backend::setWindowSize(const QString &size) {
     emit settingsChanged();
 }
 
+void Backend::setGalleryView(const QString &view) {
+    if ((view != "large" && view != "medium" && view != "small") || m_galleryView == view)
+        return;
+    m_galleryView = view;
+    saveSettings();
+    emit settingsChanged();
+}
+
 void Backend::setAnimations(bool animations) {
     setMotion(animations ? QStringLiteral("full") : QStringLiteral("off"));
 }
@@ -2682,6 +2694,7 @@ void Backend::resetSettings() {
     m_cornerStrength = -1;
     m_borderStrength = -1;
     m_windowSize = QStringLiteral("standard");
+    m_galleryView = QStringLiteral("medium");
     m_motion = QStringLiteral("full");
     m_showWorkspacesInSearch = true;
     m_showAppSubtitle = true;

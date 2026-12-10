@@ -5,6 +5,7 @@
         <file alias="components/ActionButton.qml">components/ActionButton.qml</file>
         <file alias="components/ChordPreview.qml">components/ChordPreview.qml</file>
         <file alias="components/DetentPicker.qml">components/DetentPicker.qml</file>
+        <file alias="components/ViewSizePicker.qml">components/ViewSizePicker.qml</file>
         <file alias="components/GlassMark.qml">components/GlassMark.qml</file>
         <file alias="components/FoldMenu.qml">components/FoldMenu.qml</file>
         <file alias="components/FolioRail.qml">components/FolioRail.qml</file>

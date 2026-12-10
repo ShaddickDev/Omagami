@@ -46,7 +46,9 @@ ApplicationWindow {
         ? (isCompact ? 44 : isSpacious ? 62 : 54)
         : (isCompact ? 36 : isSpacious ? 48 : 42)
 
-    readonly property int preferredWidth: isCompact ? 700 : isSpacious ? 840 : 760
+    readonly property int preferredWidth: isCompact ? 900 : isSpacious ? 1080 : 980
+    // Tiles across in the theme and wallpaper galleries, from the tile size chosen.
+    readonly property int galleryColumns: backend.galleryView === "large" ? 2 : backend.galleryView === "small" ? 4 : 3
     readonly property int preferredHeight: isCompact ? 620 : isSpacious ? 740 : 680
     readonly property bool hudMode: !titlebarPopup && cycling && pages.currentIndex === 0
     readonly property int screenW: Screen.width > 0 ? Screen.width : 1920
@@ -54,8 +56,7 @@ ApplicationWindow {
     readonly property int hudWidth: Math.min(Math.max(460, Math.min(6, Math.max(3, visibleResults.length)) * 144 + 44), screenW * 0.80)
     readonly property int hudHeight: 214
 
-    // The window's size: the density's, and a little wider on Desktop for
-    // the theme grids. Hyprland keeps
+    // The window's size, from the density, the same on every page. Hyprland keeps
     // a floating window at the size it opened at, so each new size is asked
     // of it once things have settled.
     property int fitWidth: Math.min(preferredWidth, screenW * 0.90)
@@ -66,13 +67,7 @@ ApplicationWindow {
     function refitWindow() {
         if (titlebarPopup || hudMode)
             return
-        let w = preferredWidth
-        // Desktop is wider, for the theme grids, at the usual height; it keeps
-        // that one size for all its pages, so moving between them never
-        // resizes the window (one shrinking out from under the pointer loses
-        // the keyboard).
-        if (pages.currentIndex === 4)
-            w = Math.max(w, isCompact ? 900 : isSpacious ? 1080 : 980)
+        const w = preferredWidth
         const nextW = Math.round(Math.min(w, screenW * 0.92))
         const nextH = Math.round(Math.min(preferredHeight, screenH * 0.88))
         const target = settleFitTimer.running ? pendingFit : Qt.size(fitWidth, fitHeight)
@@ -99,10 +94,6 @@ ApplicationWindow {
     Timer { id: refitTimer; interval: 0; onTriggered: window.refitWindow() }
     onPreferredWidthChanged: refitTimer.restart()
     onPreferredHeightChanged: refitTimer.restart()
-    Connections {
-        target: pages
-        function onCurrentIndexChanged() { refitTimer.restart() }
-    }
     onVisibleChanged: if (visible) refitTimer.restart()
 
     width: titlebarPopup ? 386 : hudMode ? hudWidth : fitWidth
