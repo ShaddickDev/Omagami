@@ -322,7 +322,7 @@ ApplicationWindow {
     // A section picked on the folio rail.
     function openSection(page, key) {
         if (page === "settings") {
-            const index = ["shortcuts", "appearance", "behavior", "advanced"].indexOf(key)
+            const index = ["shortcuts", "advanced"].indexOf(key)
             confirmRemoveOmagami = false
             if (pages.currentIndex !== 1)
                 showSettingsTab(index)
@@ -336,6 +336,8 @@ ApplicationWindow {
                 showThemes()
             if (key === "bar") openThemeBar()
             else if (key === "dock") openThemeDock()
+            else if (key === "glass") openThemeTab(5)
+            else if (key === "behavior") openThemeTab(6)
             else if (key === "installed") openInstalledThemes()
             else if (key === "discover") openDiscoverThemes()
             else openWallhaven()
@@ -347,7 +349,7 @@ ApplicationWindow {
         cycling = false
         pendingCycleSteps = 0
         backend.clearError()
-        settingsTab = (tabIndex >= 0 && tabIndex <= 3) ? tabIndex : 0
+        settingsTab = (tabIndex >= 0 && tabIndex <= 1) ? tabIndex : 0
         mainShortcutEditor.syncFromBackend()
         searchShortcutEditor.syncFromBackend()
         spotlightShortcutEditor.syncFromBackend()
@@ -530,6 +532,13 @@ ApplicationWindow {
         themesTab = 4
         backend.clearError()
         syncDraftMonitors(false)
+        themesPage.forceActiveFocus()
+    }
+
+    // Glass (5) and Behavior (6): settings pages with nothing to load first.
+    function openThemeTab(index) {
+        themesTab = index
+        backend.clearError()
         themesPage.forceActiveFocus()
     }
 
@@ -854,12 +863,12 @@ ApplicationWindow {
         stopRecording()
         backend.clearError()
         window.confirmRemoveOmagami = false
-        if (pages.currentIndex === 1 && index >= 0 && index <= 3) {
+        if (pages.currentIndex === 1 && index >= 0 && index <= 1) {
             window.settingsTab = index
             if (index === 0) mainShortcutEditor.focusInput()
-        } else if (pages.currentIndex === 4 && index >= 0 && index <= 4) {
+        } else if (pages.currentIndex === 4 && index >= 0 && index <= 6) {
             window.themesTab = index
-            if (index === 0 || index === 4) {
+            if (index === 0 || index >= 4) {
                 window.syncDraftMonitors(false)
                 themesPage.forceActiveFocus()
             } else if (index === 1) {
@@ -928,9 +937,11 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+W"; enabled: !window.recordingShortcut; onActivated: window.close() }
     Shortcut { sequence: "Ctrl+1"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 1 : 0) }
     Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 2 : 1) }
-    Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 3 : 2) }
-    Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 0 : 3) }
+    Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(3) }
+    Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(0) }
     Shortcut { sequence: "Ctrl+5"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(4) }
+    Shortcut { sequence: "Ctrl+6"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(5) }
+    Shortcut { sequence: "Ctrl+7"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(6) }
     Shortcut {
         sequence: "Up"
         enabled: !window.titlebarPopup && pages.currentIndex === 0 && !help.opened && !workspacePicker.activeFocus
@@ -1509,7 +1520,7 @@ ApplicationWindow {
                     Pressable {
                         name: qsTr("Killed")
                         description: qsTr("Omagami is switched off. Open Advanced settings to turn it back on")
-                        onActivated: window.showSettingsTab(3)
+                        onActivated: window.showSettingsTab(1)
                     }
                 }
                 Item { Layout.fillWidth: true }
@@ -1555,8 +1566,8 @@ ApplicationWindow {
                            : pages.currentIndex === 0 ? "spaces"
                            : pages.currentIndex === 3 ? "displays"
                            : pages.currentIndex === 4 ? "themes" : "settings"
-                currentSection: pages.currentIndex === 1 ? ["shortcuts", "appearance", "behavior", "advanced"][window.settingsTab]
-                              : pages.currentIndex === 4 ? ["bar", "installed", "discover", "wallhaven", "dock"][window.themesTab] : ""
+                currentSection: pages.currentIndex === 1 ? ["shortcuts", "advanced"][window.settingsTab]
+                              : pages.currentIndex === 4 ? ["bar", "installed", "discover", "wallhaven", "dock", "glass", "behavior"][window.themesTab] : ""
                 pages: [
                     { key: "home", label: qsTr("Home") },
                     { key: "spaces", label: qsTr("Spaces"), keys: "F1" },
@@ -1567,12 +1578,12 @@ ApplicationWindow {
                         { key: "discover", label: qsTr("Discover"), description: "omarchytheme.com", objectName: "themesSectionDiscover", depth: 1 },
                         { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers", depth: 1 },
                         { key: "bar", label: qsTr("Bar"), objectName: "themesSectionBar" },
-                        { key: "dock", label: qsTr("Dock"), objectName: "themesSectionDock" }
+                        { key: "dock", label: qsTr("Dock"), objectName: "themesSectionDock" },
+                        { key: "glass", label: qsTr("Glass"), objectName: "themesSectionGlass" },
+                        { key: "behavior", label: qsTr("Behavior"), objectName: "themesSectionBehavior" }
                     ] },
                     { key: "settings", label: qsTr("Settings"), keys: "F4", sectionsObjectName: "settingsSections", sections: [
                         { key: "shortcuts", label: qsTr("Shortcuts"), objectName: "settingsTabShortcuts" },
-                        { key: "appearance", label: qsTr("Appearance"), objectName: "settingsTabAppearance" },
-                        { key: "behavior", label: qsTr("Behavior"), objectName: "settingsTabBehavior" },
                         { key: "advanced", label: qsTr("Advanced"), objectName: "settingsTabAdvanced" }
                     ] }
                 ]

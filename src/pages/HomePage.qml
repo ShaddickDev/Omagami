@@ -259,6 +259,21 @@ Flickable {
                 detail: backend.dock.synced === false ? qsTr("Set per display") : ""
                 onOpened: window.openSection("themes", "dock")
             }
+            HomeCard {
+                objectName: "homeGlass"
+                title: qsTr("Glass")
+                glyph: "surface-blur"
+                value: backend.glass ? qsTr("Glass on") : qsTr("Glass off")
+                detail: qsTr("Glass, corners and motion")
+                onOpened: window.openSection("themes", "glass")
+            }
+            HomeCard {
+                objectName: "homeBehavior"
+                title: qsTr("Behavior")
+                value: backend.edgeTileOnDrag ? qsTr("Edge tiling on") : qsTr("Edge tiling off")
+                detail: qsTr("Search, hints and snapping")
+                onOpened: window.openSection("themes", "behavior")
+            }
         }
 
         HomeHeading { text: qsTr("Settings") }
@@ -274,21 +289,6 @@ Flickable {
                 value: backend.shortcut.length > 0 ? backend.shortcut : qsTr("None")
                 detail: backend.spotlightShortcut.length > 0 ? qsTr("Spotlight: %1").arg(backend.spotlightShortcut) : qsTr("Opens the frame switcher")
                 onOpened: window.openSection("settings", "shortcuts")
-            }
-            HomeCard {
-                objectName: "homeGlass"
-                title: qsTr("Appearance")
-                glyph: "surface-blur"
-                value: backend.glass ? qsTr("Glass on") : qsTr("Glass off")
-                detail: qsTr("Glass, corners and motion")
-                onOpened: window.openSection("settings", "appearance")
-            }
-            HomeCard {
-                objectName: "homeBehavior"
-                title: qsTr("Behavior")
-                value: backend.edgeTileOnDrag ? qsTr("Edge tiling on") : qsTr("Edge tiling off")
-                detail: qsTr("Search, hints and snapping")
-                onOpened: window.openSection("settings", "behavior")
             }
             HomeCard {
                 objectName: "homeAdvanced"

@@ -1017,17 +1017,31 @@ private slots:
         QVERIFY(!window->property("recordingShortcut").toBool());
         QCOMPARE(shortcut->property("text").toString(), QString("Ctrl+Alt+J"));
 
-        // Switch through Settings customization tabs cleanly.
-        auto *appearanceTab = item(window->contentItem(), "settingsTabAppearance");
-        auto *behaviorTab = item(window->contentItem(), "settingsTabBehavior");
-        QVERIFY(appearanceTab && behaviorTab);
-        QTRY_VERIFY(appearanceTab->isVisible() && behaviorTab->y() > appearanceTab->y());
+        // Settings is the admin side: Shortcuts, then Advanced.
+        auto *shortcutsTab = item(window->contentItem(), "settingsTabShortcuts");
+        auto *advancedTab = item(window->contentItem(), "settingsTabAdvanced");
+        QVERIFY(shortcutsTab && advancedTab);
+        QVERIFY(!item(window->contentItem(), "settingsTabAppearance"));
+        QTRY_VERIFY(advancedTab->isVisible() && advancedTab->y() > shortcutsTab->y());
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          appearanceTab->mapToScene({appearanceTab->width() / 2, appearanceTab->height() / 2}).toPoint());
+                          advancedTab->mapToScene({advancedTab->width() / 2, advancedTab->height() / 2}).toPoint());
         QCOMPARE(window->property("settingsTab").toInt(), 1);
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          shortcutsTab->mapToScene({shortcutsTab->width() / 2, shortcutsTab->height() / 2}).toPoint());
+        QCOMPARE(window->property("settingsTab").toInt(), 0);
+
+        // Glass and Behavior live under Desktop.
+        QTest::keyClick(window, Qt::Key_F3);
+        auto *glassTab = item(window->contentItem(), "themesSectionGlass");
+        auto *behaviorTab = item(window->contentItem(), "themesSectionBehavior");
+        QVERIFY(glassTab && behaviorTab);
+        QTRY_VERIFY(glassTab->isVisible() && behaviorTab->y() > glassTab->y());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          glassTab->mapToScene({glassTab->width() / 2, glassTab->height() / 2}).toPoint());
+        QCOMPARE(window->property("themesTab").toInt(), 5);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           behaviorTab->mapToScene({behaviorTab->width() / 2, behaviorTab->height() / 2}).toPoint());
-        QCOMPARE(window->property("settingsTab").toInt(), 2);
+        QCOMPARE(window->property("themesTab").toInt(), 6);
 
         QTest::keyClick(window, Qt::Key_Escape);
         QCOMPARE(pages->property("currentIndex").toInt(), 0);
@@ -1177,9 +1191,9 @@ private slots:
             {"homeBar", "opened", 4, "themesTab", 0},
             {"homeDock", "opened", 4, "themesTab", 4},
             {"homeShortcuts", "opened", 1, "settingsTab", 0},
-            {"homeGlass", "opened", 1, "settingsTab", 1},
-            {"homeBehavior", "opened", 1, "settingsTab", 2},
-            {"homeAdvanced", "opened", 1, "settingsTab", 3},
+            {"homeGlass", "opened", 4, "themesTab", 5},
+            {"homeBehavior", "opened", 4, "themesTab", 6},
+            {"homeAdvanced", "opened", 1, "settingsTab", 1},
         };
         QStringList problems;
         for (const Way &way : ways) {
@@ -1240,14 +1254,14 @@ private slots:
         };
         walk("Spaces");
         QTest::keyClick(window, Qt::Key_F4);
-        for (int tab = 0; tab < 4; ++tab) {
+        for (int tab = 0; tab < 2; ++tab) {
             QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, tab));
             walk(QString("Settings tab %1").arg(tab));
         }
         QMetaObject::invokeMethod(window, "showDisplays");
         walk("Displays");
         QMetaObject::invokeMethod(window, "showThemes");
-        for (int tab = 0; tab < 3; ++tab) {
+        for (int tab : {0, 1, 2, 4, 5, 6}) {
             QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, tab));
             walk(QString("Themes tab %1").arg(tab));
         }
@@ -1334,8 +1348,8 @@ private slots:
         QCOMPARE(backend.windowSize(), QString("compact"));
 
         // Motion is a detent: one Tab stop, arrows step along the scale and stop at its ends.
-        QTest::keyClick(window, Qt::Key_F4);
-        QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, 1));
+        QTest::keyClick(window, Qt::Key_F3);
+        QMetaObject::invokeMethod(window, "switchSubTab", Q_ARG(QVariant, 5));
         QTest::qWait(50);
         auto *selector = item(window->contentItem(), "motionSelector");
         QVERIFY(selector);
@@ -2052,17 +2066,19 @@ private slots:
         auto *searchField = item(window->contentItem(), "themeSearchField");
         QVERIFY(pages && themesPage && themesTabBar && modeBar && searchField);
         QCOMPARE(pages->property("currentIndex").toInt(), 4);
-        // Desktop: Theme (Installed, Discover, Wallpapers), then Bar, then Dock
+        // Desktop: Theme (Installed, Discover, Wallpapers), then Bar, Dock, Glass and Behavior
         QCOMPARE(window->property("themesTab").toInt(), 0);
         QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
         const QVariantList tabItems = themesTabBar->property("items").toList();
-        QCOMPARE(tabItems.size(), 6);
+        QCOMPARE(tabItems.size(), 8);
         QCOMPARE(tabItems.at(0).toMap().value("key").toString(), QString("theme"));
         QCOMPARE(tabItems.at(1).toMap().value("key").toString(), QString("installed"));
         QCOMPARE(tabItems.at(2).toMap().value("key").toString(), QString("discover"));
         QCOMPARE(tabItems.at(3).toMap().value("key").toString(), QString("wallhaven"));
         QCOMPARE(tabItems.at(4).toMap().value("key").toString(), QString("bar"));
         QCOMPARE(tabItems.at(5).toMap().value("key").toString(), QString("dock"));
+        QCOMPARE(tabItems.at(6).toMap().value("key").toString(), QString("glass"));
+        QCOMPARE(tabItems.at(7).toMap().value("key").toString(), QString("behavior"));
 
         QMetaObject::invokeMethod(window, "openInstalledThemes");
         QTest::qWait(50);
@@ -2448,13 +2464,13 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
 
         // Navigate to Settings -> Advanced and verify Kill Omagami & Remove Omagami gating.
-        QVERIFY(QMetaObject::invokeMethod(window, "showSettingsTab", QVariant(3)));
+        QVERIFY(QMetaObject::invokeMethod(window, "showSettingsTab", QVariant(1)));
         QTest::qWait(50);
         auto *advancedTab = item(window->contentItem(), "settingsTabAdvanced");
         auto *killSwitch = item(window->contentItem(), "globalEnableSwitch");
         auto *removeButton = item(window->contentItem(), "removeOmagamiButton");
         QVERIFY(advancedTab && killSwitch && removeButton);
-        QCOMPARE(window->property("settingsTab").toInt(), 3);
+        QCOMPARE(window->property("settingsTab").toInt(), 1);
         QCOMPARE(killSwitch->property("checked").toBool(), false);
         QCOMPARE(removeButton->isEnabled(), false);
         QCOMPARE(backend.removeOmagami(), false);
@@ -2616,7 +2632,7 @@ private slots:
         QVERIFY(!mainEngine.rootObjects().isEmpty());
         auto *mainWin = qobject_cast<QQuickWindow *>(mainEngine.rootObjects().constFirst());
         QVERIFY(mainWin);
-        QVERIFY(QMetaObject::invokeMethod(mainWin, "showSettingsTab", QVariant(1)));
+        QVERIFY(QMetaObject::invokeMethod(mainWin, "openSection", QVariant(QString("themes")), QVariant(QString("glass"))));
         QTest::qWait(50);
         QVERIFY(item(mainWin->contentItem(), "cornerStrengthSlider"));
         QVERIFY(item(mainWin->contentItem(), "borderStrengthSlider"));
