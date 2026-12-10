@@ -154,13 +154,19 @@ The app: open **Settings → Advanced → Remove Omagami**. Then remove the `hyp
 
 ## Development
 
-The bar is QML in `share/shell-plugin`. The app is C++ and Qt Quick in `src`. The tests in `tests` run offscreen on every push.
+The bar is QML in `share/shell-plugin`. The app is C++ and Qt Quick in `src`. The Hyprland plugin is in `hyprland`. The tests in `tests` run offscreen on every push.
 
 ```bash
-./bin/build    # build only
-./bin/test     # build and run the tests
+./bin/build         # build only
+./bin/test          # build and run the tests
+./bin/dev           # sync, test, install, and restart what changed on this machine
+./bin/sync-copies   # refresh the tray widget's copies after editing their source
 omarchy plugin validate share/shell-plugin
 ```
+
+The tray widget (`share/shell-widget`) is a separate plugin and carries its own copies of the bar's `BarWidget.qml`, `i18n` and `src/Interaction.js`. Edit those sources only; `bin/sync-copies` (run by `bin/dev`) updates the copies, and the tests fail if they drift.
+
+`bin/dev` puts a new Hyprland plugin on disk without reloading it. Hyprland loads it at the next login.
 
 ## Licence
 

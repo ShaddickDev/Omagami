@@ -90,6 +90,9 @@ if (( status != 0 )); then
   exit 1
 fi
 
+# Files earlier versions installed that nothing uses any more.
+rm -rf "$share/shell-island"
+
 # Theme hooks: keep the glass in step with the theme and after boot.
 for hook in theme-set.d post-boot.d; do
   mkdir -p "$config/omarchy/hooks/$hook" \

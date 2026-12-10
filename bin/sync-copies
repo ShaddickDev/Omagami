@@ -1,0 +1,27 @@
+#!/bin/bash
+# The bar plugin and the tray widget are installed as separate Omarchy plugins,
+# and each must carry its own files. Edit the one source; this refreshes the
+# copies (the tests check they match):
+#
+#   src/Interaction.js                 -> both plugins
+#   share/shell-plugin/BarWidget.qml   -> share/shell-widget (its own moduleName)
+#   share/shell-plugin/i18n/*.json     -> share/shell-widget/i18n
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+copy() {
+  cmp -s "$1" "$2" || { cp "$1" "$2"; echo "synced $2"; }
+}
+
+copy src/Interaction.js share/shell-plugin/Interaction.js
+copy src/Interaction.js share/shell-widget/Interaction.js
+for f in share/shell-plugin/i18n/*.json; do
+  copy "$f" "share/shell-widget/i18n/$(basename "$f")"
+done
+
+widget=$(mktemp)
+sed 's/moduleName: "omagami.bar"/moduleName: "omagami.widget"/' share/shell-plugin/BarWidget.qml >"$widget"
+copy "$widget" share/shell-widget/BarWidget.qml
+rm -f "$widget"

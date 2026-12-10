@@ -1,0 +1,71 @@
+#!/bin/bash
+# The whole loop on this machine after a change: sync the copies, build, test,
+# install the app, put the bar plugins in place, and restart only what changed.
+#
+#   bin/dev            everything
+#   bin/dev --no-test  skip the tests
+#
+# The Hyprland plugin is swapped in on disk but never reloaded here: Hyprland
+# picks it up at the next login (or by hand, see the message at the end).
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+run_tests=1
+[[ ${1:-} == --no-test ]] && run_tests=0
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+prefix="$HOME/.local"
+plugin_so="$prefix/share/omagami/omagami-hyprland.so"
+
+bin/sync-copies
+if (( run_tests )); then
+  bin/test
+else
+  bin/build
+fi
+
+so_before=$(sha256sum "$plugin_so" 2>/dev/null | cut -d' ' -f1 || true)
+cmake --install build --prefix "$prefix" | grep -v "Up-to-date" || true
+so_after=$(sha256sum "$plugin_so" 2>/dev/null | cut -d' ' -f1 || true)
+
+# Theme and boot hooks.
+for hook in theme-set.d post-boot.d; do
+  mkdir -p "$config/omarchy/hooks/$hook"
+  install -m 755 share/omagami-sync-hook "$config/omarchy/hooks/$hook/20-omagami-sync"
+done
+
+# Bar plugins: the shell keeps stale QML on hot reload, so it restarts when
+# either changed.
+shell_changed=0
+for pair in "shell-plugin:omagami.bar" "shell-widget:omagami.widget"; do
+  src=share/${pair%%:*}/
+  dest=$config/omarchy/plugins/${pair#*:}/
+  mkdir -p "$dest"
+  if [[ -n $(rsync -a --checksum --itemize-changes "$src" "$dest") ]]; then
+    shell_changed=1
+  fi
+done
+
+# The app (and its HUD daemon) restart on the new build. The Prism wallpaper
+# and its renders are the same program and keep running.
+while read -r pid args; do
+  case $args in
+    *--wallpaper*|*--mark-render*|*--mark-icon*) ;;
+    *) kill "$pid" 2>/dev/null || true ;;
+  esac
+done < <(pgrep -ax omagami | cut -d' ' -f1,3-)
+sleep 0.3
+hyprctl eval 'hl.exec_cmd("omagami --background")' >/dev/null
+hyprctl eval 'hl.exec_cmd("omagami --hud-daemon")' >/dev/null
+echo "Restarted the app."
+
+if (( shell_changed )); then
+  omarchy restart shell >/dev/null 2>&1 || true
+  echo "Restarted the shell (bar plugins changed)."
+fi
+
+if [[ $so_before != "$so_after" ]]; then
+  echo "The Hyprland plugin changed; it loads at the next login, or now with:"
+  echo "  hyprctl plugin unload $plugin_so && hyprctl plugin load $plugin_so && hyprctl reload"
+fi
