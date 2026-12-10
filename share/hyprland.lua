@@ -80,7 +80,6 @@ do
       pin = true,
       center = true,
       no_anim = true,
-      border_size = 0,
     })
     return
   end
@@ -291,12 +290,13 @@ if spotlight_shortcut and spotlight_chord then
   o.bind(spotlight_chord, "Omagami Spotlight", { panel = "omagami.spotlight" })
 end
 
+-- Hyprland draws the border, outside the window like every other one's, so a
+-- wider border grows outward instead of eating into the app.
 o.window("^omagami$", {
   float = true,
   pin = true,
   center = true,
   no_anim = true,
-  border_size = 0,
   no_blur = false,
 })
 

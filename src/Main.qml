@@ -983,10 +983,10 @@ ApplicationWindow {
         radius: theme.radius > 0 ? theme.radius + 1 : 0
         color: theme.background
         gradient: backend.glass ? frost : null
-        border.color: theme.borderSize > 0
-            ? Qt.alpha(theme.accentText, theme.light ? 0.42 : 0.48)
-            : Qt.alpha(theme.foreground, window.titlebarPopup ? 0.24 : (theme.light ? 0.18 : 0.24))
-        border.width: theme.borderSize > 0 ? theme.borderSize : 1
+        // With a border, Hyprland draws it outside the window, as it does for
+        // every app; without one, a hairline keeps the edge readable.
+        border.color: Qt.alpha(theme.foreground, window.titlebarPopup ? 0.24 : (theme.light ? 0.18 : 0.24))
+        border.width: theme.borderSize > 0 ? 0 : 1
         clip: true
         transformOrigin: Item.Top
         transform: Rotation {
