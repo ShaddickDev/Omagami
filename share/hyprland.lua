@@ -281,6 +281,9 @@ end
 o.exec_on_start("omagami --hud-daemon")
 -- The app itself, loaded hidden, so the first open from the bar is instant.
 o.exec_on_start("omagami --background")
+-- The snap layouts dropdown, also hidden and warm, so the titlebar button
+-- opens it at once.
+o.exec_on_start("omagami --snap-warm")
 
 if search_shortcut and search_chord then
   o.bind(search_chord, "Omagami Search", open_search)

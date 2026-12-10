@@ -1870,7 +1870,7 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
         const QString pluginPath = QDir::homePath() + QStringLiteral("/.local/share/omagami/omagami-hyprland.so");
         if (m_themeAnimationMode != QLatin1String("all"))
             QProcess::startDetached(QStringLiteral("owe"), {QStringLiteral("resume")});
-        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-f"), QStringLiteral("omagami --snap-window")});
+        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-f"), QStringLiteral("omagami --snap-")});
         if (synchronous) {
             QProcess::execute(omagamiCmd, {QStringLiteral("--hud-quit")});
             if (QFileInfo::exists(pluginPath))
@@ -1949,7 +1949,7 @@ bool Backend::removeOmagami() {
         const QString omagamiCmd = QFileInfo::exists(selfBin) ? selfBin : QStringLiteral("omagami");
         const QString pluginPath = localShare + QStringLiteral("/omagami/omagami-hyprland.so");
         QProcess::execute(omagamiCmd, {QStringLiteral("--hud-quit")});
-        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-f"), QStringLiteral("omagami --snap-window")});
+        QProcess::startDetached(QStringLiteral("pkill"), {QStringLiteral("-f"), QStringLiteral("omagami --snap-")});
         if (QFileInfo::exists(pluginPath))
             QProcess::execute(QStringLiteral("hyprctl"), {QStringLiteral("plugin"), QStringLiteral("unload"), pluginPath});
     }
