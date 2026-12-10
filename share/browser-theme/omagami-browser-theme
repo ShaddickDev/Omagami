@@ -1,0 +1,180 @@
+#!/bin/bash
+# Paints Chromium-family browsers in the theme's exact colours while Omagami is
+# on. Runs as root (installed root-owned in /usr/local/bin, with a sudoers rule
+# that lets it run without a password); it takes only colours, never paths.
+#
+#   omagami-browser-theme apply frame=0c0a14 toolbar=12101c ...
+#   omagami-browser-theme off
+#
+# Omarchy's managed BrowserThemeColor (color.json) only seeds Chrome's own
+# palette, and while it is set Chrome refuses any theme. So, while on, this
+# builds a theme extension from the colours, signs it with its own key, and
+# has the browsers force-install it by policy; color.json goes. Two slots take
+# turns, so each change is a new extension the running browser swaps in at
+# once (a policy refresh never re-checks an extension's version).
+#
+# Off removes the policy; Omarchy's omarchy-theme-set-browser writes its
+# color.json back (the caller runs it).
+
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+umask 022
+
+STATE=/var/lib/omagami/browser-theme
+POLICY_DIRS=(
+  /etc/chromium/policies/managed
+  /etc/opt/chrome/policies/managed
+  /etc/opt/edge/policies/managed
+  /etc/brave/policies/managed
+)
+KEYS=(frame frame_inactive toolbar toolbar_text tab_text tab_background_text
+      bookmark_text omnibox_background omnibox_text ntp_background ntp_text ntp_link)
+
+usage() {
+  echo "Usage: omagami-browser-theme apply <key>=<rrggbb>... | off" >&2
+  echo "Keys: ${KEYS[*]}" >&2
+  exit 1
+}
+
+if (( EUID != 0 )); then
+  exec sudo "$0" "$@"
+fi
+
+(( $# >= 1 )) || usage
+
+policy_dirs() {
+  for d in "${POLICY_DIRS[@]}"; do
+    [[ -d $d && ! -L $d ]] && printf '%s\n' "$d"
+  done
+}
+
+case $1 in
+  off)
+    (( $# == 1 )) || usage
+    while read -r d; do
+      rm -f -- "$d/omagami-theme.json"
+    done < <(policy_dirs)
+    exit 0
+    ;;
+  apply)
+    shift
+    ;;
+  *)
+    usage
+    ;;
+esac
+
+declare -A colors=()
+for arg in "$@"; do
+  key=${arg%%=*}
+  value=${arg#*=}
+  [[ " ${KEYS[*]} " == *" $key "* ]] || usage
+  [[ $value =~ ^[0-9a-f]{6}$ ]] || usage
+  colors[$key]=$value
+done
+for key in "${KEYS[@]}"; do
+  [[ -n ${colors[$key]:-} ]] || usage
+done
+
+install -d -m 0755 -o root -g root "$STATE"
+
+# The slot not in use now gets the new theme.
+current=$(cat "$STATE/slot" 2>/dev/null || echo b)
+[[ $current == a ]] && slot=b || slot=a
+key_file=$STATE/key-$slot.pem
+if [[ ! -f $key_file ]]; then
+  (umask 077 && openssl genrsa -out "$key_file" 2048 2>/dev/null)
+fi
+
+color_args=()
+for key in "${KEYS[@]}"; do
+  color_args+=("$key=${colors[$key]}")
+done
+
+# Builds the signed CRX3: a zip of manifest.json, wrapped in the CRX3 header
+# (public key, SHA-256 RSA signature, the extension id), as Chrome packs it.
+crx_id=$(python3 -I - "$key_file" "$STATE/$slot.crx" "${color_args[@]}" <<'PY'
+import hashlib, io, json, struct, subprocess, sys, tempfile, time, zipfile
+
+key_file, out = sys.argv[1], sys.argv[2]
+colors = dict(a.split("=", 1) for a in sys.argv[3:])
+rgb = lambda h: [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+
+theme = {k: rgb(v) for k, v in colors.items()}
+theme["toolbar_button_icon"] = theme["toolbar_text"]
+theme["tab_background_text_inactive"] = theme["tab_background_text"]
+theme["frame_incognito"] = theme["frame"]
+theme["frame_incognito_inactive"] = theme["frame_inactive"]
+manifest = {
+    "manifest_version": 3,
+    "name": "Omagami Theme",
+    "description": "The current Omarchy theme's colours, kept in step by Omagami.",
+    # A fresh version each time, so a slot reused later still counts as new
+    # (each part of a version stops at 65535).
+    "version": "1.%d.%d" % divmod(int(time.time()) // 2 % (65536 * 65536), 65536),
+    "theme": {"colors": theme},
+}
+
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("manifest.json", json.dumps(manifest, indent=2))
+archive = buf.getvalue()
+
+pub = subprocess.run(["openssl", "rsa", "-in", key_file, "-pubout", "-outform", "DER"],
+                     check=True, capture_output=True).stdout
+crx_id = hashlib.sha256(pub).digest()[:16]
+
+def field(number, payload):
+    def varint(n):
+        out = bytearray()
+        while True:
+            b = n & 0x7F
+            n >>= 7
+            out.append(b | (0x80 if n else 0))
+            if not n:
+                return bytes(out)
+    return varint((number << 3) | 2) + varint(len(payload)) + payload
+
+signed_data = field(1, crx_id)
+message = b"CRX3 SignedData\x00" + struct.pack("<I", len(signed_data)) + signed_data + archive
+with tempfile.NamedTemporaryFile() as tmp:
+    tmp.write(message)
+    tmp.flush()
+    signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key_file, tmp.name],
+                               check=True, capture_output=True).stdout
+
+header = field(2, field(1, pub) + field(2, signature)) + field(10000, signed_data)
+with open(out + ".new", "wb") as f:
+    f.write(b"Cr24" + struct.pack("<I", 3) + struct.pack("<I", len(header)) + header + archive)
+
+with zipfile.ZipFile(io.BytesIO(archive)) as z:
+    version = json.loads(z.read("manifest.json"))["version"]
+print("".join(chr(ord("a") + (b >> 4)) + chr(ord("a") + (b & 15)) for b in crx_id), version)
+PY
+)
+read -r id version <<< "$crx_id"
+chmod 0644 "$STATE/$slot.crx.new"
+mv -f "$STATE/$slot.crx.new" "$STATE/$slot.crx"
+
+cat > "$STATE/$slot.xml.new" <<EOF
+<?xml version='1.0' encoding='UTF-8'?>
+<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
+  <app appid='$id'>
+    <updatecheck codebase='file://$STATE/$slot.crx' version='$version' />
+  </app>
+</gupdate>
+EOF
+chmod 0644 "$STATE/$slot.xml.new"
+mv -f "$STATE/$slot.xml.new" "$STATE/$slot.xml"
+
+while read -r d; do
+  staged=$(mktemp)
+  printf '{"ExtensionInstallForcelist": ["%s;file://%s/%s.xml"], "BrowserColorScheme": "device"}\n' \
+    "$id" "$STATE" "$slot" > "$staged"
+  install -m 0644 -o root -g root -T "$staged" "$d/omagami-theme.json"
+  rm -f "$staged"
+  # Omarchy's seed colour would block the theme.
+  rm -f -- "$d/color.json"
+done < <(policy_dirs)
+
+echo "$slot" > "$STATE/slot"

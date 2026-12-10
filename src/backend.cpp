@@ -1704,6 +1704,7 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
         saveSettings();
         syncLauncherGlass();
         stripOmagamiFromBar();
+        syncBrowserTheme(false);
         if (m_themeAnimationMode != QLatin1String("all"))
             applyIntroToggleFile(false);
         emit enabledChanged();
@@ -1742,6 +1743,7 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
     m_restoreOmagamiBar = false;
     saveSettings();
     syncLauncherGlass();
+    syncBrowserTheme(true);
     if (m_themeAnimationMode != QLatin1String("all"))
         applyThemeAnimationPolicy(false);
     if (restoreBar)
@@ -1757,6 +1759,16 @@ void Backend::applyEnabledState(bool enabled, bool synchronous) {
     } else {
         hyprctl({QStringLiteral("reload")}, [](bool, const QByteArray &) {});
     }
+}
+
+void Backend::syncBrowserTheme(bool on) {
+    if (m_isolatedTest || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
+        return;
+    const QString script = QDir::homePath()
+        + QStringLiteral("/.local/share/omagami/browser-theme/omagami-browser-theme-sync");
+    if (!QFileInfo(script).isExecutable())
+        return;
+    QProcess::startDetached(script, on ? QStringList{} : QStringList{QStringLiteral("--off")});
 }
 
 bool Backend::removeOmagami() {

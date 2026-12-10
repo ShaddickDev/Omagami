@@ -1,0 +1,48 @@
+#!/bin/bash
+# One-time setup, run with sudo: lets Omagami paint Chromium-family browsers
+# in the theme's exact colours. Installs the root helper and a sudoers rule
+# that lets the given user run it (it accepts colours only) without a password.
+#
+#   sudo ./install-browser-theme            set up
+#   sudo ./install-browser-theme --remove   take it all away again
+
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+
+if (( EUID != 0 )); then
+  echo "Run this with sudo." >&2
+  exit 1
+fi
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+HELPER=/usr/local/bin/omagami-browser-theme
+RULE=/etc/sudoers.d/omagami-browser-theme
+USER_NAME=${SUDO_USER:-}
+
+if [[ ${1:-} == "--remove" ]]; then
+  [[ -x $HELPER ]] && "$HELPER" off || true
+  rm -f "$HELPER" "$RULE"
+  rm -rf /var/lib/omagami/browser-theme
+  rmdir /var/lib/omagami 2>/dev/null || true
+  echo "Removed. Run omarchy-theme-set-browser to give the browsers Omarchy's colour again."
+  exit 0
+fi
+
+if [[ -z $USER_NAME || $USER_NAME == root ]]; then
+  echo "Run this with sudo from your own account, so the rule names you." >&2
+  exit 1
+fi
+
+install -m 0755 -o root -g root "$HERE/omagami-browser-theme" "$HELPER"
+
+staged=$(mktemp)
+printf '%s ALL=(root) NOPASSWD: %s\n' "$USER_NAME" "$HELPER" > "$staged"
+if ! visudo -cqf "$staged"; then
+  rm -f "$staged"
+  echo "The sudoers rule did not check out; nothing was changed in sudoers." >&2
+  exit 1
+fi
+install -m 0440 -o root -g root "$staged" "$RULE"
+rm -f "$staged"
+
+echo "Done. Omagami will now paint your browsers in the theme's colours."

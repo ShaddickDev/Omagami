@@ -24,6 +24,13 @@ if [[ -z $OMAGAMI_BIN && -x "$HOME/.local/bin/omagami" ]]; then
 fi
 if [[ -n $OMAGAMI_BIN ]]; then
   "$OMAGAMI_BIN" --sync-glass >/dev/null 2>&1 || true
+fi
+# Browsers in the theme's exact colours (once install-browser-theme has run).
+BROWSER_SYNC="$HOME/.local/share/omagami/browser-theme/omagami-browser-theme-sync"
+if [[ -x $BROWSER_SYNC ]]; then
+  setsid -f "$BROWSER_SYNC" >/dev/null 2>&1 </dev/null || true
+fi
+if [[ -n $OMAGAMI_BIN ]]; then
   # The Prism wallpaper runs while the theme asks for it (an omagami-wallpaper
   # file in the theme), and quits by itself when a theme without one is set.
   if [[ -f $STATE_HOME/omarchy/current/theme/omagami-wallpaper ]]; then

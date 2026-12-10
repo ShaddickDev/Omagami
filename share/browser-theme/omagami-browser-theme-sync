@@ -1,0 +1,91 @@
+#!/bin/bash
+# Keeps Chromium-family browsers in the current theme's exact colours while
+# Omagami is on, through the root helper omagami-browser-theme (set up once by
+# install-browser-theme). With --off, gives the colours back to Omarchy.
+#
+#   omagami-browser-theme-sync          paint browsers in the current theme
+#   omagami-browser-theme-sync --off    back to Omarchy's seed colour
+
+set -u
+
+HELPER=/usr/local/bin/omagami-browser-theme
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+COLORS="$STATE_HOME/omarchy/current/theme/colors.toml"
+
+# The helper is there and sudo runs it without a password (its sudoers rule).
+helper_ready() {
+  [[ -x $HELPER ]] && [[ $(stat -c '%U' "$HELPER") == root ]] \
+    && sudo -n -l -l "$HELPER" apply 2>/dev/null | grep -q '!authenticate'
+}
+
+refresh_browsers() {
+  local chrome=google-chrome-stable
+  command -v "$chrome" >/dev/null || chrome=google-chrome
+  local pairs=("chromium:chromium" "chrome:$chrome" "msedge:microsoft-edge-stable" "brave:brave")
+  local running
+  running=$(ps -eo comm=)
+  for pair in "${pairs[@]}"; do
+    if grep -qx "${pair%%:*}" <<< "$running" && command -v "${pair#*:}" >/dev/null; then
+      "${pair#*:}" --refresh-platform-policy --no-startup-window >/dev/null 2>&1 &
+    fi
+  done
+  wait
+}
+
+if [[ ${1:-} == "--off" ]]; then
+  if helper_ready; then
+    sudo -n "$HELPER" off || exit 1
+  fi
+  # Omarchy's own step puts its seed colour back and refreshes the browsers.
+  command -v omarchy-theme-set-browser >/dev/null && omarchy-theme-set-browser </dev/null
+  exit 0
+fi
+
+helper_ready || exit 0
+[[ -f $COLORS ]] || exit 0
+
+mapfile -t args < <(python3 -I - "$COLORS" <<'PY'
+import sys, tomllib
+
+with open(sys.argv[1], "rb") as f:
+    t = tomllib.load(f)
+
+def hexc(name):
+    v = str(t.get(name, "")).strip().lstrip("#").lower()
+    return v if len(v) == 6 and all(c in "0123456789abcdef" for c in v) else None
+
+def mix(a, b, amount):
+    pa = [int(a[i:i + 2], 16) for i in (0, 2, 4)]
+    pb = [int(b[i:i + 2], 16) for i in (0, 2, 4)]
+    return "".join("%02x" % round(x + (y - x) * amount) for x, y in zip(pa, pb))
+
+bg = hexc("background") or "1e1e2e"
+fg = hexc("foreground") or "cdd6f4"
+accent = hexc("accent") or hexc("blue") or fg
+dark = hexc("dark_background") or mix(bg, "000000", 0.3)
+darker = hexc("darker_background") or mix(bg, "000000", 0.5)
+lighter = hexc("lighter_background") or mix(bg, fg, 0.08)
+dim = hexc("dark_foreground") or hexc("muted") or mix(fg, bg, 0.45)
+
+colors = {
+    "frame": dark,
+    "frame_inactive": darker,
+    "toolbar": bg,
+    "toolbar_text": fg,
+    "tab_text": fg,
+    "tab_background_text": dim,
+    "bookmark_text": fg,
+    "omnibox_background": lighter,
+    "omnibox_text": fg,
+    "ntp_background": bg,
+    "ntp_text": fg,
+    "ntp_link": accent,
+}
+for k, v in colors.items():
+    print(f"{k}={v}")
+PY
+)
+(( ${#args[@]} == 12 )) || exit 1
+
+sudo -n "$HELPER" apply "${args[@]}" || exit 1
+refresh_browsers

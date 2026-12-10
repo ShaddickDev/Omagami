@@ -223,6 +223,8 @@ public:
     void setCornerStrength(int strength);
     void setBorderStrength(int strength);
     Q_INVOKABLE void syncLauncherGlass();
+    // Browsers in the theme's exact colours while on; Omarchy's colour when off.
+    void syncBrowserTheme(bool on);
     Q_INVOKABLE void applyGlassNow(bool synchronous = false);
     void setEnabled(bool enabled);
     void setEnabledNow(bool enabled);
