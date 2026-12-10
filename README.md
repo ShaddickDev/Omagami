@@ -90,7 +90,7 @@ The rail on the left lists the pages. The open page's sections fold out beneath 
 
 **Wallpapers.** In Desktop → Theme, open the Wallpapers tab to search wallhaven.cc. It shows safe-for-work results only. You can use every sort the site offers and filter by category, resolution, aspect ratio and colour. Downloads are saved in `~/.config/omarchy/backgrounds/<theme>/`, so Omarchy's wallpaper cycling picks them up.
 
-**Your themes and Omarchy's.** Installed themes come in two groups: yours, and the ones built into Omarchy. You can remove a built-in theme too. It ships with Omarchy, so Omagami sets it aside instead of deleting it. It moves to Removed at the bottom of the list, where Install again brings it back. Omarchy's own theme switcher still lists it.
+**Your themes and Omarchy's.** Installed themes come in two groups: Your themes and Omarchy Themes. You can remove an Omarchy theme too. It ships with Omarchy, so Omagami sets it aside instead of deleting it. It moves to Removed at the bottom of the list, where Install again brings it back. Omarchy's own theme switcher still lists it.
 
 **Changes you can take back.** When you remove a theme or reset settings, the app offers Undo. Bar changes revert after 12 seconds unless you keep them, and `Esc` reverts them at once. You can cancel theme installs and wallpaper downloads while they run.
 

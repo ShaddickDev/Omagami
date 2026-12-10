@@ -1041,7 +1041,7 @@ ColumnLayout {
                     RelayLabel {
                         visible: installedGallery.builtIn.length > 0
                         Layout.topMargin: installedGallery.yours.length > 0 ? 8 : 0
-                        text: qsTr("Built into Omarchy")
+                        text: qsTr("Omarchy Themes")
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
                         color: window.subtleForeground
