@@ -2456,6 +2456,7 @@ ColumnLayout {
 
         // Themes Tab 5: Glass: frosted glass, window shape, density and motion.
         Flickable {
+            id: themeGlassTab
             objectName: "themeGlassTab"
             clip: true
             contentWidth: width
@@ -2977,6 +2978,7 @@ ColumnLayout {
 
         // Themes Tab 6: Behavior: search and window arranging.
         Flickable {
+            id: themeBehaviorTab
             objectName: "themeBehaviorTab"
             clip: true
             contentWidth: width
