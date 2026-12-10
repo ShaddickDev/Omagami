@@ -851,7 +851,7 @@ BarWidget {
         // right opens this popup.
         if (root.isIslandActive) {
           if (button === Qt.LeftButton) {
-            // Through the shell, so a cloned menu (luke.menu…) answers too.
+            // Through the shell, so a cloned menu (a copy of omarchy.menu) answers too.
             var payload = JSON.stringify({ menu: "root" })
             if (!root.bar || !root.bar.shell || typeof root.bar.shell.toggle !== "function"
                 || !root.bar.shell.toggle("omarchy.menu", payload))

@@ -420,7 +420,7 @@ Item {
     return false
   }
   // Opens a shell panel or menu through the plugin API, so the user's
-  // clones (luke.menu…) answer for the stock ids; the CLI only as a fallback.
+  // clones (copies of omarchy.menu) answer for the stock ids; the CLI only as a fallback.
   function islandOpen_(id, payload) {
     islandClicked = false
     var json = payload ? JSON.stringify(payload) : ""

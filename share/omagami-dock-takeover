@@ -1,7 +1,8 @@
 #!/bin/bash
-# Put the Omagami dock in charge, once: any other copy of Omarchy's dock that
-# is on steps aside first, so only one dock runs. After that, turning the
-# Omagami dock off sticks; this does nothing while it's listed in shell.json.
+# Put the Omagami dock in place of Omarchy's own dock, once per machine.
+# Someone running a dock of their own (another copy of Omarchy's) keeps it;
+# `omarchy plugin enable omagami.dock` swaps it in later. Either way this
+# runs only the first time, so turning the Omagami dock off sticks.
 set -euo pipefail
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -13,6 +14,9 @@ listed() {
   [[ -f $shell_json ]] && jq -e --arg id "$1" '[.plugins[]? | if type == "object" then .id else . end] | index($id)' "$shell_json" >/dev/null 2>&1
 }
 
+marker="${XDG_STATE_HOME:-$HOME/.local/state}/omagami/dock-offered"
+[[ -f $marker ]] && exit 0
+mkdir -p "$(dirname "$marker")" && touch "$marker"
 listed omagami.dock && exit 0
 omarchy-shell -q shell rescanPlugins || true
 
@@ -21,9 +25,8 @@ for manifest in "$config"/omarchy/plugins/*/manifest.json; do
   id=$(jq -r '.id // empty' "$manifest" 2>/dev/null) || continue
   [[ -n $id && $id != omagami.dock ]] || continue
   [[ $(jq -r '.omarchy.clonedFrom // empty' "$manifest" 2>/dev/null) == omarchy.dock ]] || continue
-  if listed "$id"; then
-    omarchy plugin disable "$id" >/dev/null 2>&1 || true
-  fi
+  # A dock of their own is on: leave it, and leave the Omagami dock off.
+  listed "$id" && exit 0
 done
 
 omarchy plugin enable omagami.dock >/dev/null 2>&1 || true

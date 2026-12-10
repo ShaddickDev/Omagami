@@ -2523,6 +2523,8 @@ private slots:
             "dofile(os.getenv(\"HOME\") .. \"/.local/share/omagami/hyprland.lua\")\n"));
         QVERIFY(write(dir.filePath(".config/omarchy/hooks/theme-set.d/20-omagami-sync"), "#!/bin/sh\n"));
         QVERIFY(write(dir.filePath(".config/omarchy/plugins/omagami.bar/manifest.json"), "{}\n"));
+        QDir(dir.path()).mkpath(".config/omarchy/plugins/omagami.dock");
+        QVERIFY(write(dir.filePath(".config/omarchy/plugins/omagami.dock/manifest.json"), "{}\n"));
         QVERIFY(write(dir.filePath(".local/bin/omagami"), "bin"));
         QVERIFY(write(dir.filePath(".local/share/omagami/hyprland.lua"), "-- lua"));
 
@@ -2531,6 +2533,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(dir.filePath(".local/bin/omagami")));
         QVERIFY(!QFileInfo::exists(dir.filePath(".local/share/omagami")));
         QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/plugins/omagami.bar")));
+        QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/plugins/omagami.dock")));
         QVERIFY(!QFileInfo::exists(dir.filePath(".config/omarchy/hooks/theme-set.d/20-omagami-sync")));
         QFile cleanedBindings(dir.filePath(".config/hypr/bindings.lua"));
         QVERIFY(cleanedBindings.open(QIODevice::ReadOnly));

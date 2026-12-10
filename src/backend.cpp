@@ -1936,6 +1936,14 @@ bool Backend::removeOmagami() {
     stripOmagamiFromBar();
     applyIntroToggleFile(false);
 
+    // The dock and Spotlight are switched off through Omarchy before their files
+    // go: that brings Omarchy's own dock back, which the Omagami dock replaced.
+    if (liveDesktop) {
+        for (const auto &id : {QStringLiteral("omagami.dock"), QStringLiteral("omagami.spotlight")})
+            QProcess::execute(QStringLiteral("omarchy"), {QStringLiteral("plugin"), QStringLiteral("disable"), id});
+    }
+    QFile::remove(home + QStringLiteral("/.local/state/omagami/dock-offered"));
+
     // Remove the Omagami dofile line from ~/.config/hypr/bindings.lua without disturbing user bindings.
     const QString bindingsPath = configRoot + QStringLiteral("/hypr/bindings.lua");
     QFile bindingsFile(bindingsPath);
@@ -1999,6 +2007,7 @@ bool Backend::removeOmagami() {
         configRoot + QStringLiteral("/omarchy/plugins/omagami.bar"),
         configRoot + QStringLiteral("/omarchy/plugins/omagami.widget"),
         configRoot + QStringLiteral("/omarchy/plugins/omagami.spotlight"),
+        configRoot + QStringLiteral("/omarchy/plugins/omagami.dock"),
         configRoot + QStringLiteral("/omarchy/plugins/luke.omagami"),
         configRoot + QStringLiteral("/omarchy/plugins/luke.omagami-widget"),
         localShare + QStringLiteral("/omagami"),
