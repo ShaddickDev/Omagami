@@ -2462,6 +2462,26 @@ private slots:
         QCoreApplication::removeTranslator(&translator);
     }
 
+    void desktopStyleSwitchesAndPersists() {
+        QTemporaryDir dir;
+        {
+            Backend backend(dir.path());
+            QCOMPARE(backend.desktopStyle(), QString("omagami"));
+            backend.setDesktopStyle("bogus");
+            QCOMPARE(backend.desktopStyle(), QString("omagami"));
+            backend.setDesktopStyle("stock");
+            QCOMPARE(backend.desktopStyle(), QString("stock"));
+            QVERIFY(QFileInfo::exists(dir.filePath("stock-tiling")));
+        }
+        {
+            Backend backend(dir.path());
+            QCOMPARE(backend.desktopStyle(), QString("stock"));
+            backend.setDesktopStyle("omagami");
+            QCOMPARE(backend.desktopStyle(), QString("omagami"));
+            QVERIFY(!QFileInfo::exists(dir.filePath("stock-tiling")));
+        }
+    }
+
     void globalKillSwitchSuspendsAndRestoresDesktopIntegration() {
         QTemporaryDir dir;
         QDir(dir.path()).mkpath("theme");

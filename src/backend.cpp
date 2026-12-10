@@ -555,6 +555,9 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
         m_wallColorsScript = configDirectory.isEmpty()
             ? QDir::homePath() + "/.local/share/omagami/omagami-wallpaper-colors"
             : configDirectory + "/omagami-wallpaper-colors";
+        m_desktopStyleScript = configDirectory.isEmpty()
+            ? QDir::homePath() + "/.local/share/omagami/omagami-desktop-style"
+            : configDirectory + "/omagami-desktop-style";
         readWallpaperColors();
     }
     if (configDirectory.isEmpty() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
@@ -1222,6 +1225,7 @@ bool Backend::writePreference(const QString &name, const QByteArray &data) {
 
 void Backend::loadSettings() {
     m_enabled = !QFileInfo::exists(m_directory + "/disabled");
+    m_desktopStyle = QFileInfo::exists(m_directory + "/stock-tiling") ? QStringLiteral("stock") : QStringLiteral("omagami");
     QFile file(m_directory + "/settings.json");
     if (!file.open(QIODevice::ReadOnly)) {
         const auto rawBlur = readPreference(m_directory + "/blur-strength").trimmed();
@@ -1973,6 +1977,10 @@ bool Backend::removeOmagami() {
     QFile::remove(home + QStringLiteral("/.local/state/omagami/wallpaper-colors.toml"));
     QFile::remove(home + QStringLiteral("/.local/state/omagami/wallpaper-colors.mode"));
     QDir(home + QStringLiteral("/.local/state/omagami/wallpaper-colors")).removeRecursively();
+    // Stock tiling's marker and the Omagami layouts it kept aside: without
+    // Omagami, the workspaces stay as they are now.
+    QFile::remove(m_directory + QStringLiteral("/stock-tiling"));
+    QDir(home + QStringLiteral("/.local/state/omagami/desktop-layouts")).removeRecursively();
 
     // Remove the Omagami dofile line from ~/.config/hypr/bindings.lua without disturbing user bindings.
     const QString bindingsPath = configRoot + QStringLiteral("/hypr/bindings.lua");
@@ -4407,6 +4415,35 @@ void Backend::setWallpaperColors(const QString &mode) {
         readWallpaperColors();
     });
     process->start(m_wallColorsScript, {QStringLiteral("set"), mode});
+}
+
+void Backend::setDesktopStyle(const QString &style) {
+    if (style != QLatin1String("omagami") && style != QLatin1String("stock"))
+        return;
+    if (m_desktopStylePending || style == m_desktopStyle)
+        return;
+    const QString marker = m_directory + "/stock-tiling";
+    if (m_isolatedTest || !QFileInfo(m_desktopStyleScript).isExecutable()) {
+        // Tests, and a build run before install: only the choice is kept.
+        if (style == QLatin1String("stock"))
+            writePreference(QStringLiteral("stock-tiling"), "1\n");
+        else
+            QFile::remove(marker);
+        m_desktopStyle = style;
+        emit desktopStyleChanged();
+        return;
+    }
+    m_desktopStylePending = true;
+    emit desktopStyleChanged();
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, marker] {
+        process->deleteLater();
+        m_desktopStylePending = false;
+        m_desktopStyle = QFileInfo::exists(marker) ? QStringLiteral("stock") : QStringLiteral("omagami");
+        emit desktopStyleChanged();
+        refresh();
+    });
+    process->start(m_desktopStyleScript, {QStringLiteral("set"), style});
 }
 
 void Backend::watchThemeFiles() {

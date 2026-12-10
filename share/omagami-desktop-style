@@ -1,0 +1,100 @@
+#!/bin/bash
+# Switch between Omagami's desktop and Omarchy's stock tiling.
+#
+#   omagami-desktop-style get              prints omagami or stock
+#   omagami-desktop-style set stock        tile every workspace, Omarchy's way
+#   omagami-desktop-style set omagami      floating windows, snap layouts, edge tiling
+#
+# Stock tiling sets every workspace back to Omarchy's tiling and leaves out
+# Omagami's window handling (snap layouts on the titlebar, edge tiling, its
+# full-screen and focus keys). The HUD, bar, dock, glass and Spotlight stay.
+# The workspace layouts you had are kept, and come back when you switch back.
+set -euo pipefail
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/omagami"
+state="${XDG_STATE_HOME:-$HOME/.local/state}"
+marker="$config/stock-tiling"
+modes="$state/omarchy/workspace-layouts"
+kept="$state/omagami/desktop-layouts"
+
+current() { [[ -f $marker ]] && echo stock || echo omagami; }
+
+# Puts a layout on a workspace that's open now. Without Hyprland there is
+# nothing open, and the saved files take over at the next login.
+apply_live() {
+  local workspace=$1 mode=$2
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 0
+  hyprctl eval "o.workspace_mode({ workspace = \"$workspace\", mode = \"$mode\" })" >/dev/null 2>&1 || true
+}
+
+open_workspaces() {
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 0
+  hyprctl workspaces -j 2>/dev/null | jq -r '.[] | select(.id >= 1) | .id' 2>/dev/null || true
+}
+
+saved_mode() {
+  local file=$1
+  sed -n 's/.*mode = "\([a-z]*\)".*/\1/p; s/.*default = "\([a-z]*\)".*/\1/p' "$file" 2>/dev/null | head -1
+}
+
+reload() {
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 0
+  if command -v omarchy-restart-hyprctl >/dev/null; then
+    omarchy-restart-hyprctl >/dev/null 2>&1 || true
+  else
+    hyprctl reload >/dev/null 2>&1 || true
+  fi
+  omarchy-shell -q omarchy.workspaces refresh >/dev/null 2>&1 || true
+  omarchy-shell -q omarchy.dock refresh >/dev/null 2>&1 || true
+}
+
+to_stock() {
+  [[ $(current) == stock ]] && return 0
+  mkdir -p "$config" "$modes"
+  # Keep the layouts as they are now, to put back later.
+  rm -rf "$kept"
+  mkdir -p "$kept"
+  cp -a "$modes"/. "$kept"/ 2>/dev/null || true
+  touch "$kept/.complete"
+
+  while read -r workspace; do
+    [[ -n $workspace ]] && apply_live "$workspace" dwindle
+  done < <(open_workspaces)
+  rm -f "$modes"/[0-9]*.lua
+  printf 'o.workspace_mode({ default = "dwindle" })\n' >"$modes/default.lua"
+  touch "$marker"
+  reload
+}
+
+to_omagami() {
+  [[ $(current) == omagami ]] && return 0
+  mkdir -p "$modes"
+  rm -f "$modes"/[0-9]*.lua
+  if [[ -f $kept/.complete ]]; then
+    find "$kept" -maxdepth 1 -name '*.lua' -exec cp -a {} "$modes"/ \;
+  fi
+  # Omagami's desktop floats by default, unless the kept layouts said otherwise.
+  [[ -f $modes/default.lua ]] || printf 'o.workspace_mode({ default = "floating" })\n' >"$modes/default.lua"
+  local fallback
+  fallback=$(saved_mode "$modes/default.lua")
+  while read -r workspace; do
+    [[ -n $workspace ]] || continue
+    mode=$(saved_mode "$modes/$workspace.lua")
+    apply_live "$workspace" "${mode:-${fallback:-floating}}"
+  done < <(open_workspaces)
+  rm -rf "$kept"
+  rm -f "$marker"
+  reload
+}
+
+case "${1:-get}" in
+  get) current ;;
+  set)
+    case "${2:-}" in
+      stock) to_stock ;;
+      omagami) to_omagami ;;
+      *) echo "Usage: omagami-desktop-style set stock|omagami" >&2; exit 2 ;;
+    esac
+    ;;
+  *) echo "Usage: omagami-desktop-style get | set stock|omagami" >&2; exit 2 ;;
+esac
