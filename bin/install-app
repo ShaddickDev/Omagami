@@ -99,6 +99,13 @@ for hook in theme-set.d post-boot.d; do
     && install -m 755 "$share/omagami-sync-hook" "$config/omarchy/hooks/$hook/20-omagami-sync"
 done
 
+# Spotlight is its own shell plugin. It is enabled the first time it arrives;
+# after that, turning it off sticks.
+spotlight="$config/omarchy/plugins/omagami.spotlight"
+new_spotlight=0
+[[ -d $spotlight ]] || new_spotlight=1
+mkdir -p "$spotlight" && cp -r "$share/spotlight/." "$spotlight/"
+
 # The Omagami Prism theme: its colours, and its backgrounds rendered from the
 # live wallpaper's own shader, one still per light. A theme already there keeps
 # its backgrounds unless the app has changed.
@@ -121,6 +128,15 @@ reload=0
 if [[ -f $bindings ]] && ! grep -q 'omagami/hyprland.lua' "$bindings"; then
   printf '\n-- Omagami: Super+Tab window switcher and Super+Backspace glass toggle\ndofile(os.getenv("HOME") .. "/.local/share/omagami/hyprland.lua")\n' >>"$bindings"
   reload=1
+fi
+
+# A new Spotlight brings its shortcut (Super+Period) with it.
+if (( new_spotlight )); then
+  reload=1
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    omarchy-shell -q shell rescanPlugins
+    omarchy plugin enable omagami.spotlight >/dev/null 2>&1 || true
+  fi
 fi
 
 command -v update-desktop-database >/dev/null && update-desktop-database "$prefix/share/applications" >/dev/null 2>&1

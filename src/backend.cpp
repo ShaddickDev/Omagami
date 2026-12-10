@@ -497,6 +497,9 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
       m_mode(mode),
       m_shortcut(normalizeShortcut(QString::fromLatin1(readPreference(m_directory + "/shortcut")))),
       m_searchShortcut(normalizeShortcut(QString::fromLatin1(readPreference(m_directory + "/search-shortcut")))),
+      m_spotlightShortcut(QFileInfo::exists(m_directory + "/spotlight-shortcut")
+                              ? normalizeShortcut(QString::fromLatin1(readPreference(m_directory + "/spotlight-shortcut")))
+                              : QStringLiteral("Super+Period")),
       m_glass(readPreference(m_directory + "/glass") != "off"),
       m_edgeTileOnDrag(readPreference(m_directory + "/edge-tile") != "off") {
     const QString savedAnimMode = QString::fromLatin1(readPreference(m_directory + "/theme-animation-mode"));
@@ -507,6 +510,9 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
         m_shortcut = defaultShortcut;
     if (m_searchShortcut == m_shortcut)
         m_searchShortcut.clear();
+    if (m_spotlightShortcut == m_shortcut || m_spotlightShortcut == m_searchShortcut)
+        m_spotlightShortcut.clear();
+    loadSpotlightPrefixes();
     const auto state = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omarchy";
     const auto omarchyConfig = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/omarchy";
     const auto omarchyPath = qEnvironmentVariable("OMARCHY_PATH", QStringLiteral("/usr/share/omarchy"));
@@ -1357,6 +1363,10 @@ void Backend::saveShortcut(const QString &text) {
         setError(tr("Quick Search already uses this shortcut. Pick a different one, or change Quick Search's first."));
         return;
     }
+    if (!m_spotlightShortcut.isEmpty() && shortcut == m_spotlightShortcut) {
+        setError(tr("Spotlight already uses this shortcut. Pick a different one, or change Spotlight's first."));
+        return;
+    }
 
     setBusy(true);
     hyprctl({"-j", "binds"}, [this, shortcut](bool ok, const QByteArray &output) {
@@ -1409,27 +1419,44 @@ void Backend::saveShortcut(const QString &text) {
 }
 
 void Backend::saveSearchShortcut(const QString &text) {
+    saveExtraShortcut(text, &Backend::m_searchShortcut, QStringLiteral("search-shortcut"),
+                      QStringLiteral("Omagami Search"), &Backend::searchShortcutChanged,
+                      m_spotlightShortcut, tr("Spotlight"));
+}
+
+void Backend::saveSpotlightShortcut(const QString &text) {
+    saveExtraShortcut(text, &Backend::m_spotlightShortcut, QStringLiteral("spotlight-shortcut"),
+                      QStringLiteral("Omagami Spotlight"), &Backend::spotlightShortcutChanged,
+                      m_searchShortcut, tr("Quick Search"));
+}
+
+// The optional shortcuts beside the frame switcher's (Quick Search and
+// Spotlight): saved to their own preference file and bound by hyprland.lua.
+// An empty file means "none".
+void Backend::saveExtraShortcut(const QString &text, QString Backend::*member, const QString &file,
+                                const QString &bindDescription, void (Backend::*changed)(),
+                                const QString &otherExtra, const QString &otherName) {
     if (m_busy)
         return;
     const auto trimmed = text.trimmed();
     setError({});
     if (trimmed.isEmpty()) {
-        if (m_searchShortcut.isEmpty())
+        if ((this->*member).isEmpty())
             return;
-        const auto previous = m_searchShortcut;
-        if (!writePreference("search-shortcut", QByteArray{})) {
+        const auto previous = (this->*member);
+        if (!writePreference(file, QByteArray{})) {
             setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
             return;
         }
         setBusy(true);
-        hyprctl({"reload"}, [this, previous](bool ok, const QByteArray &output) {
+        hyprctl({"reload"}, [this, previous, member, file, changed](bool ok, const QByteArray &output) {
             if (ok && output.trimmed() == "ok") {
-                m_searchShortcut.clear();
-                emit searchShortcutChanged();
+                (this->*member).clear();
+                emit (this->*changed)();
                 setBusy(false);
                 return;
             }
-            writePreference("search-shortcut", previous.toLatin1() + '\n');
+            writePreference(file, previous.toLatin1() + '\n');
             hyprctl({"reload"}, [this](bool, const QByteArray &) {
                 setBusy(false);
                 setError(tr("Hyprland didn't take the new shortcut. Run `hyprctl reload`, or pick the shortcut again."));
@@ -1443,15 +1470,19 @@ void Backend::saveSearchShortcut(const QString &text) {
         setError(tr("Press or type a modifier plus a key, for example Super+Tab or Ctrl+Alt+J."));
         return;
     }
-    if (shortcut == m_searchShortcut)
+    if (shortcut == (this->*member))
         return;
+    if (!otherExtra.isEmpty() && shortcut == otherExtra) {
+        setError(tr("%1 already uses this shortcut. Pick a different one, or change %1's first.").arg(otherName));
+        return;
+    }
     if (shortcut == m_shortcut) {
         setError(tr("The Frame Switcher already uses this shortcut. Pick a different one, or change the Frame Switcher's first."));
         return;
     }
 
     setBusy(true);
-    hyprctl({"-j", "binds"}, [this, shortcut](bool ok, const QByteArray &output) {
+    hyprctl({"-j", "binds"}, [this, shortcut, member, file, bindDescription, changed](bool ok, const QByteArray &output) {
         const auto binds = QJsonDocument::fromJson(output);
         if (!ok || !binds.isArray()) {
             setBusy(false);
@@ -1471,34 +1502,109 @@ void Backend::saveSearchShortcut(const QString &text) {
             if (bind.value("modmask").toInt() != mask || !bind.value("submap").toString().isEmpty()
                 || bindKey != parts.last())
                 continue;
-            if (description == "Omagami Search")
+            if (description == bindDescription)
                 continue;
             setBusy(false);
             setError(tr("Another Hyprland binding already uses that shortcut. Pick a different one, or remove the other binding first."));
             return;
         }
 
-        const auto previous = m_searchShortcut;
-        if (!writePreference("search-shortcut", shortcut.toLatin1() + '\n')) {
+        const auto previous = (this->*member);
+        if (!writePreference(file, shortcut.toLatin1() + '\n')) {
             setBusy(false);
             setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
             return;
         }
 
-        hyprctl({"reload"}, [this, shortcut, previous](bool ok, const QByteArray &output) {
+        hyprctl({"reload"}, [this, shortcut, previous, member, file, changed](bool ok, const QByteArray &output) {
             if (ok && output.trimmed() == "ok") {
-                m_searchShortcut = shortcut;
-                emit searchShortcutChanged();
+                (this->*member) = shortcut;
+                emit (this->*changed)();
                 setBusy(false);
                 return;
             }
-            writePreference("search-shortcut", previous.isEmpty() ? QByteArray{} : previous.toLatin1() + '\n');
+            writePreference(file, previous.isEmpty() ? QByteArray{} : previous.toLatin1() + '\n');
             hyprctl({"reload"}, [this](bool, const QByteArray &) {
                 setBusy(false);
                 setError(tr("Hyprland didn't take the new shortcut. Run `hyprctl reload`, or pick the shortcut again."));
             });
         });
     });
+}
+
+// Spotlight's prefixes, in spotlight.json beside the other preferences. The
+// shell plugin watches the file, so a change shows the next time you type.
+namespace {
+const QStringList &spotlightSources() {
+    static const QStringList sources = {QStringLiteral("commands"), QStringLiteral("files"),
+                                        QStringLiteral("calc"), QStringLiteral("emoji")};
+    return sources;
+}
+QVariantMap defaultSpotlightPrefixes() {
+    return {{QStringLiteral("commands"), QStringLiteral(">")}, {QStringLiteral("files"), QStringLiteral("@")},
+            {QStringLiteral("calc"), QStringLiteral("=")}, {QStringLiteral("emoji"), QStringLiteral(":")}};
+}
+}
+
+void Backend::loadSpotlightPrefixes() {
+    QVariantMap prefixes = defaultSpotlightPrefixes();
+    QFile file(m_directory + "/spotlight.json");
+    if (file.open(QIODevice::ReadOnly)) {
+        const auto saved = QJsonDocument::fromJson(file.read(65536)).object().value("prefixes").toObject();
+        for (const auto &source : spotlightSources())
+            if (saved.contains(source) && saved.value(source).isString())
+                prefixes[source] = saved.value(source).toString();
+    }
+    if (prefixes != m_spotlightPrefixes) {
+        m_spotlightPrefixes = prefixes;
+        emit spotlightPrefixesChanged();
+    }
+}
+
+bool Backend::setSpotlightPrefix(const QString &source, const QString &prefix) {
+    if (!spotlightSources().contains(source))
+        return false;
+    const auto value = prefix.trimmed();
+    setError({});
+    if (value.size() > 3) {
+        setError(tr("A Spotlight prefix is one to three characters, like @ or >."));
+        return false;
+    }
+    for (const auto &other : spotlightSources()) {
+        if (other != source && !value.isEmpty() && m_spotlightPrefixes.value(other).toString() == value) {
+            setError(tr("Another Spotlight search already starts with %1. Pick a different prefix.").arg(value));
+            return false;
+        }
+    }
+    if (m_spotlightPrefixes.value(source).toString() == value)
+        return true;
+    QVariantMap next = m_spotlightPrefixes;
+    next[source] = value;
+    QJsonObject prefixes;
+    for (auto it = next.cbegin(); it != next.cend(); ++it)
+        prefixes.insert(it.key(), it.value().toString());
+    QJsonObject root;
+    QFile current(m_directory + "/spotlight.json");
+    if (current.open(QIODevice::ReadOnly))
+        root = QJsonDocument::fromJson(current.read(65536)).object();
+    root.insert(QStringLiteral("prefixes"), prefixes);
+    if (!writePreference(QStringLiteral("spotlight.json"), QJsonDocument(root).toJson(QJsonDocument::Indented))) {
+        setError(tr("Couldn't save your settings. Check that ~/.config/omagami is writable and try again."));
+        return false;
+    }
+    m_spotlightPrefixes = next;
+    emit spotlightPrefixesChanged();
+    return true;
+}
+
+void Backend::resetSpotlightPrefixes() {
+    QFile::remove(m_directory + "/spotlight.json");
+    loadSpotlightPrefixes();
+}
+
+void Backend::openSpotlight() {
+    QProcess::startDetached(QStringLiteral("omarchy-shell"),
+                            {QStringLiteral("shell"), QStringLiteral("summon"), QStringLiteral("omagami.spotlight"), QStringLiteral("{}")});
 }
 
 void Backend::scheduleGlassApply() {
@@ -1892,6 +1998,7 @@ bool Backend::removeOmagami() {
     const QStringList dirsToRemove = {
         configRoot + QStringLiteral("/omarchy/plugins/omagami.bar"),
         configRoot + QStringLiteral("/omarchy/plugins/omagami.widget"),
+        configRoot + QStringLiteral("/omarchy/plugins/omagami.spotlight"),
         configRoot + QStringLiteral("/omarchy/plugins/luke.omagami"),
         configRoot + QStringLiteral("/omarchy/plugins/luke.omagami-widget"),
         localShare + QStringLiteral("/omagami"),

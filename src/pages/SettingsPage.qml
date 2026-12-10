@@ -10,6 +10,7 @@ ColumnLayout {
     id: settingsPage
     property alias mainShortcutEditor: mainShortcutEditor
     property alias searchShortcutEditor: searchShortcutEditor
+    property alias spotlightShortcutEditor: spotlightShortcutEditor
     spacing: window.cardSpacing
 
     // A new section starts at its top.
@@ -98,6 +99,123 @@ ColumnLayout {
                     recordButtonObjectName: "recordSearchShortcutButton"
                     recorderObjectName: "searchShortcutRecorder"
                     onApplyRequested: function(text) { backend.saveSearchShortcut(text) }
+                }
+
+                ShortcutEditorCard {
+                    id: spotlightShortcutEditor
+                    recorderId: "spotlight"
+                    title: qsTr("Spotlight shortcut")
+                    subtitle: qsTr("One search for apps and Omarchy, plus files, sums and emoji behind a prefix. On the Island it drops out of the island.")
+                    currentValue: backend.spotlightShortcut
+                    defaultValue: "Super+Period"
+                    placeholder: "Super+Period"
+                    allowClear: true
+                    fieldObjectName: "spotlightShortcutField"
+                    recordButtonObjectName: "recordSpotlightShortcutButton"
+                    recorderObjectName: "spotlightShortcutRecorder"
+                    onApplyRequested: function(text) { backend.saveSpotlightShortcut(text) }
+                }
+
+                // What a Spotlight search starts with to search one thing only.
+                SettingsCard {
+                    objectName: "spotlightPrefixesCard"
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            RelayLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Spotlight prefixes")
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                            }
+                            RelayLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Start a search with one of these to search only that. Leave one empty to turn it off.")
+                                font.pixelSize: 11
+                                color: window.subtleForeground
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        ActionButton {
+                            text: qsTr("Defaults")
+                            onClicked: backend.resetSpotlightPrefixes()
+                        }
+                        ActionButton {
+                            text: qsTr("Try it")
+                            onClicked: backend.openSpotlight()
+                        }
+                    }
+
+                    Repeater {
+                        model: [
+                            { source: "commands", title: qsTr("Omarchy actions"), hint: qsTr("Only the Omarchy menu") },
+                            { source: "files", title: qsTr("Files"), hint: qsTr("Files and folders in your home folder") },
+                            { source: "calc", title: qsTr("Calculator"), hint: qsTr("Sums and unit conversions") },
+                            { source: "emoji", title: qsTr("Emoji"), hint: qsTr("Types the emoji you pick") }
+                        ]
+                        delegate: RowLayout {
+                            id: prefixRow
+                            required property var modelData
+                            readonly property string saved: String(backend.spotlightPrefixes[modelData.source] || "")
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            TextField {
+                                id: prefixField
+                                objectName: "spotlightPrefix_" + prefixRow.modelData.source
+                                Accessible.name: qsTr("Prefix for %1").arg(prefixRow.modelData.title)
+                                implicitWidth: 52
+                                implicitHeight: 34
+                                horizontalAlignment: TextInput.AlignHCenter
+                                verticalAlignment: TextInput.AlignVCenter
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                                color: theme.foreground
+                                maximumLength: 3
+                                selectByMouse: true
+                                text: prefixRow.saved
+                                Connections {
+                                    target: backend
+                                    function onSpotlightPrefixesChanged() { prefixField.text = prefixRow.saved }
+                                }
+                                function commit() {
+                                    if (text.trim() === prefixRow.saved) return
+                                    if (!backend.setSpotlightPrefix(prefixRow.modelData.source, text)) text = prefixRow.saved
+                                }
+                                onAccepted: commit()
+                                onEditingFinished: commit()
+                                background: Rectangle {
+                                    radius: window.controlRadius
+                                    color: Qt.alpha(theme.background, theme.light ? 0.65 : 0.45)
+                                    border.width: 1
+                                    border.color: prefixField.activeFocus ? theme.accent : window.cardBorder
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+                                RelayLabel {
+                                    Layout.fillWidth: true
+                                    text: prefixRow.modelData.title
+                                    font.pixelSize: 13
+                                }
+                                RelayLabel {
+                                    Layout.fillWidth: true
+                                    text: prefixRow.saved
+                                        ? qsTr("%1. Type %2 first, like %2%3").arg(prefixRow.modelData.hint).arg(prefixRow.saved)
+                                            .arg(prefixRow.modelData.source === "calc" ? "12*7.5" : prefixRow.modelData.source === "emoji" ? "smile" : prefixRow.modelData.source === "files" ? "notes" : "theme")
+                                        : qsTr("%1. Off: no prefix").arg(prefixRow.modelData.hint)
+                                    font.pixelSize: 11
+                                    color: window.subtleForeground
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

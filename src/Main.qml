@@ -17,6 +17,7 @@ ApplicationWindow {
     property alias results: workspacesPage.results
     property alias mainShortcutEditor: settingsPage.mainShortcutEditor
     property alias searchShortcutEditor: settingsPage.searchShortcutEditor
+    property alias spotlightShortcutEditor: settingsPage.spotlightShortcutEditor
     property alias arrangementCanvas: displaysPage.arrangementCanvas
     property alias themeSearchField: themesPage.themeSearchField
     property alias discoverSearchField: themesPage.discoverSearchField
@@ -339,6 +340,7 @@ ApplicationWindow {
         settingsTab = (tabIndex >= 0 && tabIndex <= 3) ? tabIndex : 0
         mainShortcutEditor.syncFromBackend()
         searchShortcutEditor.syncFromBackend()
+        spotlightShortcutEditor.syncFromBackend()
         pages.currentIndex = 1
         if (settingsTab === 0)
             mainShortcutEditor.focusInput()
@@ -824,6 +826,7 @@ ApplicationWindow {
         }
         function onShortcutChanged() { mainShortcutEditor.syncFromBackend() }
         function onSearchShortcutChanged() { searchShortcutEditor.syncFromBackend() }
+        function onSpotlightShortcutChanged() { spotlightShortcutEditor.syncFromBackend() }
     }
 
     function switchSubTab(index) {
@@ -1943,6 +1946,7 @@ ApplicationWindow {
                 model: [
                     { keys: backend.shortcutParts(backend.shortcut), desc: qsTr("Open frame switcher"), chord: true },
                     { keys: backend.searchShortcut.length > 0 ? backend.shortcutParts(backend.searchShortcut) : [], desc: qsTr("Quick search shortcut"), chord: true },
+                    { keys: backend.spotlightShortcut.length > 0 ? backend.shortcutParts(backend.spotlightShortcut) : [], desc: qsTr("Spotlight"), chord: true },
                     { keys: ["F1"], desc: qsTr("Spaces"), chord: false },
                     { keys: ["F2"], desc: qsTr("Displays"), chord: false },
                     { keys: ["F3"], desc: qsTr("Desktop"), chord: false },

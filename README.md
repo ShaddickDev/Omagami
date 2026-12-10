@@ -163,6 +163,19 @@ A plugin that draws its own window (the Omarchy menu) can sit in the Island too.
 
 While held, the card draws no fill, border or dimming of its own; the Island is its background.
 
+## Spotlight
+
+Press `Super+Period` for one search field. It finds apps and anything in the Omarchy menu. Start a search with a prefix to search one thing only:
+
+| Prefix | Searches | Enter |
+| --- | --- | --- |
+| `>` | Only the Omarchy menu | Runs the action, or opens that menu |
+| `@` | Files and folders in your home folder | Opens it. `Shift+Enter` opens its folder |
+| `=` | Sums and unit conversions, like `12*7.5` or `30c in f` | Copies the answer |
+| `:` | Emoji | Types it into the app you were using |
+
+Sums and conversions are also answered without the `=` prefix. Change the shortcut and the prefixes under Settings → Shortcuts in the app; leave a prefix empty to turn that search off. On the Island, Spotlight drops out of the island at its width. On the other bars it floats in the middle of the screen and leaves the bar alone.
+
 ## Development
 
 The bar is QML in `share/shell-plugin`. The app is C++ and Qt Quick in `src`. The Hyprland plugin is in `hyprland`. The tests in `tests` run offscreen on every push.

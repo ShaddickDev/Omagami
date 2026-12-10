@@ -25,6 +25,8 @@ class Backend : public QObject {
     Q_PROPERTY(int totalFrameCount READ totalFrameCount NOTIFY resultsChanged)
     Q_PROPERTY(QString shortcut READ shortcut NOTIFY shortcutChanged)
     Q_PROPERTY(QString searchShortcut READ searchShortcut NOTIFY searchShortcutChanged)
+    Q_PROPERTY(QString spotlightShortcut READ spotlightShortcut NOTIFY spotlightShortcutChanged)
+    Q_PROPERTY(QVariantMap spotlightPrefixes READ spotlightPrefixes NOTIFY spotlightPrefixesChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
@@ -103,6 +105,8 @@ public:
     int totalFrameCount() const { return m_totalFrameCount; }
     QString shortcut() const { return m_shortcut; }
     QString searchShortcut() const { return m_searchShortcut; }
+    QString spotlightShortcut() const { return m_spotlightShortcut; }
+    QVariantMap spotlightPrefixes() const { return m_spotlightPrefixes; }
     QString error() const { return m_error; }
     bool busy() const { return m_busy; }
     bool enabled() const { return m_enabled; }
@@ -197,6 +201,10 @@ public:
     Q_INVOKABLE void activateDefaultBar();
     Q_INVOKABLE void saveShortcut(const QString &text);
     Q_INVOKABLE void saveSearchShortcut(const QString &text);
+    Q_INVOKABLE void saveSpotlightShortcut(const QString &text);
+    Q_INVOKABLE bool setSpotlightPrefix(const QString &source, const QString &prefix);
+    Q_INVOKABLE void resetSpotlightPrefixes();
+    Q_INVOKABLE void openSpotlight();
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void resetSettings();
     // Puts back what the last resetSettings() replaced (the Undo toast).
@@ -275,6 +283,8 @@ signals:
     void resultsChanged();
     void shortcutChanged();
     void searchShortcutChanged();
+    void spotlightShortcutChanged();
+    void spotlightPrefixesChanged();
     void errorChanged();
     void busyChanged();
     void enabledChanged();
@@ -316,6 +326,10 @@ private:
     void setError(const QString &error);
     void setBusy(bool busy);
     bool writePreference(const QString &name, const QByteArray &data);
+    void saveExtraShortcut(const QString &text, QString Backend::*member, const QString &file,
+                           const QString &bindDescription, void (Backend::*changed)(),
+                           const QString &otherExtra, const QString &otherName);
+    void loadSpotlightPrefixes();
     void applyEnabledState(bool enabled, bool synchronous);
     void stripOmagamiFromBar();
     QString m_pluginsDir;
@@ -341,6 +355,8 @@ private:
     QString m_hyprSocket;
     QString m_shortcut;
     QString m_searchShortcut;
+    QString m_spotlightShortcut;
+    QVariantMap m_spotlightPrefixes;
     QString m_query;
     QString m_error;
     QString m_modesDirectory;

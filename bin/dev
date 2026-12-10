@@ -25,6 +25,8 @@ else
   bin/build
 fi
 
+lua="$prefix/share/omagami/hyprland.lua"
+lua_before=$(sha256sum "$lua" 2>/dev/null | cut -d' ' -f1 || true)
 so_before=$(sha256sum "$plugin_so" 2>/dev/null | cut -d' ' -f1 || true)
 cmake --install build --prefix "$prefix" | grep -v "Up-to-date" || true
 so_after=$(sha256sum "$plugin_so" 2>/dev/null | cut -d' ' -f1 || true)
@@ -38,7 +40,7 @@ done
 # Bar plugins: the shell keeps stale QML on hot reload, so it restarts when
 # either changed.
 shell_changed=0
-for pair in "shell-plugin:omagami.bar" "shell-widget:omagami.widget"; do
+for pair in "shell-plugin:omagami.bar" "shell-widget:omagami.widget" "spotlight:omagami.spotlight"; do
   src=share/${pair%%:*}/
   dest=$config/omarchy/plugins/${pair#*:}/
   mkdir -p "$dest"
@@ -46,6 +48,12 @@ for pair in "shell-plugin:omagami.bar" "shell-widget:omagami.widget"; do
     shell_changed=1
   fi
 done
+
+# Spotlight has to be enabled in shell.json to be summoned.
+if ! grep -q '"omagami.spotlight"' "$config/omarchy/shell.json" 2>/dev/null; then
+  omarchy-shell -q shell rescanPlugins
+  omarchy plugin enable omagami.spotlight >/dev/null 2>&1 || true
+fi
 
 # The app (and its HUD daemon) restart on the new build. The Prism wallpaper
 # and its renders are the same program and keep running.
@@ -63,6 +71,11 @@ echo "Restarted the app."
 if (( shell_changed )); then
   omarchy restart shell >/dev/null 2>&1 || true
   echo "Restarted the shell (bar plugins changed)."
+fi
+
+# Bindings and layer rules: a plain reload is safe (unlike the plugin).
+if [[ $lua_before != "$(sha256sum "$lua" 2>/dev/null | cut -d' ' -f1)" ]]; then
+  hyprctl reload >/dev/null && echo "Reloaded Hyprland (bindings changed)."
 fi
 
 if [[ $so_before != "$so_after" ]]; then

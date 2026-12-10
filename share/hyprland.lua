@@ -51,6 +51,18 @@ local search_shortcut, search_chord = parse_shortcut(config .. "/omagami/search-
 if search_shortcut == shortcut then
   search_shortcut, search_chord = nil, nil
 end
+-- Spotlight: Super+Period until a shortcut is saved; an empty file means none.
+local spotlight_shortcut, spotlight_chord = "Super+Period", "SUPER + PERIOD"
+do
+  local spotlight_file = io.open(config .. "/omagami/spotlight-shortcut", "r")
+  if spotlight_file then
+    spotlight_file:close()
+    spotlight_shortcut, spotlight_chord = parse_shortcut(config .. "/omagami/spotlight-shortcut")
+  end
+end
+if spotlight_shortcut == shortcut or spotlight_shortcut == search_shortcut then
+  spotlight_shortcut, spotlight_chord = nil, nil
+end
 
 local state = os.getenv("XDG_STATE_HOME")
 if not state or state == "" then state = home .. "/.local/state" end
@@ -273,6 +285,10 @@ o.exec_on_start("omagami --background")
 
 if search_shortcut and search_chord then
   o.bind(search_chord, "Omagami Search", open_search)
+end
+
+if spotlight_shortcut and spotlight_chord then
+  o.bind(spotlight_chord, "Omagami Spotlight", { panel = "omagami.spotlight" })
 end
 
 o.window("^omagami$", {
@@ -614,7 +630,7 @@ function o.omagami_apply_glass()
   -- Launcher & App Grid: scrim-alpha = 0.0 + ignore_alpha = 0.12 blurs ONLY the card, never around it.
   hl.layer_rule({
     name = "omagami-launcher-glass",
-    match = { namespace = "^(omarchy-menu|omarchy-dock-apps)$" },
+    match = { namespace = "^(omarchy-menu|omarchy-dock-apps|omagami-spotlight)$" },
     blur = blur_on,
     ignore_alpha = 0.12,
     no_anim = true,

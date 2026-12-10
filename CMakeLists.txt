@@ -34,6 +34,10 @@ if(OMAGAMI_BUILD_TESTS)
   add_executable(omagami_tests tests/omagami_tests.cpp src/resources.qrc)
   target_link_libraries(omagami_tests PRIVATE omagami_core Qt6::Test)
   add_test(NAME omagami_tests COMMAND omagami_tests)
+  find_program(NODE_EXECUTABLE node)
+  if(NODE_EXECUTABLE)
+    add_test(NAME spotlight_model COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/spotlight.test.js)
+  endif()
   set_tests_properties(omagami_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 endif()
 
@@ -51,6 +55,7 @@ install(FILES share/icons/papercraft/omagami.svg.tpl DESTINATION ${CMAKE_INSTALL
 install(FILES share/icons/arcade/omagami.svg.tpl DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami/icons/arcade)
 install(DIRECTORY share/shell-plugin DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
 install(DIRECTORY share/shell-widget DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
+install(DIRECTORY share/spotlight DESTINATION ${CMAKE_INSTALL_DATADIR}/omagami)
 install(CODE "
   set(_hicolor \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps/omagami.svg\")
   if(NOT IS_SYMLINK \"\${_hicolor}\")

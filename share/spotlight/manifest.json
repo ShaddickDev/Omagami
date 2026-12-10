@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "omagami.spotlight",
+  "name": "Omagami Spotlight",
+  "version": "1.0.0",
+  "author": "Omagami",
+  "license": "MIT",
+  "description": "One search field for apps, Omarchy actions, files, sums and emoji. Drops out of the Omagami Island.",
+  "kinds": [
+    "menu"
+  ],
+  "entryPoints": {
+    "menu": "Spotlight.qml"
+  }
+}
