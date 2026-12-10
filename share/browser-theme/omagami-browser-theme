@@ -9,9 +9,15 @@
 # Omarchy's managed BrowserThemeColor (color.json) only seeds Chrome's own
 # palette, and while it is set Chrome refuses any theme. So, while on, this
 # builds a theme extension from the colours, signs it with its own key, and
-# has the browsers force-install it by policy; color.json goes. Two slots take
-# turns, so each change is a new extension the running browser swaps in at
-# once (a policy refresh never re-checks an extension's version).
+# has the browsers force-install it by policy; color.json goes.
+#
+# It is always the same extension, given a new version on every change, so
+# the browser updates it in place. An update to the theme already in use is
+# applied silently, where a new theme extension shows an "Installed theme"
+# bar each time. The policy points at one of two identical update manifests,
+# switching between them on every change: a changed forcelist makes the
+# browser check every extension for updates at once, which picks the new
+# version up.
 #
 # Off removes the policy; Omarchy's omarchy-theme-set-browser writes its
 # color.json back (the caller runs it).
@@ -78,13 +84,23 @@ done
 
 install -d -m 0755 -o root -g root "$STATE"
 
-# The slot not in use now gets the new theme.
-current=$(cat "$STATE/slot" 2>/dev/null || echo b)
-[[ $current == a ]] && slot=b || slot=a
-key_file=$STATE/key-$slot.pem
+# One key, so one extension id for good. An install from the days of two
+# slots keeps the key of the theme the browser has now, so even the first
+# change after the switch is an update.
+key_file=$STATE/key.pem
 if [[ ! -f $key_file ]]; then
-  (umask 077 && openssl genrsa -out "$key_file" 2048 2>/dev/null)
+  previous=$(cat "$STATE/slot" 2>/dev/null || true)
+  if [[ ( $previous == a || $previous == b ) && -f $STATE/key-$previous.pem ]]; then
+    mv -f "$STATE/key-$previous.pem" "$key_file"
+  else
+    (umask 077 && openssl genrsa -out "$key_file" 2048 2>/dev/null)
+  fi
 fi
+rm -f -- "$STATE"/key-a.pem "$STATE"/key-b.pem "$STATE"/a.crx "$STATE"/b.crx "$STATE"/slot
+
+# The update manifest the policy names this time: the other one from last time.
+current=$(cat "$STATE/nudge" 2>/dev/null || echo b)
+[[ $current == a ]] && nudge=b || nudge=a
 
 color_args=()
 for key in "${KEYS[@]}"; do
@@ -93,11 +109,11 @@ done
 
 # Builds the signed CRX3: a zip of manifest.json, wrapped in the CRX3 header
 # (public key, SHA-256 RSA signature, the extension id), as Chrome packs it.
-crx_id=$(python3 -I - "$key_file" "$STATE/$slot.crx" "${color_args[@]}" <<'PY'
+crx_id=$(python3 -I - "$key_file" "$STATE/theme.crx" "file://$STATE/a.xml" "${color_args[@]}" <<'PY'
 import hashlib, io, json, struct, subprocess, sys, tempfile, time, zipfile
 
-key_file, out = sys.argv[1], sys.argv[2]
-colors = dict(a.split("=", 1) for a in sys.argv[3:])
+key_file, out, update_url = sys.argv[1], sys.argv[2], sys.argv[3]
+colors = dict(a.split("=", 1) for a in sys.argv[4:])
 rgb = lambda h: [int(h[i:i + 2], 16) for i in (0, 2, 4)]
 
 theme = {k: rgb(v) for k, v in colors.items()}
@@ -109,9 +125,11 @@ manifest = {
     "manifest_version": 3,
     "name": "Omagami Theme",
     "description": "The current Omarchy theme's colours, kept in step by Omagami.",
-    # A fresh version each time, so a slot reused later still counts as new
+    # A fresh version each time, so the browser takes it as an update
     # (each part of a version stops at 65535).
     "version": "1.%d.%d" % divmod(int(time.time()) // 2 % (65536 * 65536), 65536),
+    # Where the browser looks for the next version.
+    "update_url": update_url,
     "theme": {"colors": theme},
 }
 
@@ -153,28 +171,31 @@ print("".join(chr(ord("a") + (b >> 4)) + chr(ord("a") + (b & 15)) for b in crx_i
 PY
 )
 read -r id version <<< "$crx_id"
-chmod 0644 "$STATE/$slot.crx.new"
-mv -f "$STATE/$slot.crx.new" "$STATE/$slot.crx"
+chmod 0644 "$STATE/theme.crx.new"
+mv -f "$STATE/theme.crx.new" "$STATE/theme.crx"
 
-cat > "$STATE/$slot.xml.new" <<EOF
+# Both update manifests say the same; only which one the policy names changes.
+for manifest in a b; do
+  cat > "$STATE/$manifest.xml.new" <<EOF
 <?xml version='1.0' encoding='UTF-8'?>
 <gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
   <app appid='$id'>
-    <updatecheck codebase='file://$STATE/$slot.crx' version='$version' />
+    <updatecheck codebase='file://$STATE/theme.crx' version='$version' />
   </app>
 </gupdate>
 EOF
-chmod 0644 "$STATE/$slot.xml.new"
-mv -f "$STATE/$slot.xml.new" "$STATE/$slot.xml"
+  chmod 0644 "$STATE/$manifest.xml.new"
+  mv -f "$STATE/$manifest.xml.new" "$STATE/$manifest.xml"
+done
 
 while read -r d; do
   staged=$(mktemp)
   printf '{"ExtensionInstallForcelist": ["%s;file://%s/%s.xml"], "BrowserColorScheme": "device"}\n' \
-    "$id" "$STATE" "$slot" > "$staged"
+    "$id" "$STATE" "$nudge" > "$staged"
   install -m 0644 -o root -g root -T "$staged" "$d/omagami-theme.json"
   rm -f "$staged"
   # Omarchy's seed colour would block the theme.
   rm -f -- "$d/color.json"
 done < <(policy_dirs)
 
-echo "$slot" > "$STATE/slot"
+echo "$nudge" > "$STATE/nudge"
