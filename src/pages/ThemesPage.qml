@@ -757,34 +757,18 @@ ColumnLayout {
                 ViewSizePicker { Layout.alignment: Qt.AlignVCenter }
             }
 
-            // Installed theme gallery grid
-            Flickable {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                contentWidth: width
-                contentHeight: themeGrid.implicitHeight + 6
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            // One theme's card, shared by the galleries below.
+            Component {
+                id: themeCardComponent
 
-                GridLayout {
-                    id: themeGrid
-                    width: parent.width - 4
-                    columns: window.galleryColumns
-                    columnSpacing: 10
-                    rowSpacing: 10
-
-                    Repeater {
-                        model: (!window.titlebarPopup && pages.currentIndex === 4) ? window.filteredThemes : []
-
-                        delegate: Rectangle {
+                        Rectangle {
                             id: themeCard
                             required property var modelData
                             readonly property bool isApplying: backend.themeBusySlug === modelData.slug
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             // The preview keeps its shape at every tile size.
-                            implicitHeight: Math.round((themeGrid.width - themeGrid.columnSpacing * (themeGrid.columns - 1)) / themeGrid.columns * 0.48) + 56
+                            implicitHeight: parent ? Math.round((parent.width - parent.columnSpacing * (parent.columns - 1)) / parent.columns * 0.48) + 56 : 160
                             radius: window.cardRadius
                             color: modelData.active
                                 ? Qt.alpha(theme.accent, 0.14)
@@ -1012,8 +996,119 @@ ColumnLayout {
                                 }
                             }
                         }
+            }
+
+            // Installed themes, in groups: yours, then the ones Omarchy
+            // ships, then any built-in ones set aside, ready to put back.
+            Flickable {
+                id: installedGallery
+                objectName: "installedGallery"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: width
+                contentHeight: galleryCol.implicitHeight + 6
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                readonly property bool shown: !window.titlebarPopup && pages.currentIndex === 4
+                readonly property var yours: shown ? window.filteredThemes.filter(t => t.source !== "stock") : []
+                readonly property var builtIn: shown ? window.filteredThemes.filter(t => t.source === "stock") : []
+                readonly property var setAside: shown ? backend.themes.filter(t => t.hidden) : []
+
+                ColumnLayout {
+                    id: galleryCol
+                    width: parent.width - 4
+                    spacing: 10
+
+                    RelayLabel {
+                        visible: installedGallery.yours.length > 0
+                        text: qsTr("Your themes")
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: window.subtleForeground
+                    }
+                    GridLayout {
+                        id: themeGrid
+                        objectName: "yourThemesGrid"
+                        Layout.fillWidth: true
+                        columns: window.galleryColumns
+                        columnSpacing: 10
+                        rowSpacing: 10
+                        Repeater { model: installedGallery.yours; delegate: themeCardComponent }
+                    }
+
+                    RelayLabel {
+                        visible: installedGallery.builtIn.length > 0
+                        Layout.topMargin: installedGallery.yours.length > 0 ? 8 : 0
+                        text: qsTr("Built into Omarchy")
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: window.subtleForeground
+                    }
+                    GridLayout {
+                        objectName: "builtInThemesGrid"
+                        Layout.fillWidth: true
+                        columns: window.galleryColumns
+                        columnSpacing: 10
+                        rowSpacing: 10
+                        Repeater { model: installedGallery.builtIn; delegate: themeCardComponent }
+                    }
+
+                    RelayLabel {
+                        visible: installedGallery.setAside.length > 0
+                        Layout.topMargin: 8
+                        text: qsTr("Removed")
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        color: window.subtleForeground
+                    }
+                    Flow {
+                        objectName: "removedThemes"
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Repeater {
+                            model: installedGallery.setAside
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: removedRow.implicitWidth + 16
+                                height: 40
+                                radius: window.uiRadius
+                                color: window.cardFill
+                                border.width: 1
+                                border.color: window.cardBorder
+                                RowLayout {
+                                    id: removedRow
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: 8
+                                    spacing: 8
+                                    Rectangle {
+                                        width: 14
+                                        height: 14
+                                        radius: 7
+                                        color: modelData.accent
+                                        border.width: 2
+                                        border.color: modelData.background
+                                    }
+                                    RelayLabel {
+                                        text: modelData.name
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                    ActionButton {
+                                        ghost: true
+                                        text: qsTr("Install again")
+                                        buttonHeight: 26
+                                        leftPadding: 8
+                                        rightPadding: 8
+                                        onClicked: backend.restoreTheme(modelData.slug)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+
 
                 RelayLabel {
                     visible: window.filteredThemes.length === 0

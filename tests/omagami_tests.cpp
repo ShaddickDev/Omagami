@@ -1996,7 +1996,8 @@ private slots:
             }
             QCOMPARE(everforest.value("active").toBool(), true);
             QCOMPARE(everforest.value("source").toString(), QString("stock"));
-            QCOMPARE(everforest.value("removable").toBool(), false);
+            // Built-in themes can be set aside, but not while in use.
+            QCOMPARE(everforest.value("removable").toBool(), true);
             QCOMPARE(everforest.value("hasIntro").toBool(), true);
             QCOMPARE(everforest.value("hasLoop").toBool(), true);
             QCOMPARE(latte.value("light").toBool(), true);
@@ -2013,10 +2014,25 @@ private slots:
             QCOMPARE(backend.themeAnimationMode(), QString("off"));
             QVERIFY(QFileInfo::exists(dir.path() + "/toggles/background-intros-off"));
 
-            // Validation guards
+            // Validation guards: the theme in use can't be removed
             backend.removeTheme("everforest");
             QVERIFY(!backend.error().isEmpty());
             backend.clearError();
+
+            // A built-in theme is hidden, not deleted, and comes back
+            const auto hiddenOf = [&backend](const QString &slug) {
+                for (const auto &v : backend.themes())
+                    if (v.toMap().value("slug").toString() == slug)
+                        return v.toMap().value("hidden").toBool();
+                return false;
+            };
+            backend.removeTheme("catppuccin-latte");
+            QVERIFY(backend.error().isEmpty());
+            QVERIFY(hiddenOf("catppuccin-latte"));
+            backend.restoreTheme("catppuccin-latte");
+            QVERIFY(!hiddenOf("catppuccin-latte"));
+            backend.removeTheme("catppuccin-latte");
+            QVERIFY(hiddenOf("catppuccin-latte"));
             backend.installTheme("javascript:alert(1)");
             QVERIFY(!backend.error().isEmpty());
         }
@@ -2024,6 +2040,13 @@ private slots:
         // Persistence across reload
         Backend reloaded(dir.path());
         QCOMPARE(reloaded.themeAnimationMode(), QString("off"));
+        {
+            bool stillHidden = false;
+            for (const auto &v : reloaded.themes())
+                if (v.toMap().value("slug").toString() == "catppuccin-latte")
+                    stillHidden = v.toMap().value("hidden").toBool();
+            QVERIFY(stillHidden);
+        }
         reloaded.setThemeAnimationMode("all");
         QCOMPARE(reloaded.themeAnimationMode(), QString("all"));
         QVERIFY(!QFileInfo::exists(dir.path() + "/toggles/background-intros-off"));

@@ -1287,6 +1287,12 @@ void Backend::loadSettings() {
     const auto size = obj.value("windowSize").toString();
     if (size == "compact" || size == "standard" || size == "spacious")
         m_windowSize = size;
+    m_hiddenThemes.clear();
+    for (const auto &v : obj.value("hiddenThemes").toArray()) {
+        const QString slug = v.toString();
+        if (isValidThemeSlug(slug) && !m_hiddenThemes.contains(slug))
+            m_hiddenThemes.append(slug);
+    }
     const auto gallery = obj.value("galleryView").toString();
     if (gallery == "large" || gallery == "medium" || gallery == "small")
         m_galleryView = gallery;
@@ -1334,6 +1340,7 @@ bool Backend::saveSettings() {
         {"borderStrength", m_borderStrength},
         {"windowSize", m_windowSize},
         {"galleryView", m_galleryView},
+        {"hiddenThemes", QJsonArray::fromStringList(m_hiddenThemes)},
         {"motion", m_motion},
         {"animations", animations()},
         {"showWorkspacesInSearch", m_showWorkspacesInSearch},
@@ -2695,6 +2702,7 @@ void Backend::resetSettings() {
     m_borderStrength = -1;
     m_windowSize = QStringLiteral("standard");
     m_galleryView = QStringLiteral("medium");
+    m_hiddenThemes.clear();
     m_motion = QStringLiteral("full");
     m_showWorkspacesInSearch = true;
     m_showAppSubtitle = true;
@@ -4622,7 +4630,9 @@ void Backend::refreshThemes() {
             {"slug", slug},
             {"name", prettyThemeName(slug)},
             {"source", source},
-            {"removable", source == QLatin1String("custom")},
+            // Built-in themes can be set aside too, and put back later.
+            {"removable", source == QLatin1String("custom") || source == QLatin1String("stock")},
+            {"hidden", source == QLatin1String("stock") && m_hiddenThemes.contains(slug)},
             {"light", palette.light},
             {"background", bg.name(QColor::HexRgb)},
             {"foreground", fg.name(QColor::HexRgb)},
@@ -5233,21 +5243,45 @@ void Backend::fetchThemeCatalog(bool forceRefresh) {
     });
 }
 
+void Backend::restoreTheme(const QString &slug) {
+    if (!m_hiddenThemes.removeAll(slug))
+        return;
+    saveSettings();
+    refreshThemes();
+}
+
 void Backend::removeTheme(const QString &slug) {
     if (!isValidThemeSlug(slug)) {
         setError(tr("That theme name isn't valid. Pick the theme from the list instead."));
         return;
     }
     bool removable = false;
+    QString source;
     for (const auto &v : m_themes) {
         const auto m = v.toMap();
         if (m.value("slug").toString() == slug) {
             removable = m.value("removable").toBool();
+            source = m.value("source").toString();
             break;
         }
     }
     if (!removable) {
-        setError(tr("Built-in themes come with Omarchy and can't be removed."));
+        setError(tr("This theme can't be removed."));
+        return;
+    }
+    // A built-in theme ships with Omarchy, so it's set aside rather than
+    // deleted, ready to be put back.
+    if (source == QLatin1String("stock")) {
+        if (slug == m_currentTheme) {
+            setError(tr("Switch to another theme before removing this one."));
+            return;
+        }
+        if (!m_hiddenThemes.contains(slug)) {
+            m_hiddenThemes.append(slug);
+            saveSettings();
+        }
+        setError({});
+        refreshThemes();
         return;
     }
     if (!m_themeBusySlug.isEmpty())

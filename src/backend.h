@@ -275,6 +275,8 @@ public:
     Q_INVOKABLE void installTheme(const QString &gitUrl);
     Q_INVOKABLE void installCatalogTheme(const QString &slug, const QString &gitUrl);
     Q_INVOKABLE void removeTheme(const QString &slug);
+    // Puts back a built-in theme that was set aside.
+    Q_INVOKABLE void restoreTheme(const QString &slug);
     Q_INVOKABLE void fetchThemeCatalog(bool forceRefresh = false);
     // Wallhaven (wallhaven.cc): search with every sorting the API offers, and
     // keep downloads in the current theme's user backgrounds folder, where
@@ -479,6 +481,8 @@ private:
     int m_borderStrength = -1;
     QString m_windowSize = QStringLiteral("standard");
     QString m_galleryView = QStringLiteral("medium");
+    // Built-in themes set aside: they ship with Omarchy, so they are hidden, not deleted.
+    QStringList m_hiddenThemes;
     QString m_motion = QStringLiteral("full");
     QHash<QString, QByteArray> m_resetSnapshot;
     bool m_showWorkspacesInSearch = true;

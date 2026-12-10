@@ -711,7 +711,7 @@ ApplicationWindow {
     readonly property var filteredThemes: {
         const q = themeQuery.trim().toLowerCase()
         return backend.themes.filter(t => {
-            if (t.slug === pendingRemoveThemeSlug)
+            if (t.slug === pendingRemoveThemeSlug || t.hidden)
                 return false
             if (themeFilter === "dark" && t.light)
                 return false
