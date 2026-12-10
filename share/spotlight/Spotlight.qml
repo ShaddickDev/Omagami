@@ -363,7 +363,8 @@ Item {
   // ---- doing it ----
   function activate(index, alternate) {
     var row = root.results[index]
-    if (!row || row.kind === "info") return
+    // Enter always finishes: nothing to run just closes, unless files are still coming.
+    if (!row || row.kind === "info") { if (!root.filesSearching) root.dismiss(); return }
     if (row.kind === "hint") {
       field.text = row.prefix
       field.cursorPosition = field.text.length
@@ -670,6 +671,7 @@ Item {
                 root.selectedIndex = row.index
               }
               onClicked: function(mouse) {
+                if (!root.selectable(row.index)) return
                 root.selectedIndex = row.index
                 root.activate(row.index, !!(mouse.modifiers & Qt.ShiftModifier))
                 field.forceActiveFocus()
