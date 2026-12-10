@@ -486,6 +486,11 @@ Item {
       if (out.indexOf(ccTileDefault[j]) === -1) out.push(ccTileDefault[j])
     return out
   }
+  // Set from root: the tile that asks is rebuilt as soon as the order changes.
+  function ccSetTiles(order) {
+    ccLocalTiles = order
+    ccSaveOption("tileOrder", order)
+  }
   function ccSaveOption(key, value) {
     if (!shell || typeof shell.mutateShellConfig !== "function") return
     shell.mutateShellConfig(function(config) {
@@ -730,13 +735,28 @@ Item {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-      onClicked: cct.activated()
+      // Dragging a few pixels, or holding still a moment, picks it up;
+      // a plain click still clicks.
+      preventStealing: true
+      property real pressX: 0
+      property real pressY: 0
+      property bool carried: false
+      onPressed: function(m) { pressX = m.x; pressY = m.y; carried = false }
+      onClicked: if (!carried) cct.activated()
       pressAndHoldInterval: root.ccHoldMs
       onPressAndHold: function(m) {
-        if (cct.carry) { cct.carrying = true; cct.carryStart(m.x, m.y) }
+        if (cct.carrying) return
+        if (cct.carry) { carried = true; cct.carrying = true; cct.carryStart(m.x, m.y) }
         else root.ccHold(cctArea, m)
       }
       onPositionChanged: function(m) {
+        if (pressed && cct.carry && !cct.carrying
+            && Math.abs(m.x - pressX) + Math.abs(m.y - pressY) > 6) {
+          carried = true
+          cct.carrying = true
+          // (lifted)
+          cct.carryStart(pressX, pressY)
+        }
         if (cct.carrying) cct.carryMove(m.x, m.y)
         else root.ccMove(cctArea, m)
       }
@@ -858,14 +878,29 @@ Item {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: root.ccDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-      onClicked: ccr.activated()
+      // Dragging a few pixels, or holding still a moment, picks it up;
+      // a plain click still clicks.
+      preventStealing: true
+      property real pressX: 0
+      property real pressY: 0
+      property bool carried: false
+      onPressed: function(m) { pressX = m.x; pressY = m.y; carried = false }
+      onClicked: if (!carried) ccr.activated()
       pressAndHoldInterval: root.ccHoldMs
       onPressAndHold: function(m) {
-        if (ccr.carry) { ccr.carrying = true; root.hideTooltip(ccr); ccr.carryStart(m.x, m.y) }
+        if (ccr.carrying) return
+        if (ccr.carry) { carried = true; ccr.carrying = true; root.hideTooltip(ccr); ccr.carryStart(m.x, m.y) }
         else if (ccr.holdable) root.ccHold(ccrArea, m)
         else ccr.activated()
       }
       onPositionChanged: function(m) {
+        if (pressed && ccr.carry && !ccr.carrying
+            && Math.abs(m.x - pressX) + Math.abs(m.y - pressY) > 6) {
+          carried = true
+          ccr.carrying = true
+          root.hideTooltip(ccr)
+          ccr.carryStart(pressX, pressY)
+        }
         if (ccr.carrying) ccr.carryMove(m.x, m.y)
         else root.ccMove(ccrArea, m)
       }
@@ -3577,11 +3612,8 @@ Item {
                         var from = tileGrid.carried, to = tileGrid.carryTo
                         tileGrid.carried = -1
                         root.ccCarrying = false
-                        if (from >= 0 && to >= 0 && to !== from) {
-                          var order = root.ccMoved(root.ccTileOrder, from, to)
-                          root.ccLocalTiles = order
-                          root.ccSaveOption("tileOrder", order)
-                        }
+                        if (from >= 0 && to >= 0 && to !== from)
+                          root.ccSetTiles(root.ccMoved(root.ccTileOrder, from, to))
                       }
                     }
                   }
