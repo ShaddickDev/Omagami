@@ -1595,20 +1595,45 @@ namespace {
 // put aside and the island's brought in (or a starting one); coming out, the
 // other way round. Everything that arranges bar.layout then works on
 // whichever is showing.
-QJsonObject defaultIslandLayout() {
+// A first Island starts with the essentials, plus the system tray, and
+// carries every other widget from the bar into the tray's drawer, so no
+// plugin is lost (or switched off by the shell) on the way in.
+QJsonObject defaultIslandLayout(const QJsonObject &barLayout) {
     auto list = [](std::initializer_list<const char *> ids) {
         QJsonArray a;
         for (const char *id : ids)
             a.append(QJsonObject{{"id", QString::fromLatin1(id)}});
         return a;
     };
+    // Shown on the Island already, or stood in for: the Prism mark opens the
+    // menu, the clock opens the weather.
+    static const QSet<QString> covered = {
+        QStringLiteral("omagami.bar"), QStringLiteral("omagami.widget"),
+        QStringLiteral("omarchy.workspaces"), QStringLiteral("omarchy.clock"),
+        QStringLiteral("omarchy.weather"), QStringLiteral("omarchy.menu"),
+        QStringLiteral("omarchy.tray"), QStringLiteral("omarchy.audio"),
+        QStringLiteral("omarchy.network"), QStringLiteral("omarchy.power"),
+    };
+    QJsonArray drawer;
+    QSet<QString> carried;
+    for (const char *section : {"left", "centerBegin", "center", "centerEnd", "right", "tray"}) {
+        for (const auto &entry : barLayout.value(QString::fromLatin1(section)).toArray()) {
+            QString id = entry.isString() ? entry.toString() : entry.toObject().value(QStringLiteral("id")).toString();
+            if (!id.contains(QLatin1Char('.')))
+                id.prepend(QStringLiteral("omarchy."));
+            if (id.isEmpty() || covered.contains(id) || id.endsWith(QStringLiteral(".menu")) || carried.contains(id))
+                continue;
+            carried.insert(id);
+            drawer.append(entry);
+        }
+    }
     return QJsonObject{
         {"left", list({"omagami.bar", "omarchy.workspaces"})},
         {"centerBegin", QJsonArray()},
         {"center", list({"omarchy.clock"})},
         {"centerEnd", QJsonArray()},
-        {"right", list({"omarchy.audio", "omarchy.network", "omarchy.power"})},
-        {"tray", QJsonArray()},
+        {"right", list({"omarchy.tray", "omarchy.audio", "omarchy.network", "omarchy.power"})},
+        {"tray", drawer},
     };
 }
 
@@ -1617,7 +1642,7 @@ void enterIslandLayout(QJsonObject &bar) {
         return;
     bar.insert("barLayout", bar.value("layout"));
     const QJsonObject island = bar.value("islandLayout").toObject();
-    bar.insert("layout", island.isEmpty() ? defaultIslandLayout() : island);
+    bar.insert("layout", island.isEmpty() ? defaultIslandLayout(bar.value("barLayout").toObject()) : island);
     bar.remove("islandLayout");
     bar.insert("variant", QStringLiteral("island"));
 }

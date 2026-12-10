@@ -1629,6 +1629,35 @@ private slots:
         QCoreApplication::removeTranslator(&translator);
     }
 
+    void firstIslandCarriesTheBarsWidgetsIntoTheTrayDrawer() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/shell.json", R"({
+            "version": 1,
+            "bar": { "id": "omarchy.bar", "layout": {
+                "left": [{"id":"luke.menu"},{"id":"omarchy.workspaces"}],
+                "center": [{"id":"omarchy.clock"},{"id":"omarchy.weather"}],
+                "right": [{"id":"omarchy.tray"},{"id":"vendor.vpn","mode":"x"},{"id":"omarchy.agents"},{"id":"omarchy.audio"}],
+                "tray": [{"id":"superwhisper.panel"}]
+            } }
+        })"));
+        {
+            Backend backend(dir.path());
+            backend.activateIslandBar();
+        }
+        QFile f(dir.path() + "/shell.json");
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject bar = QJsonDocument::fromJson(f.readAll()).object().value("bar").toObject();
+        const QJsonObject layout = bar.value("layout").toObject();
+        QCOMPARE(bar.value("variant").toString(), QString("island"));
+        QStringList right, drawer;
+        for (const auto &v : layout.value("right").toArray()) right << v.toObject().value("id").toString();
+        for (const auto &v : layout.value("tray").toArray()) drawer << v.toObject().value("id").toString();
+        QCOMPARE(right, QStringList({"omarchy.tray", "omarchy.audio", "omarchy.network", "omarchy.power"}));
+        QCOMPARE(drawer, QStringList({"vendor.vpn", "omarchy.agents", "superwhisper.panel"}));
+        // Its settings come along.
+        QCOMPARE(layout.value("tray").toArray().at(0).toObject().value("mode").toString(), QString("x"));
+    }
+
     void blurSettingsSyncLauncherAndAllowCompactBarWidth() {
         QTemporaryDir dir;
         QVERIFY(write(dir.path() + "/colors.toml", "background = \"#202020\"\naccent = \"#a06020\"\n"));
