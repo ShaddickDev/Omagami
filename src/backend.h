@@ -42,6 +42,10 @@ class Backend : public QObject {
     // "island" when the Omagami bar runs as the Island, else "".
     Q_PROPERTY(QString barVariant READ barVariant NOTIFY monitorsChanged)
     Q_PROPERTY(QVariantMap dock READ dock NOTIFY monitorsChanged)
+    // Colours from the wallpaper: "off", "omagami" (Omagami's own parts) or "system" (everything).
+    Q_PROPERTY(QString wallpaperColors READ wallpaperColors NOTIFY wallpaperColorsChanged)
+    Q_PROPERTY(QString wallpaperColorsPending READ wallpaperColorsPending NOTIFY wallpaperColorsChanged)
+    Q_PROPERTY(bool matugenInstalled READ matugenInstalled NOTIFY wallpaperColorsChanged)
     // The Island's own options: unfold ("hover"/"click"), card, activity.
     Q_PROPERTY(QVariantMap islandOptions READ islandOptions NOTIFY monitorsChanged)
     Q_PROPERTY(int previewSeconds READ previewSeconds NOTIFY previewChanged)
@@ -122,6 +126,9 @@ public:
     bool barsSynced() const { return m_barsSynced; }
     QString barVariant() const { return m_barVariant; }
     QVariantMap dock() const { return m_dock; }
+    QString wallpaperColors() const { return m_wallpaperColors; }
+    QString wallpaperColorsPending() const { return m_wallpaperColorsPending; }
+    bool matugenInstalled() const { return m_matugenInstalled; }
     QVariantMap islandOptions() const { return m_islandOptions; }
     int previewSeconds() const { return m_previewSeconds; }
     bool previewActive() const { return m_previewSeconds > 0; }
@@ -256,6 +263,7 @@ public:
     // Empty monitorName: every display. Otherwise that display alone.
     Q_INVOKABLE void setDockSetting(const QString &key, const QString &value, const QString &monitorName = QString());
     Q_INVOKABLE void syncDockToAll(const QString &monitorName);
+    Q_INVOKABLE void setWallpaperColors(const QString &mode);
     Q_INVOKABLE void refreshCurrentTheme();
     Q_INVOKABLE void installTheme(const QString &gitUrl);
     Q_INVOKABLE void installCatalogTheme(const QString &slug, const QString &gitUrl);
@@ -301,6 +309,7 @@ signals:
     void switched();
     void workspacesChanged();
     void monitorsChanged();
+    void wallpaperColorsChanged();
     void previewChanged();
     void overlayOpened();
     void workspaceSwitched();
@@ -381,6 +390,13 @@ private:
     QString m_currentThemeNameFile;
     QString m_currentBackgroundLink;
     QString m_introsOffFile;
+    QString m_wallColorsModeFile;
+    QString m_wallColorsScript;
+    QString m_wallColorsOursFile;
+    QString m_wallpaperColors = QStringLiteral("off");
+    QString m_wallpaperColorsPending;
+    bool m_matugenInstalled = false;
+    void readWallpaperColors();
     QString m_catalogCacheFile;
     QByteArray m_catalogRawJson;
     QVariantList m_catalogThemes;

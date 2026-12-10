@@ -28,10 +28,6 @@
     "one": "%n område",
     "other": "%n områder"
   },
-  "%n wallpapers": {
-    "one": "%n baggrund",
-    "other": "%n baggrunde"
-  },
   "+ press a key…": "+ tryk på en tast…",
   "+%1 auto-placed": "+%1 auto-placeret",
   "1 frame": "1 vindue",
@@ -255,7 +251,6 @@
   "Open frame switcher": "Åbn vinduesskifter",
   "Open on wallhaven.cc": "Åbn på wallhaven.cc",
   "Open the frame switcher and cycle frames": "Åbn vinduesskifteren og skift mellem vinduer",
-  "Opens the frame switcher": "Åbner vinduesskifteren",
   "Optional shortcut to open all-space search directly": "Valgfri genvej til direkte søgning på alle arbejdsområder",
   "Overlay": "Overlejring",
   "Pages": "Sider",

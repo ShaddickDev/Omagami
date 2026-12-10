@@ -46,11 +46,11 @@ Item {
   }
 
   // ---- looks: the menu's surface, so themes that style the menu style this ----
-  readonly property color background: Commons.Color.menu.background
-  readonly property color foreground: Commons.Color.menu.text
-  readonly property color selectedBackground: Commons.Color.menu.selectedBackground
-  readonly property color selectedText: Commons.Color.menu.selectedText
-  readonly property var borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, Math.max(1, Style.space(2)))
+  readonly property color background: Tone.menu.background
+  readonly property color foreground: Tone.menu.text
+  readonly property color selectedBackground: Tone.menu.selectedBackground
+  readonly property color selectedText: Tone.menu.selectedText
+  readonly property var borderSpec: Border.surfaceSpec("menu", "border", Tone.menu.border, Math.max(1, Style.space(2)))
   readonly property string fontFamily: Style.font.menuFamily
   readonly property int contentMargin: Style.spacing.panelPadding
   readonly property int fieldHeight: Math.max(Style.space(44), Style.font.heading + Style.spacing.controlPaddingY * 2)

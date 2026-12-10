@@ -1,0 +1,227 @@
+#!/bin/bash
+# Wallpaper colours: a palette made by Matugen from the wallpaper on screen.
+#
+#   omagami-wallpaper-colors set off|omagami|system [--keep-matugen]
+#   omagami-wallpaper-colors sync [--force]     remake the palette if the wallpaper changed
+#   omagami-wallpaper-colors status             prints the mode, and "matugen" if it is installed
+#
+# omagami  Only Omagami takes the colours: the app, the bar, the dock and
+#          Spotlight read ~/.local/state/omagami/wallpaper-colors.toml.
+# system   Everything takes them: Omagami builds an Omarchy theme, "Omagami
+#          Wallpaper", from the palette and the wallpapers of the theme you
+#          were using, and switches to it. Choosing another theme turns this
+#          off; turning it off goes back to the theme you were using.
+#
+# Matugen is installed the first time it's needed. If Omagami installed it,
+# turning wallpaper colours off removes it again. Both ask for your password,
+# so the app runs `set` in a terminal when either is due.
+set -uo pipefail
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/omagami"
+dir="$state/wallpaper-colors"
+published="$state/wallpaper-colors.toml"
+modefile="$state/wallpaper-colors.mode"
+theme_slug=omagami-wallpaper
+theme_dir="$HOME/.config/omarchy/themes/$theme_slug"
+current="$HOME/.local/state/omarchy/current"
+
+mkdir -p "$dir"
+
+mode() { cat "$modefile" 2>/dev/null || echo off; }
+have_matugen() { command -v matugen >/dev/null 2>&1; }
+current_theme() { cat "$current/theme.name" 2>/dev/null; }
+wallpaper() { readlink -f "$current/background" 2>/dev/null; }
+is_video() { [[ ${1,,} =~ \.(mp4|m4v|mov|webm|mkv|avi)$ ]]; }
+
+install_matugen() {
+  have_matugen && return 0
+  echo "Wallpaper colours need Matugen, which makes a palette from an image."
+  if omarchy-pkg-add matugen && have_matugen; then
+    touch "$dir/installed-matugen"
+    return 0
+  fi
+  echo "Matugen wasn't installed, so wallpaper colours stay off." >&2
+  return 1
+}
+
+remove_matugen() {
+  [[ -f $dir/installed-matugen ]] || return 0
+  have_matugen || { rm -f "$dir/installed-matugen"; return 0; }
+  echo "Removing Matugen, which Omagami installed for wallpaper colours."
+  omarchy-pkg-drop matugen && rm -f "$dir/installed-matugen"
+}
+
+# Writes an Omarchy colors.toml for the image to $2.
+generate() {
+  local image=$1 out=$2 scheme=dark work
+  [[ -f $current/theme/light.mode ]] && scheme=light
+  work=$(mktemp -d)
+  cat >"$work/colors.toml" <<'TPL'
+accent = "{{colors.primary.default.hex}}"
+cursor = "{{colors.primary.default.hex}}"
+foreground = "{{colors.on_surface.default.hex}}"
+background = "{{colors.surface.default.hex}}"
+selection_foreground = "{{colors.on_primary_container.default.hex}}"
+selection_background = "{{colors.primary_container.default.hex}}"
+color0 = "{{colors.surface_container_high.default.hex}}"
+color1 = "{{colors.error.default.hex}}"
+color2 = "{{colors.tertiary.default.hex}}"
+color3 = "{{colors.secondary.default.hex}}"
+color4 = "{{colors.primary.default.hex}}"
+color5 = "{{colors.inverse_primary.default.hex}}"
+color6 = "{{colors.secondary_fixed_dim.default.hex}}"
+color7 = "{{colors.on_surface_variant.default.hex}}"
+color8 = "{{colors.outline.default.hex}}"
+color9 = "{{colors.error.default.hex}}"
+color10 = "{{colors.tertiary_fixed.default.hex}}"
+color11 = "{{colors.secondary_fixed.default.hex}}"
+color12 = "{{colors.primary_fixed.default.hex}}"
+color13 = "{{colors.primary_fixed_dim.default.hex}}"
+color14 = "{{colors.on_secondary_container.default.hex}}"
+color15 = "{{colors.on_surface.default.hex}}"
+TPL
+  cat >"$work/config.toml" <<EOF
+[config]
+
+[templates.omarchy]
+input_path = "$work/colors.toml"
+output_path = "$work/out.toml"
+EOF
+  # The first colour Matugen finds, without asking which.
+  timeout 60 matugen image "$image" -c "$work/config.toml" -m "$scheme" --source-color-index 0 </dev/null >/dev/null 2>&1 ||
+    timeout 60 matugen image "$image" -c "$work/config.toml" -m "$scheme" </dev/null >/dev/null 2>&1
+  if grep -q '^background = "#[0-9A-Fa-f]\{6\}"' "$work/out.toml" 2>/dev/null; then
+    cp "$work/out.toml" "$out.tmp" && mv "$out.tmp" "$out"
+    [[ $scheme == light ]] && touch "$dir/light" || rm -f "$dir/light"
+    rm -rf "$work"
+    return 0
+  fi
+  rm -rf "$work"
+  echo "Matugen couldn't read $image." >&2
+  return 1
+}
+
+# Links every wallpaper of a theme into the generated theme, so wallpaper
+# cycling still goes through them.
+link_backgrounds() {
+  local from=$1 src f
+  rm -rf "$theme_dir/backgrounds"
+  mkdir -p "$theme_dir/backgrounds"
+  for src in "${OMARCHY_PATH:-/usr/share/omarchy}/themes/$from/backgrounds" \
+             "/usr/share/omarchy/themes/$from/backgrounds" \
+             "$HOME/.config/omarchy/themes/$from/backgrounds" \
+             "$HOME/.config/omarchy/backgrounds/$from"; do
+    [[ -d $src ]] || continue
+    for f in "$src"/*; do
+      [[ -f $f ]] || continue
+      ln -sfn "$(readlink -f "$f")" "$theme_dir/backgrounds/$(basename "$f")"
+    done
+  done
+  # At least the wallpaper on screen, or Omarchy would draw one for the theme.
+  local on_screen
+  on_screen=$(wallpaper)
+  if [[ -f $on_screen && ! -e $theme_dir/backgrounds/$(basename "$on_screen") ]]; then
+    ln -sfn "$on_screen" "$theme_dir/backgrounds/$(basename "$on_screen")"
+  fi
+}
+
+apply_system() {
+  local switch=$1
+  mkdir -p "$theme_dir"
+  cp "$dir/colors.toml" "$theme_dir/colors.toml"
+  [[ -f $dir/light ]] && touch "$theme_dir/light.mode" || rm -f "$theme_dir/light.mode"
+  [[ $switch == first ]] && link_backgrounds "$(cat "$dir/previous-theme")"
+  # The wallpaper on screen stays: only the colours change.
+  OMARCHY_THEME_SKIP_BACKGROUND=1 omarchy-theme-set "$theme_slug" >/dev/null 2>&1
+}
+
+sync() {
+  local force=${1:-} m image
+  m=$(mode)
+  [[ $m == off ]] && return 0
+  have_matugen || return 0
+
+  # Someone chose another theme while everything followed the wallpaper:
+  # that choice wins.
+  if [[ $m == system && -f $dir/applied && $(current_theme) != "$theme_slug" ]]; then
+    rm -f "$modefile"
+    rm -f "$dir/applied" "$dir/previous-theme" "$dir/source"
+    rm -rf "$theme_dir"
+    return 0
+  fi
+
+  image=$(wallpaper)
+  [[ -f $image ]] || return 0
+  if [[ $force != --force && $(cat "$dir/source" 2>/dev/null) == "$image" ]]; then
+    return 0
+  fi
+  # Remembered even when no palette comes of it (a video, an unreadable
+  # image), so the bar's check doesn't try it again every few seconds.
+  printf '%s\n' "$image" >"$dir/source"
+  is_video "$image" && return 0
+  generate "$image" "$dir/colors.toml" || return 1
+
+  if [[ $m == omagami ]]; then
+    cp "$dir/colors.toml" "$published.tmp" && mv "$published.tmp" "$published"
+  else
+    rm -f "$published"
+    if [[ -f $dir/applied ]]; then
+      apply_system again
+    else
+      apply_system first
+      touch "$dir/applied"
+    fi
+  fi
+}
+
+set_mode() {
+  local want=$1 was
+  was=$(mode)
+  case $want in off | omagami | system) ;; *) echo "Unknown mode: $want" >&2; return 2 ;; esac
+
+  if [[ $want != off ]]; then
+    install_matugen || return 1
+  fi
+
+  # Leaving system: go back to the theme in use before. The new mode is
+  # written first, so the theme hook this switch runs leaves it alone.
+  if [[ $was == system && $want != system && -f $dir/applied ]]; then
+    local back
+    back=$(cat "$dir/previous-theme" 2>/dev/null)
+    rm -f "$dir/applied" "$dir/previous-theme"
+    if [[ $want == off ]]; then rm -f "$modefile"; else echo "$want" >"$modefile"; fi
+    if [[ -n $back && $(current_theme) == "$theme_slug" ]]; then
+      omarchy-theme-set "$back" >/dev/null 2>&1
+    fi
+    rm -rf "$theme_dir"
+  fi
+  if [[ $want == system && $was != system ]]; then
+    local now
+    now=$(current_theme)
+    [[ $now == "$theme_slug" ]] || printf '%s\n' "$now" >"$dir/previous-theme"
+  fi
+
+  rm -f "$published" "$dir/source"
+  if [[ $want == off ]]; then
+    rm -f "$modefile" "$dir/colors.toml" "$dir/light"
+    [[ ${2:-} == --keep-matugen ]] || remove_matugen
+    return 0
+  fi
+  echo "$want" >"$modefile"
+  sync --force
+}
+
+case ${1:-} in
+  set) set_mode "${2:-}" "${3:-}" ;;
+  sync) sync "${2:-}" ;;
+  status)
+    printf '%s' "$(mode)"
+    have_matugen && printf ' matugen'
+    [[ -f $dir/installed-matugen ]] && printf ' ours'
+    echo
+    ;;
+  *)
+    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+    ;;
+esac

@@ -222,7 +222,7 @@ Item {
         if (keep.gap !== undefined) keep.panel.gap = keep.gap
         if (keep.margin !== undefined) keep.panel.margin = keep.margin
         if (keep.contentWidth !== undefined) keep.panel.contentWidth = keep.contentWidth
-        if (keep.card) keep.card.color = Qt.binding(function() { return Commons.Color.popups.background })
+        if (keep.card) keep.card.color = Qt.binding(function() { return Tone.popups.background })
       } catch (e) {}
     }
     islandAdopted = []
@@ -455,7 +455,7 @@ Item {
     implicitHeight: compact ? 36 : 50
     implicitWidth: compact ? 44 : 72
     radius: 12
-    color: on ? Commons.Color.accent
+    color: on ? Tone.accent
       : (tileArea.containsMouse ? Util.alpha(root.barForeground, 0.16) : Util.alpha(root.barForeground, 0.08))
     Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
     scale: tileArea.pressed ? Ix.pressScale : 1
@@ -468,7 +468,7 @@ Item {
         text: tile.glyph
         font.family: root.fontFamily
         font.pixelSize: 16
-        color: tile.on ? Commons.Color.bar.background : root.barForeground
+        color: tile.on ? Tone.bar.background : root.barForeground
       }
       Text {
         visible: !tile.compact
@@ -479,7 +479,7 @@ Item {
         text: tile.label
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
-        color: tile.on ? Commons.Color.bar.background : Util.alpha(root.barForeground, 0.8)
+        color: tile.on ? Tone.bar.background : Util.alpha(root.barForeground, 0.8)
       }
     }
     MouseArea {
@@ -818,14 +818,14 @@ Item {
         implicitWidth: 36
         implicitHeight: 36
         radius: 18
-        color: cct.on ? Commons.Color.accent : Util.alpha(root.barForeground, 0.10)
+        color: cct.on ? Tone.accent : Util.alpha(root.barForeground, 0.10)
         Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
         Text {
           anchors.centerIn: parent
           text: cct.glyph
           font.family: root.fontFamily
           font.pixelSize: 17
-          color: cct.on ? Commons.Color.bar.background : root.barForeground
+          color: cct.on ? Tone.bar.background : root.barForeground
         }
       }
       ColumnLayout {
@@ -903,14 +903,14 @@ Item {
       width: 18
       height: 18
       radius: 9
-      color: ccr.badge === "+" ? Commons.Color.accent : Util.alpha(root.barForeground, 0.85)
+      color: ccr.badge === "+" ? Tone.accent : Util.alpha(root.barForeground, 0.85)
       Text {
         anchors.centerIn: parent
         text: ccr.badge
         font.family: root.fontFamily
         font.pixelSize: 13
         font.weight: Font.Bold
-        color: Commons.Color.bar.background
+        color: Tone.bar.background
       }
     }
     MouseArea {
@@ -1204,11 +1204,11 @@ Item {
     return isFinite(v) ? Math.max(0.0, Math.min(0.5, v / 100.0)) : 0.15
   }
 
-  property color foreground: Commons.Color.bar.text
-  property color barForeground: Commons.Color.bar.text
-  property color background: Commons.Color.bar.background
-  property color urgent: Commons.Color.bar.active
-  readonly property color accentColor: Commons.Color.accent
+  property color foreground: Tone.bar.text
+  property color barForeground: Tone.bar.text
+  property color background: Tone.bar.background
+  property color urgent: Tone.bar.active
+  readonly property color accentColor: Tone.accent
   readonly property color glassBackground: {
     var t = omagamiGlass ? omagamiAccentTint : 0.0
     var r = background.r * (1.0 - t) + accentColor.r * t
@@ -2521,7 +2521,7 @@ Item {
       readonly property real anchorH: anchorItem === slotHost ? slotHost.height : anchorItem.height
       visible: opacity > 0
       opacity: slotHost.panelOpen && !slotHost.isDragSource ? 0.9 : 0
-      color: Commons.Color.accent
+      color: Tone.accent
       radius: Math.min(width, height) / 2
       width: root.vertical ? Style.space(2) : Math.max(Style.space(10), Math.min(anchorW - Style.space(6), Style.space(18)))
       height: root.vertical ? Math.max(Style.space(10), Math.min(anchorH - Style.space(6), Style.space(18))) : Style.space(2)
@@ -3067,7 +3067,7 @@ Item {
       border.width: !root.island && (root.barStyle === "pill" || root.glassy || root.widthPercent < 100) && !root.transparent ? 1 : 0
       border.color: root.glassy && root.omagamiGlass && root.omagamiAccentTint > 0
         ? Util.alpha(root.accentColor, 0.22 + root.omagamiAccentTint * 0.45)
-        : Util.alpha(Commons.Color.bar.text, root.glassy ? 0.18 : 0.14)
+        : Util.alpha(Tone.bar.text, root.glassy ? 0.18 : 0.14)
 
       // The Island's size and place already move with islandT (and its own
       // drag): a second animation here lags behind the first, so on the
@@ -3402,7 +3402,7 @@ Item {
               property real level: 0.35
               readonly property real len: Math.max(islandLevel.barW, islandActivity.art * level)
               radius: islandLevel.barW / 2
-              color: Commons.Color.accent
+              color: Tone.accent
               x: root.vertical ? Math.round((islandLevel.width - len) / 2) : index * (islandLevel.barW + islandLevel.gap)
               y: root.vertical ? index * (islandLevel.barW + islandLevel.gap) : Math.round((islandLevel.height - len) / 2)
               width: root.vertical ? len : islandLevel.barW
@@ -3503,9 +3503,9 @@ Item {
                   width: parent.width
                   height: parent.height
                   radius: 18
-                  color: Util.alpha(Commons.Color.accent, 0.08)
+                  color: Util.alpha(Tone.accent, 0.08)
                   border.width: 1.5
-                  border.color: Util.alpha(Commons.Color.accent, 0.85)
+                  border.color: Util.alpha(Tone.accent, 0.85)
                 }
                 transform: Scale {
                   origin.x: ccBlock.width / 2
@@ -3585,7 +3585,7 @@ Item {
                           width: parent.width * Math.max(0, Math.min(1, islandProgress.pos / Math.max(1, islandProgress.len)))
                           height: parent.height
                           radius: 2
-                          color: Commons.Color.accent
+                          color: Tone.accent
                         }
                         // Mpris reports position only when asked.
                         Timer {
@@ -3625,7 +3625,7 @@ Item {
                         Rectangle {
                           anchors.fill: parent
                           radius: width / 2
-                          color: islandControl.big ? Commons.Color.accent
+                          color: islandControl.big ? Tone.accent
                             : (controlArea.containsMouse ? Util.alpha(root.barForeground, Ix.selected * 0.6) : "transparent")
                           Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
                         }
@@ -3634,7 +3634,7 @@ Item {
                           text: islandControl.big ? (islandCardZone.playing ? "\u{F03E4}" : "\u{F040A}") : islandControl.modelData.glyph
                           font.family: root.fontFamily
                           font.pixelSize: islandControl.big ? 18 : 16
-                          color: islandControl.big ? Commons.Color.bar.background : root.barForeground
+                          color: islandControl.big ? Tone.bar.background : root.barForeground
                         }
                         MouseArea {
                           id: controlArea
@@ -3700,7 +3700,7 @@ Item {
                       Behavior on x { enabled: !gridTile.isCarried; NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
                       Behavior on y { enabled: !gridTile.isCarried; NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
                       border.width: isCarried ? 1.5 : 0
-                      border.color: Util.alpha(Commons.Color.accent, 0.85)
+                      border.color: Util.alpha(Tone.accent, 0.85)
                       carry: true
                       glyph: modelData === "wifi" ? (root.ccWifiOn ? "\u{F05A9}" : "\u{F05AA}")
                         : modelData === "bluetooth" ? (root.ccBtOn ? "\u{F00AF}" : "\u{F00B2}")
@@ -3775,7 +3775,7 @@ Item {
                       width: Math.max(parent.height, parent.width * volPill.level)
                       height: parent.height
                       radius: height / 2
-                      color: root.islandSinkMuted ? Util.alpha(root.barForeground, 0.35) : Commons.Color.accent
+                      color: root.islandSinkMuted ? Util.alpha(root.barForeground, 0.35) : Tone.accent
                       Behavior on width { enabled: !volArea.pressed; NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
                     }
                     Text {
@@ -3784,7 +3784,7 @@ Item {
                       text: root.islandSinkMuted || root.islandVolume <= 0 ? "\u{F075F}" : (root.islandVolume < 0.5 ? "\u{F057F}" : "\u{F057E}")
                       font.family: root.fontFamily
                       font.pixelSize: 17
-                      color: root.islandSinkMuted ? root.barForeground : Commons.Color.bar.background
+                      color: root.islandSinkMuted ? root.barForeground : Tone.bar.background
                     }
                     Text {
                       anchors.verticalCenter: parent.verticalCenter
@@ -3794,7 +3794,7 @@ Item {
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
                       font.weight: Font.DemiBold
-                      color: volPill.level > 0.9 && !root.islandSinkMuted ? Commons.Color.bar.background : Util.alpha(root.barForeground, 0.8)
+                      color: volPill.level > 0.9 && !root.islandSinkMuted ? Tone.bar.background : Util.alpha(root.barForeground, 0.8)
                     }
                     MouseArea {
                       id: volArea
@@ -3875,7 +3875,7 @@ Item {
                         carry: true
                         scale: actionSlot.isCarried ? 1.12 : 1
                         border.width: actionSlot.isCarried ? 1.5 : 0
-                        border.color: Util.alpha(Commons.Color.accent, 0.85)
+                        border.color: Util.alpha(Tone.accent, 0.85)
                         glyph: actionSlot.act ? actionSlot.act.glyph : ""
                         label: actionSlot.act ? actionSlot.act.label : ""
                         onActivated: root.ccRunAction(actionSlot.modelData)
@@ -3935,7 +3935,7 @@ Item {
                       implicitWidth: doneLabel.implicitWidth + Style.space(20)
                       implicitHeight: 28
                       radius: 14
-                      color: doneArea.containsMouse ? Util.alpha(Commons.Color.accent, 0.85) : Commons.Color.accent
+                      color: doneArea.containsMouse ? Util.alpha(Tone.accent, 0.85) : Tone.accent
                       Text {
                         id: doneLabel
                         anchors.centerIn: parent
@@ -3943,7 +3943,7 @@ Item {
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.caption
                         font.weight: Font.DemiBold
-                        color: Commons.Color.bar.background
+                        color: Tone.bar.background
                       }
                       MouseArea {
                         id: doneArea
@@ -4152,7 +4152,7 @@ Item {
                   text: islandTimeZone.sky ? islandTimeZone.sky.glyph : ""
                   font.family: root.fontFamily
                   font.pixelSize: 28
-                  color: Commons.Color.accent
+                  color: Tone.accent
                 }
                 ColumnLayout {
                   spacing: 0
@@ -4285,7 +4285,7 @@ Item {
                       height: width
                       radius: width / 2
                       visible: parent.today
-                      color: Commons.Color.accent
+                      color: Tone.accent
                     }
                     Text {
                       anchors.centerIn: parent
@@ -4293,7 +4293,7 @@ Item {
                       font.family: root.fontFamily
                       font.pixelSize: Math.max(Style.font.caption, Math.round(islandTimeBody.cell * 0.42))
                       font.weight: parent.today ? Font.DemiBold : Font.Normal
-                      color: parent.today ? Commons.Color.bar.background
+                      color: parent.today ? Tone.bar.background
                         : (parent.index % 7 >= 5 ? Util.alpha(root.barForeground, 0.55) : root.barForeground)
                     }
                   }
@@ -4362,7 +4362,7 @@ Item {
               implicitWidth: 44
               implicitHeight: 44
               radius: 10
-              color: islandNoteZone.n && islandNoteZone.n.urgent ? Util.alpha(Commons.Color.urgent, 0.28) : Util.alpha(root.barForeground, 0.12)
+              color: islandNoteZone.n && islandNoteZone.n.urgent ? Util.alpha(Tone.urgent, 0.28) : Util.alpha(root.barForeground, 0.12)
               readonly property string picture: {
                 var n = islandNoteZone.n
                 if (!n) return ""
@@ -4417,7 +4417,7 @@ Item {
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
                   font.weight: Font.DemiBold
-                  color: Commons.Color.accent
+                  color: Tone.accent
                 }
               }
               Text {
@@ -4454,7 +4454,7 @@ Item {
                 implicitWidth: Math.min(120, deedText.implicitWidth + Style.space(18))
                 implicitHeight: 28
                 radius: 14
-                color: deedArea.containsMouse ? Util.alpha(Commons.Color.accent, 0.32) : Util.alpha(Commons.Color.accent, 0.18)
+                color: deedArea.containsMouse ? Util.alpha(Tone.accent, 0.32) : Util.alpha(Tone.accent, 0.18)
                 Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
                 Text {
                   id: deedText
@@ -4547,7 +4547,7 @@ Item {
         width: indW
         height: indH
         radius: 1
-        color: Commons.Color.accent
+        color: Tone.accent
 
         Behavior on x { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
         Behavior on y { enabled: dropIndicator.animatePos; NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
@@ -4636,9 +4636,9 @@ Item {
         implicitWidth: tipLabel.implicitWidth + Style.space(14)
         implicitHeight: tipLabel.implicitHeight + Style.space(8)
         radius: Math.min(Style.space(4), Style.cornerRadius)
-        color: Commons.Color.tooltip ? Commons.Color.tooltip.background : Commons.Color.popups.background
+        color: Tone.tooltip ? Tone.tooltip.background : Tone.popups.background
         border.width: 1
-        border.color: Commons.Color.tooltip ? Commons.Color.tooltip.border : Commons.Color.popups.border
+        border.color: Tone.tooltip ? Tone.tooltip.border : Tone.popups.border
 
         Text {
           id: tipLabel
@@ -4647,7 +4647,7 @@ Item {
           textFormat: Text.PlainText
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
-          color: Commons.Color.tooltip ? Commons.Color.tooltip.text : Commons.Color.popups.text
+          color: Tone.tooltip ? Tone.tooltip.text : Tone.popups.text
         }
       }
     }
@@ -4696,9 +4696,9 @@ Item {
       width: vert ? thick : (root.island ? islandLen : parent.width - inset * 2)
       height: vert ? (root.island ? islandLen : parent.height - inset * 2) : thick
       radius: root.island ? thick / 2 : Math.min(Style.space(8), Style.cornerRadius)
-      color: Util.alpha(Commons.Color.accent, 0.16)
+      color: Util.alpha(Tone.accent, 0.16)
       border.width: 2
-      border.color: Util.alpha(Commons.Color.accent, 0.8)
+      border.color: Util.alpha(Tone.accent, 0.8)
       Behavior on x { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
       Behavior on y { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
       Behavior on width { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
@@ -4720,11 +4720,11 @@ Item {
       Rectangle {
         anchors.fill: parent
         radius: Math.min(Style.space(6), Style.cornerRadius)
-        color: Util.alpha(Commons.Color.bar.background, root.transparent ? 0.55 : 0.88)
+        color: Util.alpha(Tone.bar.background, root.transparent ? 0.55 : 0.88)
         border.width: 1
         border.color: root.dragRemoveArmed
-          ? Util.alpha(Commons.Color.urgent, 0.8)
-          : Util.alpha(Commons.Color.accent, 0.72)
+          ? Util.alpha(Tone.urgent, 0.8)
+          : Util.alpha(Tone.accent, 0.72)
       }
 
       Image {

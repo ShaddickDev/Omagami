@@ -49,6 +49,38 @@ Item {
     return Number(p.percent)
   }
 
+  // Wallpaper colours: while they're on, a new wallpaper gets a new palette.
+  // A wallpaper change has no hook, so the link is checked every few seconds,
+  // and only while the setting is on.
+  property bool wallColorsOn: false
+  FileView {
+    path: root.stateHome + "/omagami"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: wallColorsMode.reload()
+  }
+  FileView {
+    id: wallColorsMode
+    path: root.stateHome + "/omagami/wallpaper-colors.mode"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.wallColorsOn = text().trim() === "omagami" || text().trim() === "system"
+    onLoadFailed: root.wallColorsOn = false
+  }
+  Timer {
+    interval: 3000
+    repeat: true
+    running: root.wallColorsOn
+    onTriggered: if (!wallColorsSync.running) wallColorsSync.running = true
+  }
+  Process {
+    id: wallColorsSync
+    command: ["sh", "-c", "s=\"$1/omagami/wallpaper-colors\"; w=$(readlink -f \"$1/omarchy/current/background\"); "
+      + "[ \"$w\" = \"$(cat \"$s/source\" 2>/dev/null)\" ] || exec \"$HOME/.local/share/omagami/omagami-wallpaper-colors\" sync",
+      "--", root.stateHome]
+  }
+
   FileView {
     id: togglesDirWatch
     path: root.stateHome + "/omarchy/toggles"

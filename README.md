@@ -98,6 +98,8 @@ The rail on the left lists the pages. The open page's sections fold out beneath 
 
 **Sections from the keyboard.** In Desktop, `Ctrl+1` to `Ctrl+7` open Installed, Discover, Wallpapers, Bar, Dock, Glass and Behavior. In Settings, `Ctrl+1` and `Ctrl+2` open Shortcuts and Advanced.
 
+**Wallpaper colours.** In Desktop → Theme, under the wallpapers, choose where colours from the wallpaper go. **Omagami** recolours Omagami's app, bar, dock and Spotlight only. **Everything** builds an Omarchy theme called Omagami Wallpaper from the wallpaper and switches to it, so every themed app follows. The colours change with the wallpaper. Choosing another theme turns Everything off, and turning it off puts back the theme you had. The colours are made by [Matugen](https://github.com/InioX/matugen). Turning this on installs Matugen if it's missing. Turning it off removes Matugen, but only if Omagami installed it. Both steps ask for your password in a terminal.
+
 **Browsers in your theme's colours (optional).** Chrome, Chromium, Edge and Brave can take the theme's exact colours. This needs a browser policy, which only an administrator can set, so it's off until you run `sudo ~/.local/share/omagami/browser-theme/install-browser-theme` once. Run it again with `--remove` to take it away.
 
 ### Outside the app

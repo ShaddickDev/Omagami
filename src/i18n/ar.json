@@ -40,14 +40,6 @@
     "many": "%n مساحة",
     "other": "%n مساحة"
   },
-  "%n wallpapers": {
-    "zero": "لا خلفيات",
-    "one": "خلفية واحدة",
-    "two": "خلفيتان",
-    "few": "%n خلفيات",
-    "many": "%n خلفية",
-    "other": "%n خلفية"
-  },
   "+ press a key…": "+ اضغط مفتاحًا…",
   "+%1 auto-placed": "+%1 تلقائيًا",
   "1 frame": "نافذة واحدة",
@@ -271,7 +263,6 @@
   "Open frame switcher": "فتح مبدّل النوافذ",
   "Open on wallhaven.cc": "افتح في wallhaven.cc",
   "Open the frame switcher and cycle frames": "فتح مبدّل النوافذ والتنقل بينها",
-  "Opens the frame switcher": "يفتح مبدّل النوافذ",
   "Optional shortcut to open all-space search directly": "اختصار اختياري لفتح البحث في جميع مساحات العمل مباشرة",
   "Overlay": "تراكب",
   "Pages": "الصفحات",

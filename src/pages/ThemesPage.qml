@@ -676,6 +676,57 @@ ColumnLayout {
                             }
                         }
                     }
+
+                    // Colours from the wallpaper, made by Matugen.
+                    RowLayout {
+                        objectName: "wallpaperColorsRow"
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        spacing: 12
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            RelayLabel {
+                                text: qsTr("Wallpaper colours")
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                            }
+                            RelayLabel {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                font.pixelSize: 11
+                                color: window.subtleForeground
+                                text: {
+                                    const p = backend.wallpaperColorsPending
+                                    if (p.length > 0 && p !== "off" && !backend.matugenInstalled)
+                                        return qsTr("Installing Matugen in the terminal. It asks for your password.")
+                                    if (p === "off" && backend.matugenInstalled)
+                                        return qsTr("Removing Matugen in the terminal. It asks for your password.")
+                                    if (p.length > 0)
+                                        return qsTr("Making colours from the wallpaper…")
+                                    const m = backend.wallpaperColors
+                                    return m === "omagami" ? qsTr("Omagami's app, bar, dock and Spotlight take their colours from the wallpaper.")
+                                        : m === "system" ? qsTr("Every app takes its colours from the wallpaper, through the Omagami Wallpaper theme.")
+                                        : qsTr("Colours from the wallpaper, for Omagami only or for everything. Turning this on installs Matugen.")
+                                }
+                            }
+                        }
+
+                        DetentPicker {
+                            name: qsTr("Wallpaper colours")
+                            objectName: "wallpaperColorsPicker"
+                            implicitWidth: 252
+                            enabled: backend.wallpaperColorsPending.length === 0
+                            currentId: backend.wallpaperColorsPending.length > 0 ? backend.wallpaperColorsPending : backend.wallpaperColors
+                            items: [
+                                { key: "off", label: qsTr("Off") },
+                                { key: "omagami", label: qsTr("Omagami") },
+                                { key: "system", label: qsTr("Everything") }
+                            ]
+                            onPicked: function(value) { backend.setWallpaperColors(value) }
+                        }
+                    }
                 }
             }
 

@@ -234,7 +234,7 @@ Item {
     WlrLayershell.namespace: "omarchy-dock-apps"
     Rectangle {
       anchors.fill: parent
-      color: Commons.Color.menu.scrim
+      color: Tone.menu.scrim
       opacity: root.dragging ? 0 : 1
 
       Behavior on opacity {
@@ -258,8 +258,8 @@ Item {
       height: root.cardHeight
       anchors.centerIn: parent
       radius: Style.cornerRadius
-      color: Commons.Color.menu.background
-      borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, root.borderWidth)
+      color: Tone.menu.background
+      borderSpec: Border.surfaceSpec("menu", "border", Tone.menu.border, root.borderWidth)
       padding: root.contentMargin
       opacity: root.dragging ? 0 : 1
 
@@ -282,11 +282,11 @@ Item {
         z: 10
         message: Commons.I18n.t("common.uninstallConfirm").arg(root.uninstallEntry && root.appLibrary ? root.appLibrary.entryName(root.uninstallEntry) : "")
         confirmText: Commons.I18n.t("common.uninstall")
-        background: Commons.Color.menu.background
-        foreground: Commons.Color.menu.text
-        scrim: Commons.Color.menu.scrim
-        selectedBackground: Commons.Color.menu.selectedBackground
-        selectedText: Commons.Color.menu.selectedText
+        background: Tone.menu.background
+        foreground: Tone.menu.text
+        scrim: Tone.menu.scrim
+        selectedBackground: Tone.menu.selectedBackground
+        selectedText: Tone.menu.selectedText
         fontFamily: Style.font.menuFamily
         cornerRadius: Style.cornerRadius
         onCanceled: root.cancelUninstall()
@@ -345,7 +345,7 @@ Item {
           width: parent.width - root.cellGutter * 2
           height: root.headerHeight
           radius: Style.cornerRadius
-          color: Util.alpha(Commons.Color.menu.text, 0.06)
+          color: Util.alpha(Tone.menu.text, 0.06)
 
           Text {
             anchors.left: parent.left
@@ -355,7 +355,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: root.filterText || Commons.I18n.t("dock.searchApps")
-            color: Commons.Color.menu.text
+            color: Tone.menu.text
             opacity: root.filterText ? 1 : 0.58
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.heading
@@ -473,7 +473,7 @@ Item {
                 width: root.iconSize
                 height: root.iconSize
                 sourceComponent: OmagamiEmblem {
-                  ink: Commons.Color.menu.text
+                  ink: Tone.menu.text
                   animating: root.visible
                   hovered: cellMouse.containsMouse && !root.dragging
                 }
@@ -485,7 +485,7 @@ Item {
                 width: Math.min(cell.width - root.cellGutter * 2, label.contentWidth + Style.spacing.md * 2)
                 height: label.contentHeight + Style.spacing.xs * 2
                 radius: Style.cornerRadius
-                color: cell.selected ? Commons.Color.menu.selectedBackground : "transparent"
+                color: cell.selected ? Tone.menu.selectedBackground : "transparent"
               }
 
               Text {
@@ -496,7 +496,7 @@ Item {
                 width: parent.width - (root.cellGutter + Style.spacing.md) * 2
                 textFormat: Text.PlainText
                 text: root.appLibrary ? root.appLibrary.entryName(cell.modelData) : ""
-                color: cell.selected ? Commons.Color.menu.selectedText : Commons.Color.menu.text
+                color: cell.selected ? Tone.menu.selectedText : Tone.menu.text
                 font.family: Style.font.menuFamily
                 font.pixelSize: Style.font.body
                 horizontalAlignment: Text.AlignHCenter
@@ -515,7 +515,7 @@ Item {
                 visible: cell.selected
                 textFormat: Text.PlainText
                 text: root.appLibrary ? root.appLibrary.version(cell.modelData) : ""
-                color: Commons.Color.menu.text
+                color: Tone.menu.text
                 opacity: 0.58
                 font.family: Style.font.menuFamily
                 font.pixelSize: Style.font.caption
@@ -573,7 +573,7 @@ Item {
             visible: root.apps.length === 0
             textFormat: Text.PlainText
             text: Commons.I18n.t("dock.noAppsMatch").arg(root.filterText)
-            color: Commons.Color.menu.text
+            color: Tone.menu.text
             opacity: 0.7
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
@@ -618,8 +618,8 @@ Item {
         : Math.min(root.menuPoint.x, panel.width - width - Style.gapsOut)
       y: Math.min(root.menuPoint.y, panel.height - height - Style.gapsOut)
       radius: Style.cornerRadius
-      color: Commons.Color.popups.background
-      borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
+      color: Tone.popups.background
+      borderSpec: Border.surfaceSpec("popups", "border", Tone.popups.border, Style.normalBorderWidth)
       padding: Style.spacing.sm
 
       MouseArea {
@@ -678,7 +678,7 @@ Item {
       anchors.leftMargin: Style.spacing.controlPaddingX
       textFormat: Text.PlainText
       text: row.text
-      color: Commons.Color.popups.text
+      color: Tone.popups.text
       font.family: Style.font.family
       font.pixelSize: Style.font.body
     }

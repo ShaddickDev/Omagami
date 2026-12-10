@@ -59,8 +59,8 @@ BarWidget {
   readonly property string homeDir: Quickshell.env("HOME")
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (homeDir + "/.local/state")
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")
-  readonly property color fg: bar ? bar.barForeground : Commons.Color.bar.text
-  readonly property color accent: bar ? bar.urgent : Commons.Color.bar.active
+  readonly property color fg: bar ? bar.barForeground : Tone.bar.text
+  readonly property color accent: bar ? bar.urgent : Tone.bar.active
   readonly property string monoFont: bar ? bar.fontFamily : Style.font.family
   // Which part of Omagami this instance draws. On the Omagami bar the mark
   // (omagami.bar) and the workspaces (the omarchy.workspaces slot) are two
@@ -978,7 +978,7 @@ BarWidget {
     radius: controlRadius > 0 ? controlRadius + Ix.ringWidth + Ix.ringOffset : 0
     color: "transparent"
     border.width: Ix.ringWidth
-    border.color: Ix.ringColor(Commons.Color.accent, Commons.Color.popups.text, Commons.Color.popups.background)
+    border.color: Ix.ringColor(Tone.accent, Tone.popups.text, Tone.popups.background)
     visible: shown
   }
 
@@ -1005,22 +1005,22 @@ BarWidget {
     Keys.onSpacePressed: chip.triggered()
     radius: root.uiRadius
     color: primary
-      ? (chipMouse.pressed ? Qt.darker(Commons.Color.accent, 1.12)
-         : chipMouse.containsMouse ? Qt.lighter(Commons.Color.accent, 1.08)
-         : Commons.Color.accent)
+      ? (chipMouse.pressed ? Qt.darker(Tone.accent, 1.12)
+         : chipMouse.containsMouse ? Qt.lighter(Tone.accent, 1.08)
+         : Tone.accent)
       : selected
-        ? Util.alpha(Commons.Color.accent, 0.24)
+        ? Util.alpha(Tone.accent, 0.24)
         : ghost
-          ? (chipMouse.pressed ? Util.alpha(Commons.Color.popups.text, Ix.pressed * 1.5)
-             : chipMouse.containsMouse ? Util.alpha(Commons.Color.popups.text, Ix.hover * 2)
+          ? (chipMouse.pressed ? Util.alpha(Tone.popups.text, Ix.pressed * 1.5)
+             : chipMouse.containsMouse ? Util.alpha(Tone.popups.text, Ix.hover * 2)
              : "transparent")
-          : (chipMouse.pressed ? Util.alpha(Commons.Color.popups.text, 0.07 + Ix.pressed)
-             : chipMouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.07 + Ix.hover)
-             : Util.alpha(Commons.Color.popups.text, 0.07))
+          : (chipMouse.pressed ? Util.alpha(Tone.popups.text, 0.07 + Ix.pressed)
+             : chipMouse.containsMouse ? Util.alpha(Tone.popups.text, 0.07 + Ix.hover)
+             : Util.alpha(Tone.popups.text, 0.07))
     border.width: primary || ghost ? 0 : 1
     border.color: selected
-      ? Util.alpha(Commons.Color.accent, 0.55)
-      : Util.alpha(Commons.Color.popups.text, 0.12)
+      ? Util.alpha(Tone.accent, 0.55)
+      : Util.alpha(Tone.popups.text, 0.12)
     scale: chipMouse.pressed ? Ix.pressScale : 1.0
     Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
     Behavior on scale { NumberAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
@@ -1033,10 +1033,10 @@ BarWidget {
       font.family: root.monoFont
       font.pixelSize: Style.font.caption
       font.weight: chip.selected || chip.primary ? Font.DemiBold : Font.Medium
-      color: chip.primary ? Commons.Color.background
+      color: chip.primary ? Tone.background
         : chip.ghost
-          ? (chipMouse.containsMouse ? Commons.Color.popups.text : Util.alpha(Commons.Color.popups.text, 0.78))
-          : Commons.Color.popups.text
+          ? (chipMouse.containsMouse ? Tone.popups.text : Util.alpha(Tone.popups.text, 0.78))
+          : Tone.popups.text
       Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
     }
 
@@ -1068,9 +1068,9 @@ BarWidget {
 
     implicitHeight: Style.space(30)
     radius: root.uiRadius + 2
-    color: Util.alpha(Commons.Color.popups.text, 0.065)
+    color: Util.alpha(Tone.popups.text, 0.065)
     border.width: 1
-    border.color: Util.alpha(Commons.Color.popups.text, 0.10)
+    border.color: Util.alpha(Tone.popups.text, 0.10)
 
     Rectangle {
       visible: !!seg.activeItem && seg.activeItem.width > 0
@@ -1079,9 +1079,9 @@ BarWidget {
       width: seg.activeItem ? seg.activeItem.width : 0
       height: Math.max(0, seg.height - 6)
       radius: root.uiRadius
-      color: Util.alpha(Commons.Color.popups.text, 0.15)
+      color: Util.alpha(Tone.popups.text, 0.15)
       border.width: 1
-      border.color: Util.alpha(Commons.Color.popups.text, 0.18)
+      border.color: Util.alpha(Tone.popups.text, 0.18)
       Behavior on x { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
       Behavior on width { NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic } }
     }
@@ -1130,7 +1130,7 @@ BarWidget {
             anchors.fill: parent
             radius: root.uiRadius
             color: !segOption.selected && segOptMouse.containsMouse
-              ? Util.alpha(Commons.Color.popups.text, Ix.hover) : "transparent"
+              ? Util.alpha(Tone.popups.text, Ix.hover) : "transparent"
             Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
           }
 
@@ -1142,8 +1142,8 @@ BarWidget {
             font.pixelSize: Style.font.caption
             font.weight: segOption.selected ? Font.DemiBold : Font.Medium
             color: segOption.selected
-              ? Commons.Color.popups.text
-              : (segOptMouse.containsMouse ? Commons.Color.popups.text : Util.alpha(Commons.Color.popups.text, 0.66))
+              ? Tone.popups.text
+              : (segOptMouse.containsMouse ? Tone.popups.text : Util.alpha(Tone.popups.text, 0.66))
             Behavior on color { ColorAnimation { duration: Style.duration(Ix.micro); easing.type: Easing.OutCubic } }
           }
 
@@ -1199,12 +1199,12 @@ BarWidget {
           font.family: root.monoFont
           font.pixelSize: Style.font.heading
           font.weight: Font.DemiBold
-          color: Commons.Color.popups.text
+          color: Tone.popups.text
         }
         Rectangle {
           visible: root.screenName !== ""
           radius: height / 2
-          color: Util.alpha(Commons.Color.popups.text, 0.09)
+          color: Util.alpha(Tone.popups.text, 0.09)
           implicitWidth: monBadgeLabel.implicitWidth + Style.space(12)
           implicitHeight: Style.space(20)
           Text {
@@ -1215,7 +1215,7 @@ BarWidget {
             font.family: root.monoFont
             font.pixelSize: Style.font.caption
             font.weight: Font.Medium
-            color: Util.alpha(Commons.Color.popups.text, 0.82)
+            color: Util.alpha(Tone.popups.text, 0.82)
           }
         }
         Item { Layout.fillWidth: true }
@@ -1232,7 +1232,7 @@ BarWidget {
       Rectangle {
         Layout.fillWidth: true
         implicitHeight: 1
-        color: Util.alpha(Commons.Color.popups.text, 0.12)
+        color: Util.alpha(Tone.popups.text, 0.12)
       }
 
       // Same order as the Bar page in the app: which bar; then the Omagami
@@ -1247,7 +1247,7 @@ BarWidget {
           font.family: root.monoFont
           font.pixelSize: Style.font.caption
           font.weight: Font.DemiBold
-          color: Util.alpha(Commons.Color.popups.text, 0.72)
+          color: Util.alpha(Tone.popups.text, 0.72)
         }
 
         SegmentControl {
@@ -1279,7 +1279,7 @@ BarWidget {
             textFormat: Text.PlainText
             font.family: root.monoFont
             font.pixelSize: Style.font.caption
-            color: Util.alpha(Commons.Color.popups.text, 0.5)
+            color: Util.alpha(Tone.popups.text, 0.5)
           }
           QuickChip {
             visible: Quickshell.screens.length > 1 && !root.allBarsMatch
@@ -1338,7 +1338,7 @@ BarWidget {
             textFormat: Text.PlainText
             font.family: root.monoFont
             font.pixelSize: Style.font.caption
-            color: Util.alpha(Commons.Color.popups.text, 0.72)
+            color: Util.alpha(Tone.popups.text, 0.72)
           }
           PanelSlider {
             id: widthSlider
@@ -1363,7 +1363,7 @@ BarWidget {
             textFormat: Text.PlainText
             font.family: root.monoFont
             font.pixelSize: Style.font.caption
-            color: Util.alpha(Commons.Color.popups.text, 0.72)
+            color: Util.alpha(Tone.popups.text, 0.72)
           }
         }
       }
@@ -1371,7 +1371,7 @@ BarWidget {
       Rectangle {
         Layout.fillWidth: true
         implicitHeight: 1
-        color: Util.alpha(Commons.Color.popups.text, 0.12)
+        color: Util.alpha(Tone.popups.text, 0.12)
       }
 
       // Quick navigation links (borderless ghost row matching Omagami's Spaces · Themes · Settings nav)

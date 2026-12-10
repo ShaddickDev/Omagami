@@ -58,8 +58,8 @@ PanelWindow {
     width: preview.vertical ? thickness : length
     height: preview.vertical ? length : thickness
     radius: Style.cornerRadius
-    color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.18)
-    border.color: Commons.Color.accent
+    color: Qt.rgba(Tone.accent.r, Tone.accent.g, Tone.accent.b, 0.18)
+    border.color: Tone.accent
     border.width: Style.normalBorderWidth
   }
 }

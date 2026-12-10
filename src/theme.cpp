@@ -382,9 +382,11 @@ void Theme::reload() {
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
     const QString markDir = QFileInfo(m_markLightFile).absolutePath();
+    // With wallpaper colours on for Omagami only, its palette stands in for the theme's.
+    const QString wallColors = markDir + "/wallpaper-colors.toml";
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
                            m_directory + "/theme", m_directory + "/theme/colors.toml",
-                           QFileInfo(markDir).absolutePath(), markDir, m_markLightFile};
+                           QFileInfo(markDir).absolutePath(), markDir, m_markLightFile, wallColors};
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
@@ -399,7 +401,14 @@ void Theme::reload() {
         emit markLightChanged();
     }
 
-    const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
+    Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
+    if (QFileInfo::exists(wallColors)) {
+        Palette wall = readThemeColors(wallColors);
+        if (!wall.colors.isEmpty()) {
+            wall.light = QFileInfo::exists(m_directory + "/theme/light.mode") || wall.light;
+            palette = wall;
+        }
+    }
     const bool light = palette.colors.isEmpty() ? false : palette.light;
     if (palette.colors != m_colors || light != m_light) {
         m_colors = palette.colors;

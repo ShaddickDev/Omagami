@@ -867,6 +867,12 @@ private slots:
         widget.replace("moduleName: \"omagami.widget\"", "moduleName: \"omagami.bar\"");
         QCOMPARE(widget, read(root + "/share/shell-plugin/BarWidget.qml"));
 
+        // Omagami's shell parts share one palette, wallpaper colours included.
+        const QString tone = read(root + "/share/shell-plugin/Tone.qml");
+        QVERIFY(tone.contains("pragma Singleton"));
+        for (const QString &dir : {QStringLiteral("shell-widget"), QStringLiteral("dock"), QStringLiteral("spotlight")})
+            QCOMPARE(read(root + "/share/" + dir + "/Tone.qml"), tone);
+
         const QRegularExpression raw(R"(Style\.duration\((?!1\)|Ix\.)|duration:\s*\d|Easing\.(In[A-Z]|OutBack))");
         QStringList problems;
         for (const QString &dir : {QStringLiteral("shell-plugin"), QStringLiteral("shell-widget")}) {
@@ -1186,8 +1192,6 @@ private slots:
             {"homeDisplays", "opened", 3, nullptr, 0},
             {"homeTheme", "opened", 4, "themesTab", 1},
             {"homeChangeTheme", "clicked", 4, "themesTab", 1},
-            {"homeDiscover", "opened", 4, "themesTab", 2},
-            {"homeWallpapers", "opened", 4, "themesTab", 3},
             {"homeBar", "opened", 4, "themesTab", 0},
             {"homeDock", "opened", 4, "themesTab", 4},
             {"homeShortcuts", "opened", 1, "settingsTab", 0},

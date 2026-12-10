@@ -9,7 +9,7 @@ import qs.Commons as Commons
 Item {
   id: origamiEmblem
 
-  property color ink: Commons.Color.menu.text
+  property color ink: Tone.menu.text
   property bool animating: visible
   readonly property bool lightTheme: (0.299 * ink.r + 0.587 * ink.g + 0.114 * ink.b) < 0.5
   readonly property var theme: ({ light: lightTheme, foreground: ink })

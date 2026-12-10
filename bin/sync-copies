@@ -6,6 +6,7 @@
 #   src/Interaction.js                 -> both plugins
 #   share/shell-plugin/BarWidget.qml   -> share/shell-widget (its own moduleName)
 #   share/shell-plugin/i18n/*.json     -> share/shell-widget/i18n
+#   share/shell-plugin/Tone.qml        -> the tray widget, the dock and Spotlight
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,6 +18,9 @@ copy() {
 
 copy src/Interaction.js share/shell-plugin/Interaction.js
 copy src/Interaction.js share/shell-widget/Interaction.js
+for d in shell-widget dock spotlight; do
+  copy share/shell-plugin/Tone.qml "share/$d/Tone.qml"
+done
 for f in share/shell-plugin/i18n/*.json; do
   copy "$f" "share/shell-widget/i18n/$(basename "$f")"
 done

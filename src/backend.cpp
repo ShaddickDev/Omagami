@@ -546,6 +546,17 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
     m_currentBackgroundLink = configDirectory.isEmpty() ? state + "/current/background" : configDirectory + "/background";
     m_introsOffFile = configDirectory.isEmpty() ? state + "/toggles/background-intros-off"
                                                 : configDirectory + "/toggles/background-intros-off";
+    {
+        const QString omagamiState = configDirectory.isEmpty()
+            ? qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/omagami"
+            : configDirectory + "/omagami-state";
+        m_wallColorsModeFile = omagamiState + "/wallpaper-colors.mode";
+        m_wallColorsOursFile = omagamiState + "/wallpaper-colors/installed-matugen";
+        m_wallColorsScript = configDirectory.isEmpty()
+            ? QDir::homePath() + "/.local/share/omagami/omagami-wallpaper-colors"
+            : configDirectory + "/omagami-wallpaper-colors";
+        readWallpaperColors();
+    }
     if (configDirectory.isEmpty() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
         migrateLegacyPluginIds();
     const auto cacheRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
@@ -663,6 +674,7 @@ Backend::Backend(const QString &configDirectory, QObject *parent, Mode mode)
         connect(&m_themeWatcher, &QFileSystemWatcher::fileChanged, this, [this] { m_themeDebounce.start(); });
         connect(&m_themeDebounce, &QTimer::timeout, this, [this] {
             watchThemeFiles();
+            readWallpaperColors();
             refreshThemes();
         });
         watchThemeFiles();
@@ -1943,6 +1955,13 @@ bool Backend::removeOmagami() {
             QProcess::execute(QStringLiteral("omarchy"), {QStringLiteral("plugin"), QStringLiteral("disable"), id});
     }
     QFile::remove(home + QStringLiteral("/.local/state/omagami/dock-offered"));
+    // Wallpaper colours off, and the theme before them back; Matugen itself
+    // stays, as removing it would ask for a password here.
+    if (liveDesktop && QFileInfo(m_wallColorsScript).isExecutable())
+        QProcess::execute(m_wallColorsScript, {QStringLiteral("set"), QStringLiteral("off"), QStringLiteral("--keep-matugen")});
+    QFile::remove(home + QStringLiteral("/.local/state/omagami/wallpaper-colors.toml"));
+    QFile::remove(home + QStringLiteral("/.local/state/omagami/wallpaper-colors.mode"));
+    QDir(home + QStringLiteral("/.local/state/omagami/wallpaper-colors")).removeRecursively();
 
     // Remove the Omagami dofile line from ~/.config/hypr/bindings.lua without disturbing user bindings.
     const QString bindingsPath = configRoot + QStringLiteral("/hypr/bindings.lua");
@@ -4288,13 +4307,72 @@ QString Backend::normalizeThemeAnimationMode(const QString &mode) {
     return QStringLiteral("all");
 }
 
+void Backend::readWallpaperColors() {
+    QString mode = QString::fromUtf8(readPreference(m_wallColorsModeFile)).trimmed();
+    if (mode != QLatin1String("omagami") && mode != QLatin1String("system"))
+        mode = QStringLiteral("off");
+    const bool installed = !QStandardPaths::findExecutable(QStringLiteral("matugen")).isEmpty();
+    // A choice waiting on a terminal (installing or removing Matugen) is done
+    // once the mode it asked for is in place, or Matugen's state says it gave up.
+    QString pending = m_wallpaperColorsPending;
+    if (pending == mode)
+        pending.clear();
+    if (mode == m_wallpaperColors && installed == m_matugenInstalled && pending == m_wallpaperColorsPending)
+        return;
+    m_wallpaperColors = mode;
+    m_matugenInstalled = installed;
+    m_wallpaperColorsPending = pending;
+    emit wallpaperColorsChanged();
+}
+
+void Backend::setWallpaperColors(const QString &mode) {
+    if (mode != QLatin1String("off") && mode != QLatin1String("omagami") && mode != QLatin1String("system"))
+        return;
+    readWallpaperColors();
+    if (mode == m_wallpaperColors && m_wallpaperColorsPending.isEmpty())
+        return;
+    if (!QFileInfo(m_wallColorsScript).isExecutable())
+        return;
+    // Installing Matugen, or removing the copy Omagami installed, asks for a
+    // password, so that runs in a terminal; anything else runs quietly.
+    const bool needsTerminal = (mode != QLatin1String("off") && !m_matugenInstalled)
+        || (mode == QLatin1String("off") && QFileInfo::exists(m_wallColorsOursFile));
+    if (needsTerminal) {
+        const QString quoted = QStringLiteral("'") + QString(m_wallColorsScript).replace("'", "'\\''") + QStringLiteral("'");
+        QProcess::startDetached(QStringLiteral("omarchy-launch-floating-terminal-with-presentation"),
+                                {quoted + QStringLiteral(" set ") + mode});
+        m_wallpaperColorsPending = mode;
+        emit wallpaperColorsChanged();
+        // Closing the terminal without finishing leaves things as they were.
+        QTimer::singleShot(180000, this, [this, mode] {
+            if (m_wallpaperColorsPending != mode)
+                return;
+            m_wallpaperColorsPending.clear();
+            m_wallpaperColors = QStringLiteral("__");
+            readWallpaperColors();
+        });
+        return;
+    }
+    m_wallpaperColorsPending = mode;
+    emit wallpaperColorsChanged();
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process] {
+        process->deleteLater();
+        m_wallpaperColorsPending.clear();
+        m_wallpaperColors = QStringLiteral("__");
+        readWallpaperColors();
+    });
+    process->start(m_wallColorsScript, {QStringLiteral("set"), mode});
+}
+
 void Backend::watchThemeFiles() {
     const auto existing = m_themeWatcher.files() + m_themeWatcher.directories();
     if (!existing.isEmpty())
         m_themeWatcher.removePaths(existing);
 
     QStringList candidates;
-    for (const auto &target : {m_currentThemeNameFile, m_currentBackgroundLink, m_userThemesDir, m_introsOffFile}) {
+    for (const auto &target : {m_currentThemeNameFile, m_currentBackgroundLink, m_userThemesDir, m_introsOffFile,
+                               m_wallColorsModeFile}) {
         if (target.isEmpty())
             continue;
         if (QFileInfo::exists(target)) {

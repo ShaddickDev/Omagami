@@ -445,7 +445,7 @@ PanelWindow {
 
     visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
-    color: Util.alpha(Commons.Color.background, 0.35)
+    color: Util.alpha(Tone.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
     x: window.vertical ? body.x + window.leftInset : body.x - past
     y: window.vertical ? body.y - past : body.y + window.topInset + inset
@@ -676,7 +676,7 @@ PanelWindow {
         // Snapped to device pixels, so a scaled display can use its half steps.
         readonly property real square: Math.round(window.iconSize * 0.185 * Screen.devicePixelRatio) / Screen.devicePixelRatio
         // A theme change fades it with the bar's palette.
-        property color tint: Commons.Color.bar.text
+        property color tint: Tone.bar.text
 
         Behavior on tint { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
 
@@ -910,7 +910,7 @@ PanelWindow {
         anchors.fill: parent
         active: appIcon.omagami
         sourceComponent: OmagamiEmblem {
-          ink: Commons.Color.menu.text
+          ink: Tone.menu.text
           animating: window.visible
           hovered: appIcon.hovering
         }
@@ -964,8 +964,8 @@ PanelWindow {
     x: window.popupX(window.menuSlot, menu)
     y: window.popupY(window.menuSlot, menu)
     radius: Style.cornerRadius
-    color: Commons.Color.popups.background
-    borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
+    color: Tone.popups.background
+    borderSpec: Border.surfaceSpec("popups", "border", Tone.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
 
     Column {
@@ -1073,8 +1073,8 @@ PanelWindow {
     x: window.submenuX(submenu)
     y: window.submenuY(row, submenu)
     radius: Style.cornerRadius
-    color: Commons.Color.popups.background
-    borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
+    color: Tone.popups.background
+    borderSpec: Border.surfaceSpec("popups", "border", Tone.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
 
     Column {

@@ -196,19 +196,22 @@ Flickable {
             }
         }
 
-        // Every page and section of Omagami, so Home needs no rail.
-        HomeHeading { text: qsTr("Desktop") }
+        // Every page and section of Omagami, in the rail's order, so Home
+        // needs no rail: the screens, then the desktop on them, then Omagami's
+        // own settings.
+        HomeHeading { text: qsTr("Screens") }
         GridLayout {
             Layout.fillWidth: true
-            columns: window.isCompact ? 2 : 3
+            columns: 2
             columnSpacing: window.cardSpacing
             rowSpacing: window.cardSpacing
 
             HomeCard {
                 objectName: "homeSpaces"
                 title: qsTr("Spaces")
-                value: qsTr("%n frames", "", backend.totalFrameCount)
-                detail: qsTr("%n spaces", "", backend.workspaces.length)
+                glyph: "spaces"
+                value: qsTr("%n spaces", "", backend.workspaces.length)
+                detail: qsTr("%n frames", "", backend.totalFrameCount)
                 onOpened: window.showWorkspaces()
             }
             HomeCard {
@@ -219,26 +222,27 @@ Flickable {
                 detail: backend.monitors.map(m => m.name).join(" · ")
                 onOpened: window.showDisplays()
             }
+        }
+
+        HomeHeading { text: qsTr("Desktop") }
+        GridLayout {
+            id: desktopGrid
+            Layout.fillWidth: true
+            columns: 3
+            columnSpacing: window.cardSpacing
+            rowSpacing: window.cardSpacing
+
             HomeCard {
                 objectName: "homeTheme"
+                Layout.columnSpan: 2
+                Layout.preferredWidth: 2
                 title: qsTr("Theme")
+                glyph: "theme"
                 value: home.activeTheme ? home.activeTheme.name : qsTr("None")
-                detail: qsTr("%n themes", "", backend.themes.length)
+                detail: backend.wallpaperColors !== "off"
+                    ? qsTr("%n wallpapers · colours from the wallpaper", "", backend.currentThemeBackgrounds.length)
+                    : qsTr("%n wallpapers · %1 themes", "", backend.currentThemeBackgrounds.length).arg(backend.themes.length)
                 onOpened: window.openSection("themes", "installed")
-            }
-            HomeCard {
-                objectName: "homeDiscover"
-                title: qsTr("Discover")
-                value: qsTr("New themes")
-                detail: "omarchytheme.com"
-                onOpened: window.openSection("themes", "discover")
-            }
-            HomeCard {
-                objectName: "homeWallpapers"
-                title: qsTr("Wallpapers")
-                value: qsTr("%n wallpapers", "", backend.currentThemeBackgrounds.length)
-                detail: "wallhaven.cc"
-                onOpened: window.openSection("themes", "wallhaven")
             }
             HomeCard {
                 objectName: "homeBar"
@@ -247,13 +251,12 @@ Flickable {
                     : backend.barVariant === "island" ? "bar-island" : "style-pill"
                 value: backend.activeBarId !== "omagami.bar" ? qsTr("Default")
                     : backend.barVariant === "island" ? qsTr("Island") : qsTr("Pill")
-                detail: backend.activeBarId === "omagami.bar" ? qsTr("Omagami") : ""
                 onOpened: window.openSection("themes", "bar")
             }
             HomeCard {
                 objectName: "homeDock"
                 title: qsTr("Dock")
-                glyph: "edge-" + (backend.dock.position || "bottom")
+                glyph: "dock"
                 value: ({ always: qsTr("Always"), "first-app": qsTr("Until a window opens"),
                           hidden: qsTr("At the screen edge"), off: qsTr("Off") })[backend.dock.visibility || "first-app"]
                 detail: backend.dock.synced === false ? qsTr("Set per display") : ""
@@ -264,14 +267,13 @@ Flickable {
                 title: qsTr("Glass")
                 glyph: "surface-blur"
                 value: backend.glass ? qsTr("Glass on") : qsTr("Glass off")
-                detail: qsTr("Glass, corners and motion")
                 onOpened: window.openSection("themes", "glass")
             }
             HomeCard {
                 objectName: "homeBehavior"
                 title: qsTr("Behavior")
+                glyph: "behavior"
                 value: backend.edgeTileOnDrag ? qsTr("Edge tiling on") : qsTr("Edge tiling off")
-                detail: qsTr("Search, hints and snapping")
                 onOpened: window.openSection("themes", "behavior")
             }
         }
@@ -279,22 +281,23 @@ Flickable {
         HomeHeading { text: qsTr("Settings") }
         GridLayout {
             Layout.fillWidth: true
-            columns: window.isCompact ? 2 : 4
+            columns: 2
             columnSpacing: window.cardSpacing
             rowSpacing: window.cardSpacing
 
             HomeCard {
                 objectName: "homeShortcuts"
                 title: qsTr("Shortcuts")
+                glyph: "keys"
                 value: backend.shortcut.length > 0 ? backend.shortcut : qsTr("None")
-                detail: backend.spotlightShortcut.length > 0 ? qsTr("Spotlight: %1").arg(backend.spotlightShortcut) : qsTr("Opens the frame switcher")
+                detail: backend.spotlightShortcut.length > 0 ? qsTr("Spotlight: %1").arg(backend.spotlightShortcut) : ""
                 onOpened: window.openSection("settings", "shortcuts")
             }
             HomeCard {
                 objectName: "homeAdvanced"
                 title: qsTr("Advanced")
+                glyph: "advanced"
                 value: backend.enabled ? qsTr("Omagami on") : qsTr("Switched off")
-                detail: qsTr("Switch off, reset or remove")
                 onOpened: window.openSection("settings", "advanced")
             }
         }
