@@ -2882,9 +2882,17 @@ Item {
     readonly property real centerBeginSpan: centerBeginRaw > 0 ? (centerBeginRaw + centerClusterGap) : 0
     readonly property real centerEndSpan: centerEndRaw > 0 ? (centerEndRaw + centerClusterGap) : 0
     readonly property real centerTotalSpan: centerBeginSpan + centerMainSpan + centerEndSpan
-    readonly property int minContentLength: Math.ceil(edgeMargin * 2
-      + leftSpan + rightSpan + centerTotalSpan
-      + (centerTotalSpan > 0 ? sectionGap * 2 : sectionGap))
+    // Long enough that the centre (the clock) sits in the true middle: each
+    // side gets room for the wider of the two, so neither pushes it over.
+    readonly property real sideSpan: centerMainSpan > 0
+      ? Math.max(leftSpan + (leftSpan > 0 ? sectionGap : 0) + centerBeginSpan,
+                 rightSpan + (rightSpan > 0 ? sectionGap : 0) + centerEndSpan)
+      : 0
+    readonly property int minContentLength: centerMainSpan > 0
+      ? Math.ceil(edgeMargin * 2 + sideSpan * 2 + centerMainSpan)
+      : Math.ceil(edgeMargin * 2
+        + leftSpan + rightSpan + centerTotalSpan
+        + (centerTotalSpan > 0 ? sectionGap * 2 : sectionGap))
     readonly property int desiredLength: Math.max(minContentLength, Math.round(screenLength * root.widthPercent / 100))
     property int lockedLength: 0
     readonly property int effectiveLength: root.dragSource && lockedLength > 0
@@ -3072,20 +3080,25 @@ Item {
       // The Island's size and place already move with islandT (and its own
       // drag): a second animation here lags behind the first, so on the
       // bottom or right edge the island lifts off its edge and snaps back.
+      // The length eases with a velocity-tracking animation, so the Width
+      // slider's stream of small steps retargets it smoothly instead of
+      // restarting an ease on every step. Along the bar the surface stays
+      // centred by its x (or y) binding, which follows the animated length
+      // frame by frame; animating that too would lag behind and drift.
       Behavior on width {
         enabled: barWindow.canAnimateGeometry && !root.island
-        NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
+        SmoothedAnimation { duration: Style.duration(Ix.short); reversingMode: SmoothedAnimation.Immediate }
       }
       Behavior on height {
         enabled: barWindow.canAnimateGeometry && !root.island
-        NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
+        SmoothedAnimation { duration: Style.duration(Ix.short); reversingMode: SmoothedAnimation.Immediate }
       }
       Behavior on x {
-        enabled: barWindow.canAnimateGeometry && !root.island
+        enabled: barWindow.canAnimateGeometry && !root.island && barWindow.surfaceVertical
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on y {
-        enabled: barWindow.canAnimateGeometry && !root.island
+        enabled: barWindow.canAnimateGeometry && !root.island && !barWindow.surfaceVertical
         NumberAnimation { duration: Style.duration(Ix.short); easing.type: Easing.OutCubic }
       }
       Behavior on radius {
@@ -3165,7 +3178,10 @@ Item {
       // and left/right changes GridLayout.flow in place with zero SlotHost teardown.
       Item {
         id: contentArea
-        readonly property real span: (root.island ? barWindow.islandLength : barWindow.fullLength) - barWindow.edgeMargin * 2 - barWindow.activitySpan * 2
+        // Laid out at the surface's drawn length, so while it eases to a new
+        // width the sections (and the clock in the middle) move with it.
+        readonly property real span: (root.island ? barWindow.islandLength
+          : (barWindow.surfaceVertical ? barSurface.height : barSurface.width)) - barWindow.edgeMargin * 2 - barWindow.activitySpan * 2
         x: root.vertical ? (root.position === "right" ? parent.width - root.barSize : 0) : barWindow.contentOffset + barWindow.islandInset
         y: root.vertical ? barWindow.contentOffset + barWindow.islandInset : (root.position === "bottom" ? parent.height - root.barSize : 0)
         width: root.vertical ? root.barSize : span

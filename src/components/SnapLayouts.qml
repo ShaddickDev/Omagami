@@ -117,7 +117,11 @@ ColumnLayout {
                             y: diagram.height * modelData[1] / preset.modelData.rows
                             width: Math.max(0, diagram.width * modelData[2] / preset.modelData.columns - 3)
                             height: Math.max(0, diagram.height / preset.modelData.rows - 3)
-                            enabled: !backend.busy && !!window.snapTarget
+                            // Not held back until the frame list has loaded: the
+                            // snap acts on the address it was opened for, and the
+                            // boxes light up under the pointer from the start.
+                            enabled: !backend.busy
+                            hoverEnabled: true
                             background: Rectangle {
                                 radius: Math.min(7, theme.radius)
                                 color: Qt.alpha(theme.accent, zone.down ? 0.55

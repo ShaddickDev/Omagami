@@ -44,6 +44,10 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap dock READ dock NOTIFY monitorsChanged)
     // Colours from the wallpaper: "off", "omagami" (Omagami's own parts) or "system" (everything).
     Q_PROPERTY(QString wallpaperColors READ wallpaperColors NOTIFY wallpaperColorsChanged)
+    // "omagami" (floating windows, snap layouts, edge tiling) or "stock"
+    // (Omarchy's tiling, without Omagami's window handling).
+    Q_PROPERTY(QString desktopStyle READ desktopStyle NOTIFY desktopStyleChanged)
+    Q_PROPERTY(bool desktopStylePending READ desktopStylePending NOTIFY desktopStyleChanged)
     Q_PROPERTY(QString wallpaperColorsPending READ wallpaperColorsPending NOTIFY wallpaperColorsChanged)
     Q_PROPERTY(bool matugenInstalled READ matugenInstalled NOTIFY wallpaperColorsChanged)
     // The Island's own options: unfold ("hover"/"click"), card, activity.
@@ -129,6 +133,8 @@ public:
     QString barVariant() const { return m_barVariant; }
     QVariantMap dock() const { return m_dock; }
     QString wallpaperColors() const { return m_wallpaperColors; }
+    QString desktopStyle() const { return m_desktopStyle; }
+    bool desktopStylePending() const { return m_desktopStylePending; }
     QString wallpaperColorsPending() const { return m_wallpaperColorsPending; }
     bool matugenInstalled() const { return m_matugenInstalled; }
     QVariantMap islandOptions() const { return m_islandOptions; }
@@ -271,6 +277,7 @@ public:
     Q_INVOKABLE void setDockSetting(const QString &key, const QString &value, const QString &monitorName = QString());
     Q_INVOKABLE void syncDockToAll(const QString &monitorName);
     Q_INVOKABLE void setWallpaperColors(const QString &mode);
+    Q_INVOKABLE void setDesktopStyle(const QString &style);
     Q_INVOKABLE void refreshCurrentTheme();
     Q_INVOKABLE void installTheme(const QString &gitUrl);
     Q_INVOKABLE void installCatalogTheme(const QString &slug, const QString &gitUrl);
@@ -319,6 +326,7 @@ signals:
     void workspacesChanged();
     void monitorsChanged();
     void wallpaperColorsChanged();
+    void desktopStyleChanged();
     void previewChanged();
     void overlayOpened();
     void workspaceSwitched();
@@ -404,6 +412,9 @@ private:
     QString m_wallColorsOursFile;
     QString m_wallpaperColors = QStringLiteral("off");
     QString m_wallpaperColorsPending;
+    QString m_desktopStyle = QStringLiteral("omagami");
+    bool m_desktopStylePending = false;
+    QString m_desktopStyleScript;
     bool m_matugenInstalled = false;
     void readWallpaperColors();
     QString m_catalogCacheFile;

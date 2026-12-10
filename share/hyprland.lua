@@ -69,6 +69,16 @@ if not state or state == "" then state = home .. "/.local/state" end
 local layouts = state .. "/omarchy/workspace-layouts/"
 local preferences = config .. "/omagami/"
 
+-- Desktop style: Omagami's desktop (floating windows, snap layouts, edge
+-- tiling) or Omarchy's stock tiling. Stock leaves out Omagami's window
+-- handling and keeps the rest (HUD, glass, bar, dock, Spotlight).
+-- omagami-desktop-style switches it and reloads.
+local stock_tiling = false
+do
+  local f = io.open(preferences .. "stock-tiling", "r")
+  if f then f:close(); stock_tiling = true end
+end
+
 -- Global kill switch: when disabled, keep only the basic floating rule for the
 -- Omagami window itself so you can reopen Settings and turn it back on.
 do
@@ -281,6 +291,9 @@ end
 o.exec_on_start("omagami --hud-daemon")
 -- The app itself, loaded hidden, so the first open from the bar is instant.
 o.exec_on_start("omagami --background")
+-- The snap layouts dropdown, also hidden and warm, so the titlebar button
+-- opens it at once.
+if not stock_tiling then o.exec_on_start("omagami --snap-warm") end
 
 if search_shortcut and search_chord then
   o.bind(search_chord, "Omagami Search", open_search)
@@ -699,6 +712,7 @@ local function gap_for(id)
 end
 
 function o.omagami_edge_snap()
+  if stock_tiling then return end
   local ws = hl.get_active_workspace()
   local is_floating = ws and floating_workspace(ws.id) or false
   if ws and ws.id and o.omagami_sync_workspace_gap then
@@ -743,6 +757,7 @@ hl.on("workspace.active", o.omagami_edge_snap)
 hl.on("monitor.focused", o.omagami_edge_snap)
 local drag_events_bound = false
 local function bind_edge_drag_events()
+  if stock_tiling then return end
   if hl.plugin.omagami and hl.plugin.omagami.set_monitor_zones and o.omagami_sync_monitor_zones then
     o.omagami_sync_monitor_zones()
   end
@@ -1336,6 +1351,7 @@ local function target_monitor_at(cx, cy, fallback)
 end
 
 local function edge_drag_eligible(window)
+  if stock_tiling then return false end
   if not edge_tile_enabled or not window or not window.floating or window.pinned then return false end
   if window.class == "omagami" or window.class == "omagami-snap-popup" then return false end
   if (window.fullscreen or 0) > 1 then return false end
@@ -1494,30 +1510,32 @@ local function fullscreen_binding(mode)
   end
 end
 
-o.rebind("SUPER + F", "Full screen", fullscreen_binding("fullscreen"))
-o.rebind("SUPER + ALT + F", "Full width", fullscreen_binding("maximized"))
+if not stock_tiling then
+  o.rebind("SUPER + F", "Full screen", fullscreen_binding("fullscreen"))
+  o.rebind("SUPER + ALT + F", "Full width", fullscreen_binding("maximized"))
 
-local function focus_arrow_binding(direction)
-  return function()
-    local ws = hl.get_active_workspace()
-    if ws and floating_workspace(ws.id) and active_no_warps then
-      warping_focus = true
-      active_no_warps = false
-      hl.config({ cursor = { no_warps = false } })
-      local ok, err = pcall(hl.dispatch, hl.dsp.focus({ direction = direction }))
-      warping_focus = false
-      o.omagami_edge_snap()
-      if not ok then error(err) end
-      return
+  local function focus_arrow_binding(direction)
+    return function()
+      local ws = hl.get_active_workspace()
+      if ws and floating_workspace(ws.id) and active_no_warps then
+        warping_focus = true
+        active_no_warps = false
+        hl.config({ cursor = { no_warps = false } })
+        local ok, err = pcall(hl.dispatch, hl.dsp.focus({ direction = direction }))
+        warping_focus = false
+        o.omagami_edge_snap()
+        if not ok then error(err) end
+        return
+      end
+      hl.dispatch(hl.dsp.focus({ direction = direction }))
     end
-    hl.dispatch(hl.dsp.focus({ direction = direction }))
   end
-end
 
-o.rebind("SUPER + LEFT", "Focus on left window", focus_arrow_binding("l"))
-o.rebind("SUPER + RIGHT", "Focus on right window", focus_arrow_binding("r"))
-o.rebind("SUPER + UP", "Focus on above window", focus_arrow_binding("u"))
-o.rebind("SUPER + DOWN", "Focus on below window", focus_arrow_binding("d"))
+  o.rebind("SUPER + LEFT", "Focus on left window", focus_arrow_binding("l"))
+  o.rebind("SUPER + RIGHT", "Focus on right window", focus_arrow_binding("r"))
+  o.rebind("SUPER + UP", "Focus on above window", focus_arrow_binding("u"))
+  o.rebind("SUPER + DOWN", "Focus on below window", focus_arrow_binding("d"))
+end
 
 -- This optional module is built against the running compositor's headers.
 local module_root = debug.getinfo(1, "S").source:match("^@(.*/)")
@@ -1581,52 +1599,55 @@ function o.omagami_titlebar_snap(address)
     address, monitor.name, left_margin, y, button_offset, titlebar_height, animate, menu_width))
 end
 
-local workspace_modes = require("default.hypr.workspace-modes")
-local apply = workspace_modes.apply
-workspace_modes.apply = function(...)
-  local load = hl.plugin.load
-  local titlebars, add_button
-  local function intercept()
-    local plugin = hl.plugin.hyprbars
-    if not plugin or plugin == titlebars or not plugin.add_button then return end
-    titlebars, add_button = plugin, plugin.add_button
-    local width_before, count_before = 0, 0
-    plugin.add_button = function(button)
-      if button.shape == "maximize" then
-        button.action = [[hyprctl eval 'o.omagami_fullscreen("%WINDOW%")']]
-      elseif type(button.action) == "string" and button.action:match("^omarchy%-hyprland%-window%-tile ") then
-        snap_button = { width_before = width_before, count_before = count_before, size = button.size }
-        button.action = [[hyprctl eval 'o.omagami_titlebar_snap("%WINDOW%")']]
+-- Stock tiling keeps Omarchy's own titlebar buttons.
+if not stock_tiling then
+  local workspace_modes = require("default.hypr.workspace-modes")
+  local apply = workspace_modes.apply
+  workspace_modes.apply = function(...)
+    local load = hl.plugin.load
+    local titlebars, add_button
+    local function intercept()
+      local plugin = hl.plugin.hyprbars
+      if not plugin or plugin == titlebars or not plugin.add_button then return end
+      titlebars, add_button = plugin, plugin.add_button
+      local width_before, count_before = 0, 0
+      plugin.add_button = function(button)
+        if button.shape == "maximize" then
+          button.action = [[hyprctl eval 'o.omagami_fullscreen("%WINDOW%")']]
+        elseif type(button.action) == "string" and button.action:match("^omarchy%-hyprland%-window%-tile ") then
+          snap_button = { width_before = width_before, count_before = count_before, size = button.size }
+          button.action = [[hyprctl eval 'o.omagami_titlebar_snap("%WINDOW%")']]
+        end
+        local result = add_button(button)
+        width_before = width_before + (button.size or 0)
+        count_before = count_before + 1
+        return result
       end
-      local result = add_button(button)
-      width_before = width_before + (button.size or 0)
-      count_before = count_before + 1
+    end
+
+    intercept()
+    hl.plugin.load = function(...)
+      local result = load(...)
+      intercept()
       return result
     end
+    local ok, error_message = pcall(apply, ...)
+    hl.plugin.load = load
+    if titlebars then
+      titlebars.add_button = add_button
+      -- The titlebar takes the window's own background, so bar and window read as
+      -- one surface (Omarchy's default paints it in the lighter selection color).
+      local theme = read(state .. "/omarchy/current/theme/colors.toml", 16384)
+      local background = theme:match('\n%s*background%s*=%s*["\']?#(%x%x%x%x%x%x)')
+        or theme:match('^%s*background%s*=%s*["\']?#(%x%x%x%x%x%x)')
+      hl.config({
+        plugin = { hyprbars = {
+          on_double_click = [[hyprctl eval 'o.omagami_fullscreen("%WINDOW%")']],
+          bar_color = background and ("rgb(" .. background .. ")") or nil,
+        } },
+      })
+      hl.window_rule({ match = { class = "^omagami$" }, ["hyprbars:no_bar"] = true })
+    end
+    if not ok then error(error_message) end
   end
-
-  intercept()
-  hl.plugin.load = function(...)
-    local result = load(...)
-    intercept()
-    return result
-  end
-  local ok, error_message = pcall(apply, ...)
-  hl.plugin.load = load
-  if titlebars then
-    titlebars.add_button = add_button
-    -- The titlebar takes the window's own background, so bar and window read as
-    -- one surface (Omarchy's default paints it in the lighter selection color).
-    local theme = read(state .. "/omarchy/current/theme/colors.toml", 16384)
-    local background = theme:match('\n%s*background%s*=%s*["\']?#(%x%x%x%x%x%x)')
-      or theme:match('^%s*background%s*=%s*["\']?#(%x%x%x%x%x%x)')
-    hl.config({
-      plugin = { hyprbars = {
-        on_double_click = [[hyprctl eval 'o.omagami_fullscreen("%WINDOW%")']],
-        bar_color = background and ("rgb(" .. background .. ")") or nil,
-      } },
-    })
-    hl.window_rule({ match = { class = "^omagami$" }, ["hyprbars:no_bar"] = true })
-  end
-  if not ok then error(error_message) end
 end

@@ -79,6 +79,21 @@ ColumnLayout {
         onPicked: function(value) { window.openSection("themes", value) }
     }
 
+    // Bar and Dock share one rail entry, and switch here.
+    SegmentedBar {
+        id: barDockViews
+        objectName: "barDockViewsBar"
+        visible: window.themesTab === 0 || window.themesTab === 4
+        Layout.fillWidth: true
+        variant: "tabs"
+        currentId: window.themesTab === 4 ? "dock" : "bar"
+        items: [
+            { key: "bar", label: qsTr("Bar") },
+            { key: "dock", label: qsTr("Dock") }
+        ]
+        onPicked: function(value) { window.openSection("themes", value) }
+    }
+
     StackLayout {
         id: themesStack
         Layout.fillWidth: true
@@ -3084,6 +3099,39 @@ ColumnLayout {
                 id: behaviorTabCol
                 width: parent.width
                 spacing: window.cardSpacing
+
+                // Omagami's desktop or Omarchy's stock tiling, for every
+                // workspace. The layouts kept from one come back with it.
+                SettingsCard {
+                    objectName: "desktopStyleCard"
+                    RelayLabel {
+                        text: qsTr("Desktop style")
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                    }
+                    SpecimenPicker {
+                        name: qsTr("Desktop style")
+                        objectName: "desktopStylePicker"
+                        Layout.fillWidth: true
+                        enabled: !backend.desktopStylePending
+                        currentId: backend.desktopStyle
+                        items: [
+                            { key: "omagami", label: qsTr("Omagami desktop"), glyph: "layout-floating" },
+                            { key: "stock", label: qsTr("Stock tiling"), glyph: "layout-tiling" }
+                        ]
+                        onPicked: function(value) { backend.setDesktopStyle(value) }
+                    }
+                    RelayLabel {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                        color: window.subtleForeground
+                        text: backend.desktopStylePending ? qsTr("Switching…")
+                            : backend.desktopStyle === "stock"
+                                ? qsTr("Omarchy's tiling on every workspace. Snap layouts, edge tiling and floating workspaces are off; the HUD, bar, dock and glass stay.")
+                                : qsTr("Floating windows with titlebars, snap layouts and edge tiling. Switching to stock tiling keeps your layouts for when you come back.")
+                    }
+                }
 
                 Rectangle {
                     Layout.fillWidth: true

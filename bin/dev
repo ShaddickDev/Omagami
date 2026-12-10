@@ -69,6 +69,7 @@ done < <(pgrep -ax omagami | cut -d' ' -f1,3-)
 sleep 0.3
 hyprctl eval 'hl.exec_cmd("omagami --background")' >/dev/null
 hyprctl eval 'hl.exec_cmd("omagami --hud-daemon")' >/dev/null
+hyprctl eval 'hl.exec_cmd("omagami --snap-warm")' >/dev/null
 echo "Restarted the app."
 
 if (( shell_changed )); then

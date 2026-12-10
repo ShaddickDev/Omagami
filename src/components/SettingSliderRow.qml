@@ -128,18 +128,27 @@ ColumnLayout {
             color: theme.accent
             border.width: 1.5
             border.color: theme.background
-            // Pulled along, the tag leans the way it's going, like a card
-            // drawn across a table, and swings upright when it stops.
+            // Pulled along, the tag tips back against the pull, like a card
+            // dragged by its foot, and swings upright when it stops. The
+            // lean follows the pointer's speed, measured every frame and
+            // smoothed, so slow drags tilt a little and fast ones more.
             property real lastX: x
-            property real lean: 0
-            onXChanged: {
-                if (customSlider.pressed && window.motion(1) > 0)
-                    lean = Math.max(-22, Math.min(22, lean * 0.5 + (x - lastX) * 2.2))
-                lastX = x
-                settle.restart()
+            property real speed: 0
+            readonly property bool leaning: window.motion(1) > 0
+            FrameAnimation {
+                running: tag.leaning && (customSlider.pressed || Math.abs(tag.speed) > 1)
+                onTriggered: {
+                    const dt = Math.max(frameTime, 0.001)
+                    const v = customSlider.pressed ? Math.max(-1500, Math.min(1500, (tag.x - tag.lastX) / dt)) : 0
+                    tag.lastX = tag.x
+                    tag.speed = tag.speed * 0.75 + v * 0.25
+                    if (!customSlider.pressed && Math.abs(tag.speed) <= 1) tag.speed = 0
+                }
             }
-            Timer { id: settle; interval: 70; onTriggered: tag.lean = 0 }
-            rotation: lean
+            onXChanged: if (!customSlider.pressed) lastX = x
+            // A click jumps the tag to the pointer: that isn't a pull.
+            Connections { target: customSlider; function onPressedChanged() { tag.lastX = tag.x } }
+            rotation: leaning ? Math.max(-16, Math.min(16, -speed * 0.025)) : 0
             transformOrigin: Item.Bottom
             scale: customSlider.pressed ? 1.1 : 1.0
             Canvas {
@@ -159,7 +168,7 @@ ColumnLayout {
             }
             FocusRing { controlRadius: parent.radius; shown: customSlider.visualFocus }
             Behavior on scale { NumberAnimation { duration: window.motion(Ix.micro); easing.type: Easing.OutCubic } }
-            Behavior on rotation { SpringAnimation { spring: 4; damping: 0.28; epsilon: 0.2 } }
+            Behavior on rotation { enabled: tag.leaning; SpringAnimation { spring: 5; damping: 0.32; epsilon: 0.1 } }
         }
     }
 }

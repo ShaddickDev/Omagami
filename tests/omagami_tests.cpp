@@ -2093,18 +2093,30 @@ private slots:
         auto *searchField = item(window->contentItem(), "themeSearchField");
         QVERIFY(pages && themesPage && themesTabBar && modeBar && searchField);
         QCOMPARE(pages->property("currentIndex").toInt(), 4);
-        // Desktop: Theme, Bar, Dock, Glass and Behavior, one level deep. Theme's
-        // own views (Installed, Discover, Wallpapers) are tabs on its page.
+        // Desktop: Theme, Bar & Dock, Glass and Behavior, one level deep. Theme's
+        // own views (Installed, Discover, Wallpapers) and Bar & Dock's two are
+        // tabs on their page.
         QCOMPARE(window->property("themesTab").toInt(), 0);
-        QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("bardock"));
         const QVariantList tabItems = themesTabBar->property("items").toList();
-        QCOMPARE(tabItems.size(), 5);
-        const QStringList railKeys{"theme", "bar", "dock", "glass", "behavior"};
+        QCOMPARE(tabItems.size(), 4);
+        const QStringList railKeys{"theme", "bardock", "glass", "behavior"};
         for (int i = 0; i < railKeys.size(); ++i)
             QCOMPARE(tabItems.at(i).toMap().value("key").toString(), railKeys.at(i));
         auto *themeViews = item(window->contentItem(), "themeViewsBar");
         QVERIFY(themeViews);
         QVERIFY(!themeViews->isVisible());
+        auto *barDockViews = item(window->contentItem(), "barDockViewsBar");
+        QVERIFY(barDockViews);
+        QVERIFY(barDockViews->isVisible());
+        QCOMPARE(barDockViews->property("currentId").toString(), QString("bar"));
+        QMetaObject::invokeMethod(window, "openSection", Q_ARG(QVariant, QVariant(QString("themes"))), Q_ARG(QVariant, QVariant(QString("dock"))));
+        QTest::qWait(50);
+        QCOMPARE(window->property("themesTab").toInt(), 4);
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("bardock"));
+        QCOMPARE(barDockViews->property("currentId").toString(), QString("dock"));
+        QMetaObject::invokeMethod(window, "openSection", Q_ARG(QVariant, QVariant(QString("themes"))), Q_ARG(QVariant, QVariant(QString("bar"))));
+        QTest::qWait(50);
 
         QMetaObject::invokeMethod(window, "openInstalledThemes");
         QTest::qWait(50);
@@ -2208,7 +2220,7 @@ private slots:
         auto *barModeSelector = item(window->contentItem(), "barModeSelector");
         auto *barDisplaySelector = item(window->contentItem(), "barDisplaySelector");
         QVERIFY(themesTabBar && themeBarTab && barModeSelector && barDisplaySelector);
-        QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
+        QCOMPARE(themesTabBar->property("currentId").toString(), QString("bardock"));
         QCOMPARE(window->property("themesTab").toInt(), 0);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
@@ -2448,6 +2460,26 @@ private slots:
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+    }
+
+    void desktopStyleSwitchesAndPersists() {
+        QTemporaryDir dir;
+        {
+            Backend backend(dir.path());
+            QCOMPARE(backend.desktopStyle(), QString("omagami"));
+            backend.setDesktopStyle("bogus");
+            QCOMPARE(backend.desktopStyle(), QString("omagami"));
+            backend.setDesktopStyle("stock");
+            QCOMPARE(backend.desktopStyle(), QString("stock"));
+            QVERIFY(QFileInfo::exists(dir.filePath("stock-tiling")));
+        }
+        {
+            Backend backend(dir.path());
+            QCOMPARE(backend.desktopStyle(), QString("stock"));
+            backend.setDesktopStyle("omagami");
+            QCOMPARE(backend.desktopStyle(), QString("omagami"));
+            QVERIFY(!QFileInfo::exists(dir.filePath("stock-tiling")));
+        }
     }
 
     void globalKillSwitchSuspendsAndRestoresDesktopIntegration() {

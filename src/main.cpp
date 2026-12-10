@@ -629,10 +629,13 @@ int main(int argc, char *argv[]) {
     const bool toggleArgument = arguments.contains("--toggle");
     const bool backgroundArgument = arguments.contains("--background");
     const auto cycleFields = cycleArgument < 0 ? QStringList{} : arguments.mid(cycleArgument + 1, 2);
-    const bool titlebarPopup = snapArgument >= 0;
-    const auto snapFields = arguments.mid(snapArgument + 1);
-    const auto snapRequest = titlebarPopup ? SnapRequest::parse(snapFields) : std::nullopt;
-    if (titlebarPopup && !snapRequest)
+    // --snap-warm starts the snap layouts dropdown hidden, at login, so the
+    // titlebar button opens it at once instead of starting Qt each time.
+    const bool snapWarm = arguments.contains("--snap-warm");
+    const bool titlebarPopup = snapArgument >= 0 || snapWarm;
+    const auto snapFields = snapArgument >= 0 ? arguments.mid(snapArgument + 1) : QStringList{};
+    const auto snapRequest = snapArgument >= 0 ? SnapRequest::parse(snapFields) : std::nullopt;
+    if (snapArgument >= 0 && !snapRequest)
         return 2;
     if ((titlebarPopup || hudMode) && shot.isEmpty() && !QGuiApplication::platformName().startsWith("wayland"))
         return 1;
@@ -779,7 +782,7 @@ int main(int argc, char *argv[]) {
     if (shot.isEmpty()) {
         if (!lock.tryLock()) {
             // Already running and warm: nothing to start.
-            if (backgroundArgument)
+            if (backgroundArgument || (snapWarm && snapArgument < 0))
                 return 0;
             QLocalSocket client;
             client.connectToServer(instance);
@@ -863,7 +866,7 @@ int main(int argc, char *argv[]) {
             QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "showSettings");
         else if (arguments.contains("--home"))
             QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "showHome");
-        if (titlebarPopup)
+        if (snapRequest)
             QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "showSnapForAddress", QVariant(snapRequest->address));
         if (titlebarPopup)
             qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())->show();
@@ -943,7 +946,9 @@ int main(int argc, char *argv[]) {
                 }
                 openSnap(*request);
             };
-            if (!openSnap(*snapRequest))
+            // Closing the dropdown only hides it: the next one opens warm.
+            app.setQuitOnLastWindowClosed(false);
+            if (snapRequest && !openSnap(*snapRequest))
                 return 1;
         } else {
             // Closing the window only hides it: the app stays warm, so opening

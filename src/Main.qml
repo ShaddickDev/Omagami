@@ -128,6 +128,9 @@ ApplicationWindow {
     property bool applyDockToAll: true
     property int settingsTab: 0
     property int themesTab: 0
+    // Bar & Dock is one rail entry with two tabs; it reopens the last one.
+    property int lastBarDockTab: 0
+    onThemesTabChanged: if (themesTab === 0 || themesTab === 4) lastBarDockTab = themesTab
     property string themeFilter: "all"
     property string themeQuery: ""
     property string discoverQuery: ""
@@ -376,7 +379,13 @@ ApplicationWindow {
         } else if (page === "themes") {
             if (pages.currentIndex !== 4)
                 showThemes()
-            if (key === "bar") openThemeBar()
+            if (key === "bardock") {
+                if (themesTab !== 0 && themesTab !== 4) {
+                    if (lastBarDockTab === 4) openThemeDock()
+                    else openThemeBar()
+                }
+            }
+            else if (key === "bar") openThemeBar()
             else if (key === "dock") openThemeDock()
             else if (key === "glass") openThemeTab(5)
             else if (key === "behavior") openThemeTab(6)
@@ -1608,15 +1617,14 @@ ApplicationWindow {
                            : pages.currentIndex === 3 ? "displays"
                            : pages.currentIndex === 4 ? "themes" : "settings"
                 currentSection: pages.currentIndex === 1 ? ["shortcuts", "advanced"][window.settingsTab]
-                              : pages.currentIndex === 4 ? ["bar", "theme", "theme", "theme", "dock", "glass", "behavior"][window.themesTab] : ""
+                              : pages.currentIndex === 4 ? ["bardock", "theme", "theme", "theme", "bardock", "glass", "behavior"][window.themesTab] : ""
                 pages: [
                     { key: "home", label: qsTr("Home") },
                     { key: "spaces", label: qsTr("Spaces"), keys: "F1" },
                     { key: "displays", label: qsTr("Displays"), keys: "F2" },
                     { key: "themes", label: qsTr("Desktop"), keys: "F3", sectionsObjectName: "themesTabBar", sections: [
                         { key: "theme", label: qsTr("Theme"), badge: backend.themes.length, objectName: "themesSectionTheme" },
-                        { key: "bar", label: qsTr("Bar"), objectName: "themesSectionBar" },
-                        { key: "dock", label: qsTr("Dock"), objectName: "themesSectionDock" },
+                        { key: "bardock", label: qsTr("Bar & Dock"), objectName: "themesSectionBarDock" },
                         { key: "glass", label: qsTr("Glass"), objectName: "themesSectionGlass" },
                         { key: "behavior", label: qsTr("Behavior"), objectName: "themesSectionBehavior" }
                     ] },

@@ -95,9 +95,13 @@ Item {
     var value = own ? String(own.background || "") : ""
     return value === "auto" || value === "glassy" || value === "none" ? value : root.background
   }
-  // A display with settings of its own changes only itself; the rest change the dock.
+  // A change made on one dock, from its menu or by dragging it to another
+  // edge, is that display's alone whenever there is more than one display:
+  // the other docks keep theirs. With a single display it changes the dock's
+  // own setting, as omarchy-dock does.
   function setSetting(screenName, key, value) {
-    if (root.settingsFor(screenName) && root.shell && typeof root.shell.mutateShellConfig === "function") {
+    var own = !!root.settingsFor(screenName) || Quickshell.screens.length > 1
+    if (own && screenName && root.shell && typeof root.shell.mutateShellConfig === "function") {
       var name = String(screenName)
       root.shell.mutateShellConfig(function(config) {
         if (!config.dock || typeof config.dock !== "object") config.dock = {}
