@@ -79,6 +79,21 @@ ColumnLayout {
         onPicked: function(value) { window.openSection("themes", value) }
     }
 
+    // Bar and Dock share one rail entry, and switch here.
+    SegmentedBar {
+        id: barDockViews
+        objectName: "barDockViewsBar"
+        visible: window.themesTab === 0 || window.themesTab === 4
+        Layout.fillWidth: true
+        variant: "tabs"
+        currentId: window.themesTab === 4 ? "dock" : "bar"
+        items: [
+            { key: "bar", label: qsTr("Bar") },
+            { key: "dock", label: qsTr("Dock") }
+        ]
+        onPicked: function(value) { window.openSection("themes", value) }
+    }
+
     StackLayout {
         id: themesStack
         Layout.fillWidth: true

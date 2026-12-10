@@ -60,7 +60,10 @@ BarWidget {
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (homeDir + "/.local/state")
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")
   readonly property color fg: bar ? bar.barForeground : Tone.bar.text
-  readonly property color accent: bar ? bar.urgent : Tone.bar.active
+  // The active workspace's highlight: the theme's accent, or the wallpaper's
+  // when wallpaper colours are on. Not bar.active, which is the theme's alert
+  // colour (recording, updates).
+  readonly property color accent: Tone.accent
   readonly property string monoFont: bar ? bar.fontFamily : Style.font.family
   // Which part of Omagami this instance draws. On the Omagami bar the mark
   // (omagami.bar) and the workspaces (the omarchy.workspaces slot) are two
