@@ -421,6 +421,28 @@ Item {
     return false
   }
 
+  // Other plugins' cards held inside the Island: the Omarchy menu asks where
+  // to draw itself (the shell's own windows can't hang from the bar), and
+  // the Island grows around it. Found in-process via IpcRegistry.handlerFor.
+  function islandHost(screenName, width, height) {
+    for (var i = 0; i < instances.length; i++) {
+      var inst = instances[i]
+      if (inst && inst.targetScreenName === screenName) return inst.islandHost(width, height)
+    }
+    return ""
+  }
+  function islandUnhost(screenName) {
+    for (var i = 0; i < instances.length; i++) {
+      var inst = instances[i]
+      if (inst && (!screenName || inst.targetScreenName === screenName)) inst.islandUnhost()
+    }
+  }
+  Commons.ShellIpc {
+    target: "omagami.island"
+    function host(screen: string, width: int, height: int): string { return root.islandHost(screen, width, height) }
+    function unhost(screen: string): void { root.islandUnhost(screen) }
+  }
+
   Commons.ShellIpc {
     target: "omarchy.bar"
     function syncHidden(): void {

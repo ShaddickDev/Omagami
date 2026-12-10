@@ -97,8 +97,13 @@ Item {
   // What it was before, put back when the bar stops being the Island.
   property var islandAdopted: []
   readonly property int islandPanelPad: Style.space(8)
-  readonly property real islandPanelW: islandPanel ? (Number(islandPanel.contentWidth) || Number(islandPanel.implicitWidth) || 0) : 0
-  readonly property real islandPanelH: islandPanel
+  // A card from another window (the Omarchy menu) held in the island by its
+  // size alone: { w, h }. It draws itself over the island's surface.
+  property var islandHosted: null
+  readonly property real islandPanelW: islandHosted ? islandHosted.w
+    : islandPanel ? (Number(islandPanel.contentWidth) || Number(islandPanel.implicitWidth) || 0) : 0
+  readonly property real islandPanelH: islandHosted ? islandHosted.h
+    : islandPanel
     ? (islandPanel.drawnHeight !== undefined ? Number(islandPanel.drawnHeight) : (Number(islandPanel.contentHeight) || Number(islandPanel.implicitHeight) || 0)) : 0
   // Kept through the fold back.
   property real islandPanelAlong: 0
@@ -106,11 +111,35 @@ Item {
   onIslandPanelWChanged: islandPanelMeasure()
   onIslandPanelHChanged: islandPanelMeasure()
   onIslandPanelChanged: islandPanelMeasure()
+  onIslandHostedChanged: islandPanelMeasure()
   function islandPanelMeasure() {
-    if (!islandPanel) return
-    islandPanelAlong = Math.ceil((vertical ? islandPanelH : islandPanelW) + islandPanelPad * 2)
-    islandPanelAcross = Math.ceil((vertical ? islandPanelW : islandPanelH) + islandPanelPad)
+    if (!islandPanel && !islandHosted) return
+    // A hosted card brings its own padding.
+    var pad = islandHosted ? 0 : islandPanelPad
+    islandPanelAlong = Math.ceil((vertical ? islandPanelH : islandPanelW) + pad * 2)
+    islandPanelAcross = Math.ceil((vertical ? islandPanelW : islandPanelH) + pad)
   }
+  // Hold a card of the given size; answers where on the screen it goes:
+  // { x, y, room, radius, edge }, or "" when this bar isn't the Island.
+  function islandHost(w, h) {
+    if (!island || !targetScreen) return ""
+    w = Math.max(0, Math.round(Number(w) || 0))
+    h = Math.max(0, Math.round(Number(h) || 0))
+    if (islandPanel || activePopout) closeActivePopout()
+    islandTime = false
+    islandClicked = false
+    if (!islandHosted || islandHosted.w !== w || islandHosted.h !== h) islandHosted = { w: w, h: h }
+    var sw = targetScreen.width, sh = targetScreen.height
+    var along = vertical ? h : w
+    var full = Math.min(barWindow.screenLength, Math.max(barWindow.islandLength, along))
+    var c = barWindow.islandCentreFor(full)
+    var near = outerGap + barSize
+    var edge = barWindow.surfaceEdge
+    var x = edge === "left" ? near : edge === "right" ? sw - near - w : Math.round(c - w / 2)
+    var y = edge === "top" ? near : edge === "bottom" ? sh - near - h : Math.round(c - h / 2)
+    return JSON.stringify({ x: x, y: y, room: islandPanelRoom - 2, radius: root.barStyle !== "default" ? Math.round(barSize / 2) : 0, edge: edge })
+  }
+  function islandUnhost() { islandHosted = null }
   function islandFindPanel(obj, owner, depth, seen) {
     if (!obj || depth > 7 || seen.indexOf(obj) !== -1) return null
     seen.push(obj)
@@ -189,7 +218,7 @@ Item {
     islandPanel = null
     islandPanelOwner = null
   }
-  onIslandChanged: if (!island) { islandRestorePanels(); ccDragging = null; ccEditActions = false }
+  onIslandChanged: if (!island) { islandRestorePanels(); ccDragging = null; ccEditActions = false; islandGuestIds = []; islandGuestToOpen = ""; islandHosted = null }
   Component.onDestruction: islandRestorePanels()
 
   // The clock (or weather) on the Island opens its time, calendar and
@@ -288,7 +317,7 @@ Item {
   // arrives, or the player card when pointed at (or clicked).
   readonly property string islandExpansion: {
     if (!island || dragSource || barDragActive || resizing) return ""
-    if (islandPanel) return "panel"
+    if (islandPanel || islandHosted) return "panel"
     if (islandNote) return "note"
     if (islandTime) return "time"
     var asked = !!ccDragging || ccCarrying || ccEditActions || (islandUnfold === "hover" && islandHovered) || (islandUnfold === "click" && islandClicked)
@@ -2113,7 +2142,50 @@ Item {
       if (item && typeof item.open === "function") { item.open(); return true }
       if (item && typeof item.toggle === "function") { item.toggle(); return true }
     }
-    return false
+    return islandSummonGuest(pluginId)
+  }
+
+  // ---- panels whose widget isn't on the Island ----
+  // A shortcut, a menu or the control centre can ask for any widget's panel.
+  // When that widget isn't laid out on the Island, the Island loads it unseen
+  // (a guest) and opens its panel, which it takes in like any other.
+  property var islandGuestIds: []
+  property string islandGuestToOpen: ""
+  function islandSummonGuest(pluginId) {
+    var canon = canonicalWidgetId(pluginId)
+    if (!island || !canon || canon === "omagami.bar" || canon === "omagami.widget" || isWorkspacesId(canon))
+      return false
+    if (!resolveWidgetComponent(canon) && !islandGuestSourceDir(canon)) return false
+    if (islandGuestIds.indexOf(canon) === -1) islandGuestIds = islandGuestIds.concat([canon])
+    islandGuestToOpen = canon
+    islandGuestOpenTimer.tries = 0
+    islandGuestOpenTimer.restart()
+    return true
+  }
+  // A widget that isn't on any bar has no component yet: the shell only
+  // compiles placed ones. Its folder is known, and its manifest names the file.
+  function islandGuestSourceDir(canon) {
+    if (!barWidgetRegistry || typeof barWidgetRegistry.metadataFor !== "function") return ""
+    var meta = barWidgetRegistry.metadataFor(canon)
+    return meta && meta.sourceDir ? String(meta.sourceDir).replace(/\/$/, "") : ""
+  }
+  Timer {
+    id: islandGuestOpenTimer
+    // The guest loads on the next frames; open it as soon as it is there.
+    interval: 16
+    property int tries: 0
+    onTriggered: {
+      var canon = root.islandGuestToOpen
+      if (!canon) return
+      var items = root.ownWidgets(canon)
+      for (var i = 0; i < items.length; i++) {
+        var item = items[i]
+        if (item && typeof item.open === "function") { item.open(); root.islandGuestToOpen = ""; return }
+        if (item && typeof item.toggle === "function") { item.toggle(); root.islandGuestToOpen = ""; return }
+      }
+      if (++tries < 30) restart()
+      else root.islandGuestToOpen = ""
+    }
   }
 
   function hideBarWidget(pluginId) {
@@ -2843,8 +2915,9 @@ Item {
     readonly property int shoulder: Math.min(Style.space(10), Math.round(root.barSize / 2))
     readonly property real cardExtra: root.island ? root.islandExtraSize * islandT : 0
     // The island's middle along its edge, kept so the open island fits.
-    readonly property real islandCentre: {
-      var half = fullLength / 2 + shoulder
+    readonly property real islandCentre: islandCentreFor(fullLength)
+    function islandCentreFor(length) {
+      var half = length / 2 + shoulder
       var len = screenLength
       if (half * 2 >= len) return len / 2
       return Math.max(half, Math.min(len - half, len * root.islandOffset))
@@ -2896,6 +2969,53 @@ Item {
       Instantiator {
         model: ScriptModel { values: root.layoutKeys.allList || [] }
         delegate: WidgetHost { pool: widgetPool }
+      }
+    }
+
+    // The Island's guests: widgets not on its layout, loaded unseen so their
+    // panels can open inside it (see islandSummonGuest).
+    Item {
+      id: islandGuestRoom
+      width: 0
+      height: 0
+      clip: true
+      Repeater {
+        model: root.island ? root.islandGuestIds : []
+        delegate: Item {
+          id: guest
+          required property string modelData
+          readonly property bool firstParty: root.isFirstParty(modelData)
+          property var regRecord: ({ region: "island", canonId: modelData, item: null })
+          width: guestLoader.item ? guestLoader.item.implicitWidth : 0
+          height: guestLoader.item ? guestLoader.item.implicitHeight : 0
+          readonly property var component: root.resolveWidgetComponent(modelData)
+          readonly property string sourceDir: component ? "" : root.islandGuestSourceDir(modelData)
+          property string entryUrl: ""
+          FileView {
+            path: guest.sourceDir ? guest.sourceDir + "/manifest.json" : ""
+            onLoaded: {
+              try {
+                var ep = String(JSON.parse(text()).entryPoints.barWidget || "")
+                guest.entryUrl = ep && ep.indexOf("..") === -1 ? "file://" + guest.sourceDir + "/" + ep : ""
+              } catch (e) { guest.entryUrl = "" }
+            }
+          }
+          Loader {
+            id: guestLoader
+            sourceComponent: guest.component
+            source: guest.component ? "" : guest.entryUrl
+            onLoaded: {
+              var t = item
+              if ("bar" in t) t.bar = guest.firstParty ? root : root.pluginBarApiFor(guest.modelData, guest.modelData)
+              if ("moduleName" in t) t.moduleName = guest.modelData
+              if ("settings" in t) t.settings = ({})
+              if ("underFullscreen" in t) t.underFullscreen = root.underFullscreen
+              guest.regRecord.item = t
+            }
+          }
+          Component.onCompleted: root.registerWidget(regRecord)
+          Component.onDestruction: root.unregisterWidget(regRecord)
+        }
       }
     }
 

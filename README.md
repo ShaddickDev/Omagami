@@ -152,6 +152,17 @@ omarchy plugin disable omagami.bar && omarchy plugin remove omagami.bar
 
 The app: open **Settings → Advanced → Remove Omagami**. Then remove the `hyprland.lua` line from `~/.config/hypr/bindings.lua` if you added it.
 
+## Panels and menus in the Island
+
+With the bar set to Island, any widget's panel opens inside the Island. That includes one asked for by a shortcut or a menu when the widget is not laid out on the Island: the Island loads it unseen and opens it there.
+
+A plugin that draws its own window (the Omarchy menu) can sit in the Island too. It finds the `omagami.island` handler in-process with `Commons.IpcRegistry.handlerFor("omagami.island")`:
+
+- `host(screen, width, height)` holds a card of that size and returns `{ x, y, room, radius, edge }`: where on the screen to draw it, how deep it may grow, and the Island's corner radius. It returns `""` when that screen's bar is not the Island. Call it again whenever the card changes size.
+- `unhost(screen)` lets the Island fold back.
+
+While held, the card draws no fill, border or dimming of its own; the Island is its background.
+
 ## Development
 
 The bar is QML in `share/shell-plugin`. The app is C++ and Qt Quick in `src`. The Hyprland plugin is in `hyprland`. The tests in `tests` run offscreen on every push.
