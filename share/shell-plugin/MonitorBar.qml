@@ -119,15 +119,26 @@ Item {
     islandPanelAlong = Math.ceil((vertical ? islandPanelH : islandPanelW) + pad * 2)
     islandPanelAcross = Math.ceil((vertical ? islandPanelW : islandPanelH) + pad)
   }
-  // Hold a card of the given size; answers where on the screen it goes:
-  // { x, y, room, radius, edge }, or "" when this bar isn't the Island.
+  // Hold a card of about the given size; answers the size it gets and
+  // where on the screen it goes: { x, y, w, h, room, radius, edge }, or ""
+  // when this bar isn't the Island. Along the bar the card is exactly as
+  // long as the island, so it drops out of it at its own width; across,
+  // it keeps its own depth, up to the room there is.
   function islandHost(w, h) {
     if (!island || !targetScreen) return ""
+    var len = Math.max(0, Math.round(barWindow.islandLength))
+    var room = Math.max(0, islandPanelRoom - 2)
     w = Math.max(0, Math.round(Number(w) || 0))
     h = Math.max(0, Math.round(Number(h) || 0))
-    if (islandPanel || activePopout) closeActivePopout()
-    islandTime = false
-    islandClicked = false
+    if (vertical) { h = len; w = Math.min(w, room) }
+    else { w = len; h = Math.min(h, room) }
+    // Asked again while it holds the card (to follow the island's length):
+    // only the size and place change.
+    if (!islandHosted) {
+      if (islandPanel || activePopout) closeActivePopout()
+      islandTime = false
+      islandClicked = false
+    }
     if (!islandHosted || islandHosted.w !== w || islandHosted.h !== h) islandHosted = { w: w, h: h }
     var sw = targetScreen.width, sh = targetScreen.height
     var along = vertical ? h : w
@@ -137,7 +148,7 @@ Item {
     var edge = barWindow.surfaceEdge
     var x = edge === "left" ? near : edge === "right" ? sw - near - w : Math.round(c - w / 2)
     var y = edge === "top" ? near : edge === "bottom" ? sh - near - h : Math.round(c - h / 2)
-    return JSON.stringify({ x: x, y: y, room: islandPanelRoom - 2, radius: root.barStyle !== "default" ? Math.round(barSize / 2) : 0, edge: edge })
+    return JSON.stringify({ x: x, y: y, w: w, h: h, room: room, radius: root.barStyle !== "default" ? Math.round(barSize / 2) : 0, edge: edge })
   }
   function islandUnhost() { islandHosted = null }
   function islandFindPanel(obj, owner, depth, seen) {
@@ -979,7 +990,7 @@ Item {
     Accessible.onPressAction: iconButton.activated()
   }
   readonly property bool islandCardShown: island && islandCard && islandCardPlayer !== null
-  readonly property int islandTimeSize: Math.min(islandMaxDrop, Math.ceil(islandTimeBody.implicitHeight + Style.space(14) * 2))
+  readonly property int islandTimeSize: Math.min(islandPanelRoom - 2, Math.ceil(islandTimeBody.implicitHeight + Style.space(14) * 2))
   readonly property int islandExtraSize: islandShowing === "panel" ? islandPanelAcross
     : islandShowing === "note" ? islandNoteSize
     : (islandShowing === "time" ? islandTimeSize : islandCardSize)
@@ -4099,11 +4110,21 @@ Item {
             height: 1
           }
 
-          RowLayout {
+          // As wide as the island: it grows with it, and on a narrow
+          // island the month goes under the time instead of beside it.
+          GridLayout {
             id: islandTimeBody
-            width: Math.min(560, islandTimeFace.width - Style.space(14) * 2)
+            readonly property real avail: Math.max(160, islandTimeFace.width - Style.space(14) * 2)
+            readonly property bool stacked: avail < 440
+            // One day of the month, in pixels.
+            readonly property int cell: Math.round(Math.max(24, Math.min(48,
+              stacked ? (avail - Style.space(8)) / 7 : avail * 0.42 / 7)))
+            readonly property int clockSize: Math.round(Math.max(34, Math.min(72, avail * (stacked ? 0.14 : 0.08))))
+            width: avail
             anchors.centerIn: parent
-            spacing: Style.space(18)
+            columns: stacked ? 1 : 2
+            columnSpacing: Style.space(18)
+            rowSpacing: Style.space(12)
 
             // The time, the day, and the weather under them.
             ColumnLayout {
@@ -4113,7 +4134,7 @@ Item {
               Text {
                 text: root.islandNow.toLocaleTimeString(Qt.locale(), "HH:mm")
                 font.family: root.fontFamily
-                font.pixelSize: 44
+                font.pixelSize: islandTimeBody.clockSize
                 font.weight: Font.DemiBold
                 color: root.barForeground
               }
@@ -4199,7 +4220,9 @@ Item {
 
             // The month.
             ColumnLayout {
-              Layout.alignment: Qt.AlignTop
+              Layout.alignment: islandTimeBody.stacked ? (Qt.AlignTop | Qt.AlignHCenter) : (Qt.AlignTop | Qt.AlignRight)
+              Layout.fillWidth: false
+              Layout.preferredWidth: islandTimeBody.cell * 7
               spacing: Style.space(4)
               RowLayout {
                 Layout.fillWidth: true
@@ -4239,8 +4262,8 @@ Item {
                   model: ["M", "T", "W", "T", "F", "S", "S"]
                   delegate: Text {
                     required property string modelData
-                    width: 26
-                    height: 18
+                    width: islandTimeBody.cell
+                    height: Math.round(islandTimeBody.cell * 0.6)
                     horizontalAlignment: Text.AlignHCenter
                     text: modelData
                     font.family: root.fontFamily
@@ -4253,14 +4276,14 @@ Item {
                   delegate: Item {
                     required property int modelData
                     required property int index
-                    width: 26
-                    height: 24
+                    width: islandTimeBody.cell
+                    height: Math.round(islandTimeBody.cell * 0.92)
                     readonly property bool today: modelData === root.islandMonth.today
                     Rectangle {
                       anchors.centerIn: parent
-                      width: 22
-                      height: 22
-                      radius: 11
+                      width: Math.round(islandTimeBody.cell * 0.85)
+                      height: width
+                      radius: width / 2
                       visible: parent.today
                       color: Commons.Color.accent
                     }
@@ -4268,7 +4291,7 @@ Item {
                       anchors.centerIn: parent
                       text: parent.modelData > 0 ? String(parent.modelData) : ""
                       font.family: root.fontFamily
-                      font.pixelSize: Style.font.caption
+                      font.pixelSize: Math.max(Style.font.caption, Math.round(islandTimeBody.cell * 0.42))
                       font.weight: parent.today ? Font.DemiBold : Font.Normal
                       color: parent.today ? Commons.Color.bar.background
                         : (parent.index % 7 >= 5 ? Util.alpha(root.barForeground, 0.55) : root.barForeground)
