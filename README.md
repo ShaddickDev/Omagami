@@ -1,11 +1,11 @@
 # Omagami
 
-![The Omagami app open on its Bar page, frosted over a Tokyo Night wallpaper, with the Omagami bar along the top](preview.png)
+![The Omagami app stepping through its pages: Home, Displays, then Desktop's Theme, Bar, Dock, Glass and Behavior sections, then Settings](docs/tour.gif)
 
 Omagami is a status bar and a desktop app for [Omarchy](https://omarchy.org) 4.5 and later. It takes its colours, blur, rounding and language from your Omarchy theme and changes with it as you switch.
 
 - **The bar** replaces Omarchy's bar on each display you choose. You shape it by dragging it.
-- **The app** controls your bar, themes, wallpapers, workspaces, window snapping, displays and frosted glass, and you can drive it entirely from the keyboard.
+- **The app** controls your bar, dock, themes, wallpapers, workspaces, window snapping, displays and frosted glass, and you can drive it entirely from the keyboard.
 
 ## Install
 
@@ -17,7 +17,11 @@ That installs both. A few seconds after the bar starts, it builds the app from t
 
 - adds the app to the app launcher;
 - sets up the `Super+Tab` window switcher and the `Super+Backspace` glass toggle;
+- turns on Spotlight (`Super+Period`);
+- puts the Omagami dock in place of Omarchy's dock. If you already run a dock of your own, it's left alone; `omarchy plugin enable omagami.dock` swaps the Omagami one in later;
 - keeps the frosted glass in step with your theme.
+
+Nothing else needs setting up, and everything goes into your home folder.
 
 You don't need `sudo` unless your system is missing something the build needs: CMake, a C++ compiler, Qt 6 or LayerShellQt. If it is, a notification asks first, and its Install button installs the missing packages in a terminal.
 
@@ -79,18 +83,22 @@ The rail on the left lists the pages. The open page's sections fold out beneath 
 | --- | --- | --- |
 | Spaces | `F1` | Switch each workspace between tiling, scrolling and floating. |
 | Displays | `F2` | Drag your monitors into place. They snap to ruler guides, but you can drag across a guide. A change rolls back after 12 seconds unless you keep it. |
-| Themes | `F3` | Installed themes, community themes from omarchytheme.com, wallpapers, bar settings for each display, and frosted glass for each app. |
-| Settings | `F4` | Window corners and borders, motion, and advanced options. |
+| Desktop | `F3` | **Theme**: installed themes, community themes from omarchytheme.com, and wallpapers. **Bar** and **Dock**: settings for every display or each one. **Glass**: frosted glass, window corners and borders, density and motion. **Behavior**: search and window arranging. |
+| Settings | `F4` | **Shortcuts** for the switcher, search and Spotlight, and **Advanced**: switch Omagami off, reset it, or remove it. |
 | Snap layouts | `F5` | Snap floating windows into a layout, or into a frame you tile yourself. |
 | Help | `F6` | Every shortcut in the app. |
 
-**Wallpapers.** In Themes, press `Ctrl+4` to search wallhaven.cc. It shows safe-for-work results only. You can use every sort the site offers and filter by category, resolution, aspect ratio and colour. Downloads are saved in `~/.config/omarchy/backgrounds/<theme>/`, so Omarchy's wallpaper cycling picks them up.
+**Wallpapers.** In Desktop, press `Ctrl+3` to search wallhaven.cc. It shows safe-for-work results only. You can use every sort the site offers and filter by category, resolution, aspect ratio and colour. Downloads are saved in `~/.config/omarchy/backgrounds/<theme>/`, so Omarchy's wallpaper cycling picks them up.
 
 **Changes you can take back.** When you remove a theme or reset settings, the app offers Undo. Bar changes revert after 12 seconds unless you keep them, and `Esc` reverts them at once. You can cancel theme installs and wallpaper downloads while they run.
 
 **Keyboard and screen readers.** You can reach every control with `Tab`. Each one shows a focus ring and has a name for screen readers. Arrow keys move within a group, and they follow right-to-left languages.
 
-**Motion.** In Settings, set motion to Full, Reduced or Off.
+**Motion.** In Desktop → Glass, set motion to Full, Reduced or Off.
+
+**Sections from the keyboard.** In Desktop, `Ctrl+1` to `Ctrl+7` open Installed, Discover, Wallpapers, Bar, Dock, Glass and Behavior. In Settings, `Ctrl+1` and `Ctrl+2` open Shortcuts and Advanced.
+
+**Browsers in your theme's colours (optional).** Chrome, Chromium, Edge and Brave can take the theme's exact colours. This needs a browser policy, which only an administrator can set, so it's off until you run `sudo ~/.local/share/omagami/browser-theme/install-browser-theme` once. Run it again with `--remove` to take it away.
 
 ### Outside the app
 
@@ -150,7 +158,7 @@ The bar:
 omarchy plugin disable omagami.bar && omarchy plugin remove omagami.bar
 ```
 
-The app: open **Settings → Advanced → Remove Omagami**. Then remove the `hyprland.lua` line from `~/.config/hypr/bindings.lua` if you added it.
+The app: open **Settings → Advanced → Remove Omagami**. It also removes its line from `~/.config/hypr/bindings.lua`, Spotlight and the Omagami dock, and gives you Omarchy's dock back.
 
 ## Panels and menus in the Island
 
