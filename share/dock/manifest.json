@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "omagami.dock",
+  "name": "Omagami Dock",
+  "version": "1.0.0",
+  "author": "Omagami",
+  "license": "MIT",
+  "description": "The app dock, in Omagami's glass, with settings for each display.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Dock.qml"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.dock"
+  }
+}

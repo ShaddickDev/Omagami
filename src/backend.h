@@ -253,7 +253,9 @@ public:
     Q_INVOKABLE void setBackground(const QString &path);
     Q_INVOKABLE void nextBackground();
     Q_INVOKABLE void removeBackground(const QString &path);
-    Q_INVOKABLE void setDockSetting(const QString &key, const QString &value);
+    // Empty monitorName: every display. Otherwise that display alone.
+    Q_INVOKABLE void setDockSetting(const QString &key, const QString &value, const QString &monitorName = QString());
+    Q_INVOKABLE void syncDockToAll(const QString &monitorName);
     Q_INVOKABLE void refreshCurrentTheme();
     Q_INVOKABLE void installTheme(const QString &gitUrl);
     Q_INVOKABLE void installCatalogTheme(const QString &slug, const QString &gitUrl);

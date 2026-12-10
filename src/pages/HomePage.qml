@@ -242,13 +242,22 @@ Flickable {
             }
             HomeCard {
                 objectName: "homeBar"
-                title: qsTr("Bar & Dock")
+                title: qsTr("Bar")
                 glyph: backend.activeBarId !== "omagami.bar" ? "bar-default"
                     : backend.barVariant === "island" ? "bar-island" : "style-pill"
                 value: backend.activeBarId !== "omagami.bar" ? qsTr("Default")
                     : backend.barVariant === "island" ? qsTr("Island") : qsTr("Pill")
                 detail: backend.activeBarId === "omagami.bar" ? qsTr("Omagami") : ""
                 onOpened: window.openSection("themes", "bar")
+            }
+            HomeCard {
+                objectName: "homeDock"
+                title: qsTr("Dock")
+                glyph: "edge-" + (backend.dock.position || "bottom")
+                value: ({ always: qsTr("Always"), "first-app": qsTr("Until a window opens"),
+                          hidden: qsTr("At the screen edge"), off: qsTr("Off") })[backend.dock.visibility || "first-app"]
+                detail: backend.dock.synced === false ? qsTr("Set per display") : ""
+                onOpened: window.openSection("themes", "dock")
             }
         }
 

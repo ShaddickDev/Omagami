@@ -1175,6 +1175,7 @@ private slots:
             {"homeDiscover", "opened", 4, "themesTab", 2},
             {"homeWallpapers", "opened", 4, "themesTab", 3},
             {"homeBar", "opened", 4, "themesTab", 0},
+            {"homeDock", "opened", 4, "themesTab", 4},
             {"homeShortcuts", "opened", 1, "settingsTab", 0},
             {"homeGlass", "opened", 1, "settingsTab", 1},
             {"homeBehavior", "opened", 1, "settingsTab", 2},
@@ -1348,6 +1349,47 @@ private slots:
         QCOMPARE(backend.motion(), QString("off"));
         QTest::keyClick(window, Qt::Key_Home);
         QCOMPARE(backend.motion(), QString("full"));
+    }
+
+    void dockSettingsPerDisplayAndShared() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/shell.json", R"({
+            "version": 1,
+            "dock": { "pinned": ["folio"], "position": "bottom", "visibility": "always" }
+        })"));
+        Backend backend(dir.path());
+        auto saved = [&] {
+            QFile f(dir.path() + "/shell.json");
+            return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object().value("dock").toObject() : QJsonObject{};
+        };
+        QCOMPARE(backend.dock().value("visibility").toString(), QString("always"));
+        QCOMPARE(backend.dock().value("background").toString(), QString("auto"));
+        QVERIFY(backend.dock().value("synced").toBool());
+
+        // One display keeps its own setting; the rest follow the dock's.
+        backend.setDockSetting("position", "left", "DP-3");
+        QVERIFY(!backend.dock().value("synced").toBool());
+        const QVariantMap dp3 = backend.dock().value("monitors").toMap().value("DP-3").toMap();
+        QCOMPARE(dp3.value("position").toString(), QString("left"));
+        QCOMPARE(dp3.value("visibility").toString(), QString("always"));
+        QCOMPARE(backend.dock().value("position").toString(), QString("bottom"));
+        QCOMPARE(saved().value("pinned").toArray().size(), 1);
+
+        // A shared change clears that key from every display.
+        backend.setDockSetting("visibility", "hidden", "DP-3");
+        backend.setDockSetting("position", "top");
+        QCOMPARE(saved().value("position").toString(), QString("top"));
+        QCOMPARE(saved().value("monitors").toObject().value("DP-3").toObject().keys(), QStringList{"visibility"});
+
+        // Same dock on all displays: everyone takes DP-3's, and the per-display entries go.
+        backend.syncDockToAll("DP-3");
+        QVERIFY(backend.dock().value("synced").toBool());
+        QCOMPARE(saved().value("visibility").toString(), QString("hidden"));
+        QVERIFY(!saved().contains("monitors"));
+
+        // Values the dock doesn't know are ignored.
+        backend.setDockSetting("position", "middle");
+        QCOMPARE(saved().value("position").toString(), QString("top"));
     }
 
     void monitorsLuaAndBarSettingsPersistCleanly() {
@@ -2010,16 +2052,17 @@ private slots:
         auto *searchField = item(window->contentItem(), "themeSearchField");
         QVERIFY(pages && themesPage && themesTabBar && modeBar && searchField);
         QCOMPARE(pages->property("currentIndex").toInt(), 4);
-        // Desktop: Theme (Installed, Discover, Wallpapers), then Bar & Dock
+        // Desktop: Theme (Installed, Discover, Wallpapers), then Bar, then Dock
         QCOMPARE(window->property("themesTab").toInt(), 0);
         QCOMPARE(themesTabBar->property("currentId").toString(), QString("bar"));
         const QVariantList tabItems = themesTabBar->property("items").toList();
-        QCOMPARE(tabItems.size(), 5);
+        QCOMPARE(tabItems.size(), 6);
         QCOMPARE(tabItems.at(0).toMap().value("key").toString(), QString("theme"));
         QCOMPARE(tabItems.at(1).toMap().value("key").toString(), QString("installed"));
         QCOMPARE(tabItems.at(2).toMap().value("key").toString(), QString("discover"));
         QCOMPARE(tabItems.at(3).toMap().value("key").toString(), QString("wallhaven"));
         QCOMPARE(tabItems.at(4).toMap().value("key").toString(), QString("bar"));
+        QCOMPARE(tabItems.at(5).toMap().value("key").toString(), QString("dock"));
 
         QMetaObject::invokeMethod(window, "openInstalledThemes");
         QTest::qWait(50);

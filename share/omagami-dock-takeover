@@ -1,0 +1,29 @@
+#!/bin/bash
+# Put the Omagami dock in charge, once: any other copy of Omarchy's dock that
+# is on steps aside first, so only one dock runs. After that, turning the
+# Omagami dock off sticks; this does nothing while it's listed in shell.json.
+set -euo pipefail
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+shell_json="$config/omarchy/shell.json"
+[[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || exit 0
+command -v jq >/dev/null || exit 0
+
+listed() {
+  [[ -f $shell_json ]] && jq -e --arg id "$1" '[.plugins[]? | if type == "object" then .id else . end] | index($id)' "$shell_json" >/dev/null 2>&1
+}
+
+listed omagami.dock && exit 0
+omarchy-shell -q shell rescanPlugins || true
+
+for manifest in "$config"/omarchy/plugins/*/manifest.json; do
+  [[ -f $manifest ]] || continue
+  id=$(jq -r '.id // empty' "$manifest" 2>/dev/null) || continue
+  [[ -n $id && $id != omagami.dock ]] || continue
+  [[ $(jq -r '.omarchy.clonedFrom // empty' "$manifest" 2>/dev/null) == omarchy.dock ]] || continue
+  if listed "$id"; then
+    omarchy plugin disable "$id" >/dev/null 2>&1 || true
+  fi
+done
+
+omarchy plugin enable omagami.dock >/dev/null 2>&1 || true

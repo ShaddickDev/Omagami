@@ -3109,13 +3109,27 @@ void Backend::updateMonitorBarSettings() {
     m_activeBarId = shellBar.value("id").toString();
     m_barVariant = shellBar.value("variant").toString() == QStringLiteral("island") ? QStringLiteral("island") : QString();
     {
-        // The dock's own settings, as omarchy-dock writes them (its defaults when unset).
+        // The dock's own settings, as omarchy-dock writes them (its defaults
+        // when unset), and each display's, where it keeps any of its own.
         const QJsonObject d = shellCfg.value("dock").toObject();
-        m_dock = QVariantMap{
+        const QVariantMap shared{
             {"position", d.value("position").toString(QStringLiteral("bottom"))},
             {"visibility", d.value("visibility").toString(QStringLiteral("first-app"))},
             {"background", d.value("background").toString(QStringLiteral("auto"))},
         };
+        QVariantMap displays;
+        const QJsonObject own = d.value("monitors").toObject();
+        for (auto it = own.begin(); it != own.end(); ++it) {
+            QVariantMap effective = shared;
+            const QJsonObject o = it.value().toObject();
+            for (const auto &key : {"position", "visibility", "background"})
+                if (o.value(QLatin1String(key)).isString())
+                    effective.insert(QLatin1String(key), o.value(QLatin1String(key)).toString());
+            displays.insert(it.key(), effective);
+        }
+        m_dock = shared;
+        m_dock.insert("monitors", displays);
+        m_dock.insert("synced", displays.isEmpty());
     }
     {
         const QJsonObject o = shellBar.value("islandOptions").toObject();
@@ -4664,7 +4678,7 @@ void Backend::removeBackground(const QString &path) {
         refreshThemes();
 }
 
-void Backend::setDockSetting(const QString &key, const QString &value) {
+void Backend::setDockSetting(const QString &key, const QString &value, const QString &monitorName) {
     static const QHash<QString, QStringList> choices{
         {QStringLiteral("position"), {"top", "bottom", "left", "right"}},
         {QStringLiteral("visibility"), {"always", "first-app", "hidden", "off"}},
@@ -4672,16 +4686,62 @@ void Backend::setDockSetting(const QString &key, const QString &value) {
     };
     if (!choices.value(key).contains(value))
         return;
-    setError({});
-    m_dock.insert(key, value);
-    emit monitorsChanged();
-    if (m_isolatedTest)
+    bool parseError = false;
+    QJsonObject config = readShellConfig(&parseError);
+    if (parseError) {
+        setError(tr("Couldn't save the dock settings. Check that the Omarchy shell config is writable and try again."));
         return;
-    runCommand(QStringLiteral("omarchy-dock"), {key, value}, [this](bool ok, const QByteArray &) {
-        if (!ok)
-            setError(tr("Couldn't change the dock. Try again from the dock's own menu."));
-        updateMonitorBarSettings();
-    });
+    }
+    QJsonObject dock = config.value("dock").toObject();
+    QJsonObject monitors = dock.value("monitors").toObject();
+    if (monitorName.isEmpty()) {
+        // Every display: the dock's own setting, and no display keeps another.
+        dock.insert(key, value);
+        for (auto it = monitors.begin(); it != monitors.end(); ++it) {
+            QJsonObject own = it.value().toObject();
+            own.remove(key);
+            it.value() = own;
+        }
+    } else {
+        QJsonObject own = monitors.value(monitorName).toObject();
+        own.insert(key, value);
+        monitors.insert(monitorName, own);
+    }
+    for (auto it = monitors.begin(); it != monitors.end();)
+        it = it.value().toObject().isEmpty() ? monitors.erase(it) : std::next(it);
+    if (monitors.isEmpty())
+        dock.remove("monitors");
+    else
+        dock.insert("monitors", monitors);
+    config.insert("dock", dock);
+    if (!writeShellConfig(config)) {
+        setError(tr("Couldn't save the dock settings. Check that the Omarchy shell config is writable and try again."));
+        return;
+    }
+    setError({});
+    updateMonitorBarSettings();
+}
+
+void Backend::syncDockToAll(const QString &monitorName) {
+    // Every display takes the settings this one has now.
+    bool parseError = false;
+    QJsonObject config = readShellConfig(&parseError);
+    if (parseError) {
+        setError(tr("Couldn't save the dock settings. Check that the Omarchy shell config is writable and try again."));
+        return;
+    }
+    QJsonObject dock = config.value("dock").toObject();
+    const QJsonObject own = dock.value("monitors").toObject().value(monitorName).toObject();
+    for (auto it = own.begin(); it != own.end(); ++it)
+        dock.insert(it.key(), it.value());
+    dock.remove("monitors");
+    config.insert("dock", dock);
+    if (!writeShellConfig(config)) {
+        setError(tr("Couldn't save the dock settings. Check that the Omarchy shell config is writable and try again."));
+        return;
+    }
+    setError({});
+    updateMonitorBarSettings();
 }
 
 void Backend::refreshCurrentTheme() {

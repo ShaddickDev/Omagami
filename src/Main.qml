@@ -83,6 +83,7 @@ ApplicationWindow {
     property bool draftDirty: false
     property string draftDisplayMode: "extend"
     property bool applyBarToAll: true
+    property bool applyDockToAll: true
     property int settingsTab: 0
     property int themesTab: 0
     property string themeFilter: "all"
@@ -334,6 +335,7 @@ ApplicationWindow {
             if (pages.currentIndex !== 4)
                 showThemes()
             if (key === "bar") openThemeBar()
+            else if (key === "dock") openThemeDock()
             else if (key === "installed") openInstalledThemes()
             else if (key === "discover") openDiscoverThemes()
             else openWallhaven()
@@ -413,8 +415,10 @@ ApplicationWindow {
         draftMonitors = list
         draftDisplayMode = backend.displayMode || "extend"
         draftDirty = false
-        if (force)
+        if (force) {
             applyBarToAll = backend.barsSynced
+            applyDockToAll = backend.dock.synced !== false
+        }
         if (list.length > 0) {
             const exists = list.some(m => m.name === selectedMonitorName)
             if (!exists) {
@@ -509,12 +513,21 @@ ApplicationWindow {
             themeSearchField.forceActiveFocus()
         else if (themesTab === 2)
             discoverSearchField.forceActiveFocus()
-        else
+        else if (themesTab === 3)
             openWallhaven()
+        else
+            themesPage.forceActiveFocus()
     }
 
     function openThemeBar() {
         themesTab = 0
+        backend.clearError()
+        syncDraftMonitors(false)
+        themesPage.forceActiveFocus()
+    }
+
+    function openThemeDock() {
+        themesTab = 4
         backend.clearError()
         syncDraftMonitors(false)
         themesPage.forceActiveFocus()
@@ -844,9 +857,9 @@ ApplicationWindow {
         if (pages.currentIndex === 1 && index >= 0 && index <= 3) {
             window.settingsTab = index
             if (index === 0) mainShortcutEditor.focusInput()
-        } else if (pages.currentIndex === 4 && index >= 0 && index <= 3) {
+        } else if (pages.currentIndex === 4 && index >= 0 && index <= 4) {
             window.themesTab = index
-            if (index === 0) {
+            if (index === 0 || index === 4) {
                 window.syncDraftMonitors(false)
                 themesPage.forceActiveFocus()
             } else if (index === 1) {
@@ -917,6 +930,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+2"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 2 : 1) }
     Shortcut { sequence: "Ctrl+3"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 3 : 2) }
     Shortcut { sequence: "Ctrl+4"; enabled: !window.titlebarPopup && (pages.currentIndex === 1 || pages.currentIndex === 4) && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(pages.currentIndex === 4 ? 0 : 3) }
+    Shortcut { sequence: "Ctrl+5"; enabled: !window.titlebarPopup && pages.currentIndex === 4 && !window.recordingShortcut && !help.opened; onActivated: window.switchSubTab(4) }
     Shortcut {
         sequence: "Up"
         enabled: !window.titlebarPopup && pages.currentIndex === 0 && !help.opened && !workspacePicker.activeFocus
@@ -1542,7 +1556,7 @@ ApplicationWindow {
                            : pages.currentIndex === 3 ? "displays"
                            : pages.currentIndex === 4 ? "themes" : "settings"
                 currentSection: pages.currentIndex === 1 ? ["shortcuts", "appearance", "behavior", "advanced"][window.settingsTab]
-                              : pages.currentIndex === 4 ? ["bar", "installed", "discover", "wallhaven"][window.themesTab] : ""
+                              : pages.currentIndex === 4 ? ["bar", "installed", "discover", "wallhaven", "dock"][window.themesTab] : ""
                 pages: [
                     { key: "home", label: qsTr("Home") },
                     { key: "spaces", label: qsTr("Spaces"), keys: "F1" },
@@ -1552,7 +1566,8 @@ ApplicationWindow {
                         { key: "installed", label: qsTr("Installed"), badge: backend.themes.length, objectName: "themesSectionInstalled", depth: 1 },
                         { key: "discover", label: qsTr("Discover"), description: "omarchytheme.com", objectName: "themesSectionDiscover", depth: 1 },
                         { key: "wallhaven", label: qsTr("Wallpapers"), description: "wallhaven.cc", objectName: "themesSectionWallpapers", depth: 1 },
-                        { key: "bar", label: qsTr("Bar & Dock"), objectName: "themesSectionBar" }
+                        { key: "bar", label: qsTr("Bar"), objectName: "themesSectionBar" },
+                        { key: "dock", label: qsTr("Dock"), objectName: "themesSectionDock" }
                     ] },
                     { key: "settings", label: qsTr("Settings"), keys: "F4", sectionsObjectName: "settingsSections", sections: [
                         { key: "shortcuts", label: qsTr("Shortcuts"), objectName: "settingsTabShortcuts" },

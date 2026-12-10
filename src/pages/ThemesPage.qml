@@ -135,7 +135,7 @@ ColumnLayout {
                 // always open.
                 SettingsCard {
                     RelayLabel {
-                        text: qsTr("Bar & Dock")
+                        text: qsTr("Bar")
                         font.pixelSize: 22
                         font.weight: Font.DemiBold
                     }
@@ -355,85 +355,6 @@ ColumnLayout {
                                 return
                             backend.setMonitorBarSetting(themesPage.selectedLive.name, "enabled", v, false)
                         }
-                    }
-                }
-
-                // The dock: the same three choices its own right-click menu has.
-                RelayLabel {
-                    Layout.topMargin: 6
-                    text: qsTr("Dock")
-                    font.pixelSize: 16
-                    font.weight: Font.DemiBold
-                }
-
-                FoldCard {
-                    objectName: "dockVisibility"
-                    title: qsTr("Show")
-                    readonly property string vis: backend.dock.visibility || "first-app"
-                    summary: ({ always: qsTr("Always"), "first-app": qsTr("Until a window opens"),
-                                hidden: qsTr("At the screen edge"), off: qsTr("Off") })[vis]
-                    expanded: themesPage.openFold === "dockVisibility"
-                    onToggled: function(open) { themesPage.openFold = open ? "dockVisibility" : "" }
-                    DetentPicker {
-                        name: qsTr("Show the dock")
-                        Layout.fillWidth: true
-                        currentId: backend.dock.visibility || "first-app"
-                        items: [
-                            { key: "always", label: qsTr("Always") },
-                            { key: "first-app", label: qsTr("Until a window opens") },
-                            { key: "hidden", label: qsTr("At the screen edge") },
-                            { key: "off", label: qsTr("Off") }
-                        ]
-                        onPicked: function(value) { backend.setDockSetting("visibility", value) }
-                    }
-                }
-
-                FoldCard {
-                    objectName: "dockPosition"
-                    enabled: backend.dock.visibility !== "off"
-                    title: qsTr("Position")
-                    readonly property string pos: backend.dock.position || "bottom"
-                    glyph: "edge-" + pos
-                    summary: ({ top: qsTr("Top"), bottom: qsTr("Bottom"), left: qsTr("Left"), right: qsTr("Right") })[pos]
-                    expanded: themesPage.openFold === "dockPosition"
-                    onToggled: function(open) { themesPage.openFold = open ? "dockPosition" : "" }
-                    SpecimenPicker {
-                        name: qsTr("Dock position")
-                        dense: true
-                        Layout.fillWidth: true
-                        currentId: backend.dock.position || "bottom"
-                        // Not the bar's edge: the two would sit on top of each other.
-                        readonly property string barEdge: barState.omagami && barState.barOn && themesPage.selectedBar
-                            ? (themesPage.selectedBar.position || "top") : ""
-                        items: [
-                            { key: "top", label: qsTr("Top"), glyph: "edge-top" },
-                            { key: "bottom", label: qsTr("Bottom"), glyph: "edge-bottom" },
-                            { key: "left", label: qsTr("Left"), glyph: "edge-left" },
-                            { key: "right", label: qsTr("Right"), glyph: "edge-right" }
-                        ].filter(item => item.key !== barEdge || item.key === currentId)
-                        onPicked: function(value) { backend.setDockSetting("position", value) }
-                    }
-                }
-
-                FoldCard {
-                    objectName: "dockBackground"
-                    enabled: backend.dock.visibility !== "off"
-                    title: qsTr("Background")
-                    readonly property string bg: backend.dock.background || "auto"
-                    glyph: bg === "glassy" ? "surface-blur" : "surface-transparent"
-                    summary: ({ auto: qsTr("Glassy once a window opens"), glassy: qsTr("Glassy"), none: qsTr("Clear") })[bg]
-                    expanded: themesPage.openFold === "dockBackground"
-                    onToggled: function(open) { themesPage.openFold = open ? "dockBackground" : "" }
-                    DetentPicker {
-                        name: qsTr("Dock background")
-                        Layout.fillWidth: true
-                        currentId: backend.dock.background || "auto"
-                        items: [
-                            { key: "auto", label: qsTr("Auto") },
-                            { key: "glassy", label: qsTr("Glassy") },
-                            { key: "none", label: qsTr("Clear") }
-                        ]
-                        onPicked: function(value) { backend.setDockSetting("background", value) }
                     }
                 }
             }
@@ -2404,6 +2325,151 @@ ColumnLayout {
                         text: qsTr("Browse wallhaven.cc")
                         primary: true
                         onClicked: window.wallhavenView = "browse"
+                    }
+                }
+            }
+        }
+
+        // Themes Tab 4: the dock, the same choices as its own right-click
+        // menu, for every display at once or one at a time.
+        Flickable {
+            id: themeDockTab
+            objectName: "themeDockTab"
+            clip: true
+            contentWidth: width
+            contentHeight: dockTabCol.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+            ColumnLayout {
+                id: dockTabCol
+                width: parent.width
+                spacing: window.cardSpacing
+
+                QtObject {
+                    id: dockState
+                    readonly property bool multi: backend.monitors.length > 1
+                    // Every display together, or the one picked below.
+                    readonly property bool shared: !multi || (window.applyDockToAll && backend.dock.synced !== false)
+                    readonly property string display: themesPage.selectedLive ? themesPage.selectedLive.name : ""
+                    readonly property var settings: {
+                        const own = backend.dock.monitors || ({})
+                        return !shared && own[display] ? own[display] : backend.dock
+                    }
+                    readonly property string position: settings.position || "bottom"
+                    readonly property string visibility: settings.visibility || "first-app"
+                    readonly property string background: settings.background || "auto"
+                    readonly property bool on: visibility !== "off"
+                    function set(key, value) {
+                        backend.setDockSetting(key, value, shared ? "" : display)
+                    }
+                }
+
+                SettingsCard {
+                    RelayLabel {
+                        text: qsTr("Dock")
+                        font.pixelSize: 22
+                        font.weight: Font.DemiBold
+                    }
+                    SettingToggleRow {
+                        visible: dockState.multi
+                        title: qsTr("Same dock on all displays")
+                        subtitle: backend.dock.synced !== false
+                            ? qsTr("Changes apply to every display together")
+                            : qsTr("Displays currently have different dock settings")
+                        checked: dockState.shared
+                        onToggled: function(v) {
+                            window.applyDockToAll = v
+                            if (v && dockState.display)
+                                backend.syncDockToAll(dockState.display)
+                        }
+                    }
+                    ColumnLayout {
+                        visible: !dockState.shared
+                        Layout.fillWidth: true
+                        spacing: 4
+                        RelayLabel {
+                            text: qsTr("Display")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+                        SpecimenPicker {
+                            name: qsTr("Display")
+                            objectName: "dockDisplaySelector"
+                            Layout.fillWidth: true
+                            currentId: dockState.display
+                            items: backend.monitors.map(m => ({ key: m.name, label: m.name, glyph: "monitor" }))
+                            onPicked: function(value) { window.selectedMonitorName = value }
+                        }
+                    }
+                }
+
+                FoldCard {
+                    objectName: "dockVisibility"
+                    title: qsTr("Show")
+                    summary: ({ always: qsTr("Always"), "first-app": qsTr("Until a window opens"),
+                                hidden: qsTr("At the screen edge"), off: qsTr("Off") })[dockState.visibility]
+                    expanded: themesPage.openFold === "dockVisibility"
+                    onToggled: function(open) { themesPage.openFold = open ? "dockVisibility" : "" }
+                    DetentPicker {
+                        name: qsTr("Show the dock")
+                        Layout.fillWidth: true
+                        currentId: dockState.visibility
+                        items: [
+                            { key: "always", label: qsTr("Always") },
+                            { key: "first-app", label: qsTr("Until a window opens") },
+                            { key: "hidden", label: qsTr("At the screen edge") },
+                            { key: "off", label: qsTr("Off") }
+                        ]
+                        onPicked: function(value) { dockState.set("visibility", value) }
+                    }
+                }
+
+                FoldCard {
+                    objectName: "dockPosition"
+                    enabled: dockState.on
+                    title: qsTr("Position")
+                    glyph: "edge-" + dockState.position
+                    summary: ({ top: qsTr("Top"), bottom: qsTr("Bottom"), left: qsTr("Left"), right: qsTr("Right") })[dockState.position]
+                    expanded: themesPage.openFold === "dockPosition"
+                    onToggled: function(open) { themesPage.openFold = open ? "dockPosition" : "" }
+                    SpecimenPicker {
+                        name: qsTr("Dock position")
+                        dense: true
+                        Layout.fillWidth: true
+                        currentId: dockState.position
+                        // Not the bar's edge: the two would sit on top of each other.
+                        readonly property string barEdge: backend.activeBarId === "omagami.bar" && themesPage.selectedBar
+                            && themesPage.selectedBar.enabled !== false ? (themesPage.selectedBar.position || "top") : ""
+                        items: [
+                            { key: "top", label: qsTr("Top"), glyph: "edge-top" },
+                            { key: "bottom", label: qsTr("Bottom"), glyph: "edge-bottom" },
+                            { key: "left", label: qsTr("Left"), glyph: "edge-left" },
+                            { key: "right", label: qsTr("Right"), glyph: "edge-right" }
+                        ].filter(item => item.key !== barEdge || item.key === currentId)
+                        onPicked: function(value) { dockState.set("position", value) }
+                    }
+                }
+
+                FoldCard {
+                    objectName: "dockBackground"
+                    enabled: dockState.on
+                    title: qsTr("Background")
+                    glyph: dockState.background === "glassy" ? "surface-blur" : "surface-transparent"
+                    summary: ({ auto: qsTr("Glassy once a window opens"), glassy: qsTr("Glassy"), none: qsTr("Clear") })[dockState.background]
+                    expanded: themesPage.openFold === "dockBackground"
+                    onToggled: function(open) { themesPage.openFold = open ? "dockBackground" : "" }
+                    SpecimenPicker {
+                        name: qsTr("Dock background")
+                        dense: true
+                        Layout.fillWidth: true
+                        currentId: dockState.background
+                        items: [
+                            { key: "auto", label: qsTr("Auto"), glyph: "surface-transparent" },
+                            { key: "glassy", label: qsTr("Glassy"), glyph: "surface-blur" },
+                            { key: "none", label: qsTr("Clear"), glyph: "surface-transparent" }
+                        ]
+                        onPicked: function(value) { dockState.set("background", value) }
                     }
                 }
             }

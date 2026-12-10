@@ -40,7 +40,7 @@ done
 # Bar plugins: the shell keeps stale QML on hot reload, so it restarts when
 # either changed.
 shell_changed=0
-for pair in "shell-plugin:omagami.bar" "shell-widget:omagami.widget" "spotlight:omagami.spotlight"; do
+for pair in "shell-plugin:omagami.bar" "shell-widget:omagami.widget" "spotlight:omagami.spotlight" "dock:omagami.dock"; do
   src=share/${pair%%:*}/
   dest=$config/omarchy/plugins/${pair#*:}/
   mkdir -p "$dest"
@@ -54,6 +54,9 @@ if ! grep -q '"omagami.spotlight"' "$config/omarchy/shell.json" 2>/dev/null; the
   omarchy-shell -q shell rescanPlugins
   omarchy plugin enable omagami.spotlight >/dev/null 2>&1 || true
 fi
+
+# The dock takes over from any other copy of Omarchy's dock, once.
+share/omagami-dock-takeover || true
 
 # The app (and its HUD daemon) restart on the new build. The Prism wallpaper
 # and its renders are the same program and keep running.
